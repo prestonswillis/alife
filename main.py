@@ -3,6 +3,8 @@ import torch
 import time
 from noise import pnoise2, pnoise3
 from scipy import ndimage
+from scipy.ndimage import label as ndimage_label
+import csv
 import torchvision
 import torchvision.transforms as transforms
 import OpenGL.GL as gl
@@ -140,26 +142,26 @@ class EnergyDistributionCNN(torch.nn.Module):
         self.cppn = BasicCPPN(device)
         
         # Conv layers for processing input channels directly
-        # Input: 4 channels (shareable_energy + terrain + sharing_rate + 1 hidden channel)
-        # Output: 11 channels (9 for 3x3 distribution matrix + 1 for sharing_rate + 1 for hidden channel)
+        # Input: 11 channels (shareable_energy + terrain + 9 hidden channels)
+        # Output: 18 channels (9 for 3x3 distribution matrix + 9 for 3x3 hidden state)
         # conv1 processes 3x3 patches with stride=1
-        self.conv1 = torch.nn.Conv2d(4, 32, kernel_size=3, stride=1, padding=0, device=device)
-        self.conv2 = torch.nn.Conv2d(32, 11, kernel_size=1, device=device)
+        self.conv1 = torch.nn.Conv2d(11, 32, kernel_size=3, stride=1, padding=0, device=device)
+        self.conv2 = torch.nn.Conv2d(32, 18, kernel_size=1, device=device)
         
         # Generate weights and biases from CPPN
-        self.conv1.weight.data = self.cppn.generate_conv_weights(4, 32, 3)
+        self.conv1.weight.data = self.cppn.generate_conv_weights(11, 32, 3)
         self.conv1.bias.data = self.cppn.generate_bias(32)
         self._regenerate_conv2_from_cppn()
         # Move model to device
         self.to(device)
 
     def _regenerate_conv2_from_cppn(self):
-        self.conv2.weight.data = self.cppn.generate_conv_weights(32, 11, 1)
-        self.conv2.bias.data = self.cppn.generate_bias(11)
+        self.conv2.weight.data = self.cppn.generate_conv_weights(32, 18, 1)
+        self.conv2.bias.data = self.cppn.generate_bias(18)
         self._zero_hidden_channel_bias()
 
     def _zero_hidden_channel_bias(self):
-        self.conv2.bias.data[10] = 0
+        self.conv2.bias.data[9:] = 0
 
     def _rotate_proportions_8way(self, proportions, rotation_matrix):
         """Rotate cell-local 3x3 proportions to world frame using 8-way cell orientation."""
@@ -172,16 +174,15 @@ class EnergyDistributionCNN(torch.nn.Module):
         rotated[self._ring_ci, self._ring_cj] = rotated_ring
         return rotated
 
-    def forward(self, shareable_energy, terrain, sharing_rate, hidden_channels, rotation_matrix):
+    def forward(self, shareable_energy, terrain, hidden_channels, rotation_matrix):
         world_size = shareable_energy.shape[0]
         
-        # Stack input channels: (4, H, W)
+        # Stack input channels: (11, H, W)
         input_channels = torch.cat([
             shareable_energy.unsqueeze(0),
             terrain.unsqueeze(0),
-            sharing_rate.unsqueeze(0),
-            hidden_channels
-        ], dim=0)  # (4, H, W)
+            hidden_channels,
+        ], dim=0)
         
         x = oriented_conv.conv1_forward(
             input_channels,
@@ -192,24 +193,17 @@ class EnergyDistributionCNN(torch.nn.Module):
         )
         x = self.conv2(x.unsqueeze(0)).squeeze(0)
         
-        # (11, H, W)
-        proportions_flat = x[:9]  # (9, H, W)
-        sharing_rate_output = x[9:10].squeeze(0)  # (H, W)
-        hidden_channels_output = x[10:11]  # (1, H, W)
+        # (18, H, W)
+        proportions_flat = x[:9] + hidden_channels
+        hidden_channels_output = torch.tanh(x[9:18])
         
-        proportions_flat = torch.nn.functional.softmax(proportions_flat, dim=0)  # (9, H, W)
+        proportions_flat = torch.nn.functional.softmax(proportions_flat, dim=0)
         
         # Reshape to (3, 3, H, W), then rotate from cell-local frame to world frame
         proportions = proportions_flat.view(3, 3, world_size, world_size)
         proportions = self._rotate_proportions_8way(proportions, rotation_matrix)
         
-        # Binary sharing rate: 1 if logit > 0, else 0
-        sharing_rate_output = (sharing_rate_output > 0).float()  # (H, W)
-        
-        # Binary hidden state: 1 if logit > 0, else 0
-        hidden_channels_output = (hidden_channels_output > 0).float()  # (1, H, W)
-        
-        return proportions, sharing_rate_output, hidden_channels_output
+        return proportions, hidden_channels_output
 
 
 class CNNGeneticAlgorithm:
@@ -265,7 +259,7 @@ class CNNGeneticAlgorithm:
                 self.subjects[i].cppn.fc3.bias.data = parent.cppn.fc3.bias.data.clone()
                 
                 # Regenerate CNN kernels from CPPN
-                self.subjects[i].conv1.weight.data = self.subjects[i].cppn.generate_conv_weights(4, 32, 3)
+                self.subjects[i].conv1.weight.data = self.subjects[i].cppn.generate_conv_weights(11, 32, 3)
                 self.subjects[i].conv1.bias.data = self.subjects[i].cppn.generate_bias(32)
                 self.subjects[i]._regenerate_conv2_from_cppn()
                 
@@ -286,16 +280,19 @@ class CNNGeneticAlgorithm:
                 layer.bias.data[mutation_mask] += mutations[mutation_mask]
             
             # Regenerate CNN kernels from mutated CPPN
-            self.subjects[i].conv1.weight.data = self.subjects[i].cppn.generate_conv_weights(4, 32, 3)
+            self.subjects[i].conv1.weight.data = self.subjects[i].cppn.generate_conv_weights(11, 32, 3)
             self.subjects[i].conv1.bias.data = self.subjects[i].cppn.generate_bias(32)
             self.subjects[i]._regenerate_conv2_from_cppn()
                 
-    def save_model(self, index, generation=None):
+    def save_model(self, index, generation=None, train_decay=None, train_repro=None):
         """Save model weights to file"""
+        param_tag = ''
+        if train_decay is not None and train_repro is not None:
+            param_tag = f'_d{train_decay}_r{train_repro}'
         if generation is not None:
-            filename = f'data/cnn_{self.run_id}_gen{generation}_{self.fitness_scores[index]:.6f}.pt'
+            filename = f'data/cnn_{self.run_id}{param_tag}_gen{generation}_{self.fitness_scores[index]:.6f}.pt'
         else:
-            filename = f'data/cnn_{self.run_id}_{self.fitness_scores[index]:.6f}.pt'
+            filename = f'data/cnn_{self.run_id}{param_tag}_{self.fitness_scores[index]:.6f}.pt'
         # Ensure data directory exists
         os.makedirs('data', exist_ok=True)
         torch.save(self.subjects[index].state_dict(), filename)
@@ -579,7 +576,7 @@ class CNNEvolutionDriver:
         print(f"Created replay simulation with best CNN (fitness/cell count: {self.ga.fitness_scores[self.ga.fittest_index]:.6f})")
         print("Press 'r' to toggle replay mode and see the best organism in action!")
         
-    def run_evolution(self):
+    def run_evolution(self, train_decay=None, train_repro=None):
         """Run the evolution process with multiprocessing GPU evaluation"""
         print(f"\nStarting CNN Evolution - {self.epochs} generations")
         print(f"Population size: {CNN_POPULATION_SIZE}")
@@ -615,7 +612,8 @@ class CNNEvolutionDriver:
                 print(f"Best CNN conv2 weight shape: {self.ga.subjects[self.ga.fittest_index].conv2.weight.data.shape}")
                 
                 # Save the fittest network every generation
-                self.ga.save_model(self.ga.fittest_index, generation=gen + 1)
+                self.ga.save_model(self.ga.fittest_index, generation=gen + 1,
+                                   train_decay=train_decay, train_repro=train_repro)
                 
                 if self.grapher is not None:
                     best_cnn = self.ga.subjects[self.ga.fittest_index]
@@ -823,8 +821,7 @@ class OrganismManager:
         self.positions = torch.tensor(ORGANISM_POSITIONS, dtype=torch.long, device=device)
         self.topology_matrix = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
         self.energy_matrix = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
-        self.sharing_rate_matrix = torch.full((world_size, world_size), SHARING_OFF_VALUE, dtype=torch.float32, device=device)
-        self.hidden_channels = torch.zeros((1, world_size, world_size), dtype=torch.float32, device=device)
+        self.hidden_channels = torch.zeros((9, world_size, world_size), dtype=torch.float32, device=device)
         self.rotation_matrix = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
         self.parent_giver_dir = torch.full((world_size, world_size), -1, dtype=torch.long, device=device)
         self.new_cell_candidates = torch.zeros((world_size, world_size), dtype=torch.bool, device=device)
@@ -861,7 +858,6 @@ class OrganismManager:
     def _init_contribution_conv_weights(self):
         self._contrib_accum_weight = self._make_contrib_accum_weight(device)
         self._dest_eff_gather_weight = self._make_dest_eff_gather_weight(device)
-        self._org_avg_weight = torch.full((1, 1, 3, 3), 1.0 / 9.0, device=device, dtype=torch.float32)
 
     def _init_giver_dir_gather(self):
         ring_cij = EnergyDistributionCNN._RING_CIJ
@@ -915,7 +911,6 @@ class OrganismManager:
             y_coords, x_coords = self.positions[:, 1], self.positions[:, 0]
             self.topology_matrix[y_coords, x_coords] = 1
             self.energy_matrix[y_coords, x_coords] = 1
-            self.sharing_rate_matrix[y_coords, x_coords] = SHARING_ON_VALUE if ENERGY_SHARING_RATE > 0 else SHARING_OFF_VALUE
             self.hidden_channels[:, y_coords, x_coords] = 0
             self.rotation_matrix[y_coords, x_coords] = 0
     
@@ -929,11 +924,8 @@ class OrganismManager:
         # Birth when incoming shared energy at candidate meets threshold
         energy_mask = self.new_cell_candidates & (self.pending_birth_energy >= self.reproduction_threshold)
         
-        # Parent, rotation, and sharing rate (from parent hidden state) for new cells
-        child_sharing_rate = torch.full_like(
-            self.sharing_rate_matrix,
-            SHARING_ON_VALUE if ENERGY_SHARING_RATE > 0 else SHARING_OFF_VALUE,
-        )
+        # Parent, rotation, and inherited hidden state for new cells
+        child_hidden = torch.zeros_like(self.hidden_channels)
         if self.new_cell_contributions is not None:
             contrib_by_giver_dir = self._gather_inbound_by_giver_dir(self.new_cell_contributions)
             total_weight = contrib_by_giver_dir.sum(dim=0)
@@ -943,22 +935,18 @@ class OrganismManager:
             rotation_bucket = (dominant_giver_dir - 2) % 8
             snapped_angles = rotation_bucket.float() * (torch.pi / 4)
             self.rotation_matrix[birth_mask] = snapped_angles[birth_mask]
-            parent_hidden_by_g = self.hidden_channels[0, self._giver_source_y, self._giver_source_x]
-            child_hidden = parent_hidden_by_g.gather(0, dominant_giver_dir.unsqueeze(0).clamp(min=0)).squeeze(0)
-            # Map binary hidden (0/1) into sharing rates (OFF=0.1, ON=0.9)
-            child_sharing_rate = torch.where(
-                birth_mask,
-                SHARING_OFF_VALUE + child_hidden * (SHARING_ON_VALUE - SHARING_OFF_VALUE),
-                child_sharing_rate,
-            )
+            parent_hidden_by_g = self.hidden_channels[:, self._giver_source_y, self._giver_source_x]
+            child_hidden = parent_hidden_by_g.gather(
+                1,
+                dominant_giver_dir.unsqueeze(0).unsqueeze(0).expand(9, 1, self.world_size, self.world_size),
+            ).squeeze(1)
         
         # Add selected positions to topology and commit birth energy
         self.topology_matrix[energy_mask] = 1
         self.energy_matrix[energy_mask] = self.pending_birth_energy[energy_mask]
         self.pending_birth_energy[energy_mask] = 0
         
-        self.sharing_rate_matrix[energy_mask] = child_sharing_rate[energy_mask]
-        self.hidden_channels[:, energy_mask] = 0
+        self.hidden_channels[:, energy_mask] = child_hidden[:, energy_mask]
     
     def _apply_harvest_and_decay(self, terrain):
         """Harvest energy from terrain and apply decay"""
@@ -970,22 +958,15 @@ class OrganismManager:
         self._tick_destroyed += (self.energy_matrix * low_energy_mask.float()).sum()
         self.energy_matrix[low_energy_mask] = 0
         self.topology_matrix[low_energy_mask] = 0
-        self.sharing_rate_matrix[low_energy_mask] = SHARING_OFF_VALUE
         self.hidden_channels[:, low_energy_mask] = 0
         self.rotation_matrix[low_energy_mask] = 0
         self.parent_giver_dir[low_energy_mask] = -1
         
         # Harvest energy from terrain
-        harvested_energy = torch.minimum(self.terrain, self.sharing_rate_matrix * ENERGY_HARVEST_RATE)
-        
-        # Decay: sparse organism neighborhood + low local terrain → higher loss
-        energy_unsqueezed = self.energy_matrix.unsqueeze(0).unsqueeze(0)
-        org_avg = torch.nn.functional.conv2d(energy_unsqueezed, self._org_avg_weight, padding=1).squeeze(0).squeeze(0)
-        cell_decay = torch.clamp(self.sharing_rate_matrix**3 * (1.0 - org_avg)**2 * ENERGY_DECAY * self.topology_matrix, 0, 1)   
+        harvested_energy = torch.minimum(self.terrain, torch.full_like(self.terrain, ENERGY_HARVEST_RATE))
+        harvested_energy = harvested_energy * self.topology_matrix
         energy_after_harvest = self.energy_matrix + harvested_energy
-        energy_before_decay = energy_after_harvest * self.topology_matrix
-        self.energy_matrix = torch.clamp((energy_after_harvest - cell_decay) * self.topology_matrix, 0, 1)
-        self._tick_destroyed += (energy_before_decay - self.energy_matrix).sum()
+        self.energy_matrix = torch.clamp(energy_after_harvest * self.topology_matrix, 0, 1)
 
         return harvested_energy
     
@@ -1022,18 +1003,20 @@ class OrganismManager:
         self._tick_destroyed.zero_()
         harvested_energy = self._apply_harvest_and_decay(terrain)
         
-        # Shareable outbound energy (new tensor; energy_matrix is updated later in sharing)
-        shareable_energy = self.energy_matrix * self.topology_matrix * self.sharing_rate_matrix
+        shareable_energy = self.energy_matrix * self.topology_matrix
         
-        # Get 3x3 proportions, sharing_rate output, and hidden_channels output from CNN
-        proportions, _, hidden_channels_output = self.energy_distribution_cnn(shareable_energy, terrain, self.sharing_rate_matrix, self.hidden_channels, self.rotation_matrix)
+        proportions, hidden_channels_output = self.energy_distribution_cnn(
+            shareable_energy, terrain, self.hidden_channels, self.rotation_matrix
+        )
         
-        # Update hidden_channels with CNN output (only for cells that exist)
-        topology_mask = self.topology_matrix.unsqueeze(0)  # (1, H, W)
+        topology_mask = self.topology_matrix.unsqueeze(0)
         self.hidden_channels = self.hidden_channels * (1 - topology_mask) + hidden_channels_output * topology_mask
         
-        # Compute contributions
         contributions = self._compute_energy_contributions(shareable_energy, proportions)
+        neighbor_contributions = contributions.clone()
+        neighbor_contributions[1, 1] = 0
+        coupling_decay = neighbor_contributions.sum(dim=(0, 1)) * ENERGY_DECAY
+        metabolic_decay = METABOLIC_DECAY * self.topology_matrix
         
         full_distributed = self._shift_sum_contributions(contributions)
         parent_incoming = self._compute_parent_incoming(contributions)
@@ -1073,12 +1056,17 @@ class OrganismManager:
         )
         source_removed = source_removed * scale
         
-        incoming = distributed_total - shareable_energy
         valid_mask = self.topology_matrix
+        decay_loss = (coupling_decay + metabolic_decay) * valid_mask
+        self._tick_destroyed += decay_loss.sum()
+        
+        incoming = distributed_total - shareable_energy
         unclamped = (
             self.energy_matrix
             + incoming * dest_efficiency
             - source_removed
+            - coupling_decay
+            - metabolic_decay
         ) * valid_mask
         self.energy_matrix = torch.clamp(unclamped, 0, 1)
         self._tick_destroyed += (unclamped - self.energy_matrix).sum()
@@ -1100,7 +1088,6 @@ class Renderer:
         self.right_margin = 50
         self.debug_text_enabled = True
         self.org_energy_view_enabled = True
-        self.sharing_rate_raw_view = True
         self.hidden_channel_0_view_enabled = True
     
     def toggle_render_mode(self):
@@ -1132,14 +1119,6 @@ class Renderer:
         else:
             print("Org energy view disabled")
     
-    def toggle_sharing_rate_view(self):
-        """Toggle between raw sharing rate values and thresholded mask"""
-        self.sharing_rate_raw_view = not self.sharing_rate_raw_view
-        if self.sharing_rate_raw_view:
-            print("Sharing rate: raw 0-1 values")
-        else:
-            print("Sharing rate: thresholded mask (>0.5)")
-
     def toggle_hidden_channel_0_view(self):
         """Toggle green overlay for hidden channel 0"""
         self.hidden_channel_0_view_enabled = not self.hidden_channel_0_view_enabled
@@ -1199,10 +1178,9 @@ class Renderer:
             f"",
             f"=== TOGGLES ===",
             f"Render Mode (m): {self.render_mode}",
-            f"Sharing Rate View (v): {'RAW' if self.sharing_rate_raw_view else 'MASK'}",
             f"Org Energy View (b): {'ON' if self.org_energy_view_enabled else 'OFF'}",
             f"Hidden green (q): {'ON' if self.hidden_channel_0_view_enabled else 'OFF'}",
-            f"Cell colors: white=100 red=low share green=h0 blue=h1",
+            f"Cell colors: white=default green=hidden>0",
             f"Filters (n): {'ON' if self.filters_enabled else 'OFF'}",
             f"Harvesting (h): {'ON' if current_harvest_rate > 0 else 'OFF'}",
             f"",
@@ -1215,9 +1193,9 @@ class Renderer:
             f"",
             f"=== ORGANISM CONFIG ===",
             f"Seed Count: {ORGANISM_COUNT}",
-            f"Energy Sharing Rate: {ENERGY_SHARING_RATE}",
             f"Energy Harvest Rate: {ENERGY_HARVEST_RATE:.4f}",
-            f"Energy Decay: {ENERGY_DECAY:.4f}",
+            f"Coupling Decay: {ENERGY_DECAY:.4f}",
+            f"Metabolic Decay: {METABOLIC_DECAY:.4f}",
             f"Reproduction Threshold: {REPRODUCTION_THRESHOLD:.4f}",
             f"Death Threshold: {DEATH_THRESHOLD:.4f}",
             f"Seed Boost: {STARTING_POSITION_TERRAIN_BOOST}",
@@ -1256,7 +1234,7 @@ class Renderer:
         glPopMatrix()
         glMatrixMode(GL_MODELVIEW)
     
-    def render(self, environment, topology, mask, new_cell_candidates=None, sharing_rate=None, hidden_channels=None):
+    def render(self, environment, topology, mask, new_cell_candidates=None, hidden_channels=None):
         """Render the current state using PyTorch tensors directly - GPU accelerated"""
         env_scaled = environment.clamp(0, 1)
         
@@ -1270,23 +1248,21 @@ class Renderer:
         image[3] = 1.0  # Alpha channel (fully opaque by default)
         
         # Only apply organism visualization if filters are enabled
-        if self.filters_enabled and sharing_rate is not None:
+        if self.filters_enabled:
             org = topology
-            sh = sharing_rate.clamp(0, 1) * org
             h0 = torch.zeros_like(org)
             if hidden_channels is not None:
-                h0 = hidden_channels[0] * org
+                h0 = hidden_channels[0].clamp(0, 1) * org
             if not self.hidden_channel_0_view_enabled:
                 h0 = torch.zeros_like(h0)
 
-            # Red = sharing off, green = hidden; sharing on + hidden off -> white
-            org_r = 1 - sh
-            org_g = h0
-            org_b = torch.zeros_like(org)
-            all_off = org.bool() & (sh > 0.5) & (h0 == 0)
-            org_r = torch.where(all_off, torch.ones_like(org), org_r)
+            org_r = torch.ones_like(org)
+            org_g = torch.ones_like(org)
+            org_b = torch.ones_like(org)
+            all_off = org.bool() & (h0 == 0)
+            org_r = torch.where(all_off, torch.ones_like(org), 1 - h0)
             org_g = torch.where(all_off, torch.ones_like(org), org_g)
-            org_b = torch.where(all_off, torch.ones_like(org), org_b)
+            org_b = torch.where(all_off, torch.ones_like(org), 1 - h0)
 
             image[0] = torch.where(org.bool(), org_r, image[0])
             image[1] = torch.where(org.bool(), org_g, image[1])
@@ -1447,7 +1423,6 @@ class Simulation:
             'topology': self.organism_manager.topology_matrix,
             'energy': self.organism_manager.energy_matrix,
             'new_cell_candidates': self.organism_manager.new_cell_candidates,
-            'sharing_rate': self.organism_manager.sharing_rate_matrix,
             'hidden_channels': self.organism_manager.hidden_channels,
             'pending_birth_energy': self.organism_manager.pending_birth_energy,
             'destroyed_energy': self.organism_manager.destroyed_energy,
@@ -1526,7 +1501,7 @@ def start_cnn_evolution(grapher: Grapher | None = None, load_latest=False):
                 evolution_driver.ga.subjects[i].cppn.fc3.bias.data = parent.cppn.fc3.bias.data.clone()
                 
                 # Regenerate CNN kernels from CPPN
-                evolution_driver.ga.subjects[i].conv1.weight.data = evolution_driver.ga.subjects[i].cppn.generate_conv_weights(4, 32, 3)
+                evolution_driver.ga.subjects[i].conv1.weight.data = evolution_driver.ga.subjects[i].cppn.generate_conv_weights(11, 32, 3)
                 evolution_driver.ga.subjects[i].conv1.bias.data = evolution_driver.ga.subjects[i].cppn.generate_bias(32)
                 evolution_driver.ga.subjects[i]._regenerate_conv2_from_cppn()
             print("Loaded latest model and initialized population from it")
@@ -1540,6 +1515,208 @@ def start_cnn_evolution(grapher: Grapher | None = None, load_latest=False):
     
     return best_cnn
     
+
+def _morphological_measures(topology_np):
+    """topology_np: (H, W) int/bool. Returns dict with lcf, ccc, cells."""
+    labeled, n_components = ndimage_label(topology_np)
+    if n_components == 0:
+        return {"lcf": 0.0, "ccc": 0, "cells": 0}
+    sizes = np.bincount(labeled.ravel())[1:]
+    lcf = float(sizes.max() / sizes.sum())
+    return {"lcf": lcf, "ccc": int(n_components), "cells": int(sizes.sum())}
+
+
+def _sweep_worker(args):
+    """Worker for one sweep run. Returns a metrics dict."""
+    cpu_state_dict, world_size, ticks, steady_window, decay, repro, repeat_seed = args
+
+    torch.manual_seed(repeat_seed)
+    np.random.seed(repeat_seed)
+
+    global _worker_device
+
+    # Patch config in this process before any Simulation/OrganismManager is created
+    import config as _cfg
+    _cfg.ENERGY_DECAY = decay
+    _cfg.REPRODUCTION_THRESHOLD = repro
+
+    # Re-import the patched constants into this module's namespace so that
+    # _apply_harvest_and_decay (which uses the global ENERGY_DECAY) sees the new value
+    import sys
+    _self = sys.modules[__name__]
+    _self.ENERGY_DECAY = decay
+    _self.REPRODUCTION_THRESHOLD = repro
+
+    cnn = EnergyDistributionCNN(_worker_device)
+    cnn.load_state_dict(cpu_state_dict)
+    cnn._zero_hidden_channel_bias()
+
+    sim = Simulation(enable_debug=False)
+    sim.organism_manager.reproduction_threshold = repro
+    sim.organism_manager.energy_distribution_cnn = cnn
+
+    terrain_initial = sim.environment.terrain.sum().item()
+
+    steady_start = max(0, ticks - steady_window)
+    lcf_acc, ccc_acc, cells_acc, org_e_acc = [], [], [], []
+    ticks_run = 0
+    extinct = False
+
+    for t in range(ticks):
+        sim.update_simulation()
+        ticks_run += 1
+        cells = sim.organism_manager.topology_matrix.sum().item()
+        if cells == 0:
+            extinct = True
+            break
+        if t >= steady_start:
+            topo_np = sim.organism_manager.topology_matrix.cpu().numpy().astype(np.int32)
+            m = _morphological_measures(topo_np)
+            lcf_acc.append(m["lcf"])
+            ccc_acc.append(m["ccc"])
+            cells_acc.append(m["cells"])
+            org_e_acc.append(sim.organism_manager.energy_matrix.sum().item())
+
+    if extinct:
+        terrain_remaining = sim.environment.terrain.sum().item()
+        tdf = (terrain_initial - terrain_remaining) / terrain_initial if terrain_initial > 0 else 0.0
+        result = {
+            "ticks_run": ticks_run,
+            "cells_steady": 0.0,
+            "lcf": 0.0,
+            "ccc": 0,
+            "tdf": tdf,
+            "destroyed_energy_final": sim.organism_manager.destroyed_energy,
+            "organism_energy_steady": 0.0,
+            "extinct": 1,
+        }
+    else:
+        terrain_remaining = sim.environment.terrain.sum().item()
+        tdf = (terrain_initial - terrain_remaining) / terrain_initial if terrain_initial > 0 else 0.0
+        result = {
+            "ticks_run": ticks_run,
+            "cells_steady": float(np.mean(cells_acc)) if cells_acc else 0.0,
+            "lcf": float(np.mean(lcf_acc)) if lcf_acc else 0.0,
+            "ccc": float(np.mean(ccc_acc)) if ccc_acc else 0.0,
+            "tdf": tdf,
+            "destroyed_energy_final": sim.organism_manager.destroyed_energy,
+            "organism_energy_steady": float(np.mean(org_e_acc)) if org_e_acc else 0.0,
+            "extinct": 0,
+        }
+
+    del cnn, sim
+    _release_device_memory(_worker_device)
+    return result
+
+
+def _train_at_params(decay, repro, epochs, max_time):
+    """Train a network at the given (decay, repro) parameters. Returns cpu_state_dict and model path."""
+    import config as _cfg
+    _cfg.ENERGY_DECAY = decay
+    _cfg.REPRODUCTION_THRESHOLD = repro
+    # Also patch module globals so Simulation picks them up in the main process
+    import sys
+    _self = sys.modules[__name__]
+    _self.ENERGY_DECAY = decay
+    _self.REPRODUCTION_THRESHOLD = repro
+
+    print(f"\n{'='*60}")
+    print(f"Training: decay={decay}  repro={repro}")
+    print(f"{'='*60}")
+
+    driver = CNNEvolutionDriver(WORLD_SIZE, epochs=epochs, max_time=max_time)
+    best_cnn = driver.run_evolution(train_decay=decay, train_repro=repro)
+
+    cpu_state_dict = {k: v.cpu().clone() for k, v in best_cnn.state_dict().items()}
+
+    # Find the saved model file for this run
+    pattern = f'data/cnn_{driver.ga.run_id}_d{decay}_r{repro}_gen*_*.pt'
+    files = sorted(glob.glob(pattern), key=os.path.getmtime, reverse=True)
+    model_path = files[0] if files else None
+
+    return cpu_state_dict, model_path
+
+
+def run_sweep(model_path=None, ticks=500, decay_vals=None, repro_vals=None,
+              repeats=3, out_path="data/sweep_results.csv", steady_window=50,
+              train=False, train_epochs=None, train_max_time=None):
+    """Run parameter sweep over (decay, repro) grid and write CSV.
+
+    If train=True, train a fresh network at each (decay, repro) point before sweeping it.
+    If train=False, model_path must be provided and is used for all sweep points.
+    """
+    if decay_vals is None:
+        decay_vals = [0.001, 0.002, 0.003, 0.005, 0.008]
+    if repro_vals is None:
+        repro_vals = [0.05, 0.10, 0.15, 0.20, 0.30]
+
+    if multiprocessing.get_start_method(allow_none=True) is None:
+        multiprocessing.set_start_method('spawn', force=True)
+
+    os.makedirs(os.path.dirname(out_path) if os.path.dirname(out_path) else "data", exist_ok=True)
+    fieldnames = ["train_decay", "train_repro", "model_path",
+                  "decay", "repro", "repeat", "ticks_run", "cells_steady",
+                  "lcf", "ccc", "tdf", "destroyed_energy_final", "organism_energy_steady", "extinct"]
+
+    device_str = str(device)
+
+    with open(out_path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+
+        train_combos = [(d, r) for d in decay_vals for r in repro_vals] if train else [(None, None)]
+
+        for train_decay, train_repro in train_combos:
+            # --- get the state dict for this training point ---
+            if train:
+                _epochs = train_epochs if train_epochs is not None else CNN_TRAINING_EPOCHS
+                _max_time = train_max_time if train_max_time is not None else CNN_TRAINING_MAX_TIME
+                cpu_state_dict, saved_model_path = _train_at_params(train_decay, train_repro, _epochs, _max_time)
+            else:
+                cnn = EnergyDistributionCNN(device)
+                state_dict = torch.load(model_path, map_location=device)
+                cnn.load_state_dict(state_dict)
+                cnn._zero_hidden_channel_bias()
+                cpu_state_dict = {k: v.cpu().clone() for k, v in cnn.state_dict().items()}
+                del cnn
+                saved_model_path = model_path
+                train_decay = None
+                train_repro = None
+
+            # --- sweep this network ---
+            combos = [(d, r, rep) for d in decay_vals for r in repro_vals for rep in range(repeats)]
+            args_list = [
+                (cpu_state_dict, WORLD_SIZE, ticks, steady_window, d, r, rep)
+                for d, r, rep in combos
+            ]
+            total = len(args_list)
+            label = f"decay={train_decay} repro={train_repro}" if train else f"model={saved_model_path}"
+            print(f"\nSweeping {label} — {total} runs")
+
+            pool = multiprocessing.Pool(
+                processes=TRAIN_WORKER_COUNT,
+                initializer=_init_worker,
+                initargs=(device_str,),
+                maxtasksperchild=TRAIN_WORKER_MAX_TASKS,
+            )
+            try:
+                for i, (result, (d, r, rep)) in enumerate(zip(pool.imap(_sweep_worker, args_list), combos)):
+                    row = {"train_decay": train_decay, "train_repro": train_repro,
+                           "model_path": saved_model_path,
+                           "decay": d, "repro": r, "repeat": rep, **result}
+                    writer.writerow(row)
+                    f.flush()
+                    status = "EXTINCT" if result["extinct"] else f"lcf={result['lcf']:.3f} ccc={result['ccc']:.1f} tdf={result['tdf']:.3f}"
+                    print(f"  [{i+1}/{total}] decay={d} repro={r} repeat={rep} → {status}")
+            finally:
+                pool.close()
+                pool.join()
+
+            if not train:
+                break  # single model, one pass
+
+    print(f"\nSweep complete. Results written to {out_path}")
+
 
 def main():
     """Main simulation loop with GPU-accelerated OpenGL rendering"""
@@ -1559,7 +1736,6 @@ KEYBOARD CONTROLS (during simulation):
   m                    Toggle render mode (org_top / org_energy)
   n                    Toggle filters (show organisms / environment only)
   b                    Toggle organism energy view
-  v                    Toggle sharing rate view (raw values / thresholded mask)
   q                    Toggle hidden channel (green) in cell state view
   h                    Toggle harvesting (enable/disable energy harvest rate)
   r                    Reload simulation (preserves environment type)
@@ -1583,8 +1759,8 @@ CONFIGURATION PARAMETERS (from config.py):
   
   Organism Configuration:
     ENERGY_HARVEST_RATE     Energy harvested per tick (default: 0.05)
-    ENERGY_DECAY             Base energy decay per tick (default: 0.001)
-    ENERGY_SHARING_RATE     Initial energy sharing rate (default: 0.5)
+    ENERGY_DECAY            Coupling decay coefficient (default: 0.055)
+    METABOLIC_DECAY         Fixed metabolic decay per cell per tick (default: 0.001)
     REPRODUCTION_THRESHOLD  Energy threshold for cell reproduction (default: 0.1)
     DEATH_THRESHOLD         Energy threshold below which cells die (default: 0.05)
     STARTING_POSITION_TERRAIN_BOOST  Terrain energy boost at starting positions (default: 10.0)
@@ -1610,7 +1786,39 @@ For more details, see config.py
     parser.add_argument('--train', action='store_true', help='Run CNN training mode (no OpenGL sim)')
     parser.add_argument('--graph', action='store_true', help='Show matplotlib graphs during --train')
     parser.add_argument('--load', action='store_true', help='Load the fittest model from the last generation of the last run (works with --train or normal sim)')
+    parser.add_argument('--sweep', action='store_true', help='Run parameter sweep over (decay, repro) grid')
+    parser.add_argument('--model', type=str, default=None, help='Path to .pt checkpoint (required for --sweep without --train)')
+    parser.add_argument('--ticks', type=int, default=500, help='Ticks per sweep run (default: 500)')
+    parser.add_argument('--decay', type=float, nargs='+', default=None, help='Decay values to sweep')
+    parser.add_argument('--repro', type=float, nargs='+', default=None, help='Repro threshold values to sweep')
+    parser.add_argument('--repeats', type=int, default=3, help='Runs per (decay, repro) pair (default: 3)')
+    parser.add_argument('--out', type=str, default='data/sweep_results.csv', help='Output CSV path')
+    parser.add_argument('--steady-window', type=int, default=50, dest='steady_window',
+                        help='Ticks at end to average metrics over (default: 50)')
+    parser.add_argument('--train-sweep', action='store_true', dest='train_sweep',
+                        help='With --sweep: train a fresh network at each (decay, repro) point before sweeping it')
+    parser.add_argument('--train-epochs', type=int, default=None, dest='train_epochs',
+                        help='Epochs per training run in --train-sweep (default: CNN_TRAINING_EPOCHS from config)')
+    parser.add_argument('--train-max-time', type=int, default=None, dest='train_max_time',
+                        help='Max ticks per eval during training in --train-sweep (default: CNN_TRAINING_MAX_TIME from config)')
     args = parser.parse_args()
+
+    if args.sweep:
+        if not args.train_sweep and not args.model:
+            parser.error('--sweep requires --model PATH (or add --train-sweep to train fresh networks)')
+        run_sweep(
+            model_path=args.model,
+            ticks=args.ticks,
+            decay_vals=args.decay,
+            repro_vals=args.repro,
+            repeats=args.repeats,
+            out_path=args.out,
+            steady_window=args.steady_window,
+            train=args.train_sweep,
+            train_epochs=args.train_epochs,
+            train_max_time=args.train_max_time,
+        )
+        return
 
     if args.train:
         # Clear saved networks at the beginning of training (only if not loading)
@@ -1715,8 +1923,6 @@ For more details, see config.py
             current_renderer.toggle_filters()
         elif key == b'b':
             current_renderer.toggle_org_energy_view()
-        elif key == b'v':
-            current_renderer.toggle_sharing_rate_view()
         elif key == b'h':
             # Toggle harvest rate between 0 and original value
             global current_harvest_rate
@@ -1803,7 +2009,6 @@ For more details, see config.py
                 last_sim_data['topology'], 
                 mask,
                 last_sim_data['new_cell_candidates'],
-                last_sim_data.get('sharing_rate', None),
                 last_sim_data.get('hidden_channels', None)
             )
             

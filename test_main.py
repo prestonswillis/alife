@@ -26,7 +26,7 @@ from main import (
     load_latest_cnn,
 )
 import oriented_conv
-from config import ENERGY_DECAY, ENERGY_HARVEST_RATE
+from config import ENERGY_DECAY, ENERGY_HARVEST_RATE, METABOLIC_DECAY
 
 device = main_module.device
 SMALL = 12
@@ -38,7 +38,6 @@ def make_organism_manager(world_size=SMALL, center=None):
     if center is not None:
         om.topology_matrix.zero_()
         om.energy_matrix.zero_()
-        om.sharing_rate_matrix.zero_()
         om.hidden_channels.zero_()
         om.rotation_matrix.zero_()
         om.parent_giver_dir.fill_(-1)
@@ -81,8 +80,12 @@ def apply_sharing_physics(om, terrain, proportions):
     destroyed_before_sharing = om.destroyed_energy
 
     source_energy = om.energy_matrix.clone()
-    shareable_energy = source_energy * om.topology_matrix * om.sharing_rate_matrix
+    shareable_energy = source_energy * om.topology_matrix
     contributions = om._compute_energy_contributions(shareable_energy, proportions)
+    neighbor_contributions = contributions.clone()
+    neighbor_contributions[1, 1] = 0
+    coupling_decay = neighbor_contributions.sum(dim=(0, 1)) * ENERGY_DECAY
+    metabolic_decay = METABOLIC_DECAY * om.topology_matrix
     total_outflow = contributions.sum(dim=(0, 1))
 
     full_distributed = om._shift_sum_contributions(contributions)
@@ -111,9 +114,14 @@ def apply_sharing_physics(om, terrain, proportions):
     if total_removed > total_received:
         source_removed = source_removed * (total_received / total_removed)
 
-    incoming = distributed_total - shareable_energy
     valid_mask = om.topology_matrix
-    unclamped = (om.energy_matrix + incoming * dest_efficiency - source_removed) * valid_mask
+    decay_loss = (coupling_decay + metabolic_decay) * valid_mask
+    om.destroyed_energy += decay_loss.sum().item()
+
+    incoming = distributed_total - shareable_energy
+    unclamped = (
+        om.energy_matrix + incoming * dest_efficiency - source_removed - coupling_decay - metabolic_decay
+    ) * valid_mask
     om.energy_matrix = torch.clamp(unclamped, 0, 1)
     sharing_clamp_loss = (unclamped - om.energy_matrix).sum()
     om.destroyed_energy += sharing_clamp_loss.item()
@@ -134,6 +142,8 @@ def apply_sharing_physics(om, terrain, proportions):
         "org_sum_after_sharing": om.energy_matrix.sum(),
         "pending_sum_after_sharing": om.pending_birth_energy.sum(),
         "sharing_destroyed": om.destroyed_energy - destroyed_before_sharing,
+        "coupling_decay": coupling_decay,
+        "metabolic_decay": metabolic_decay,
     }
 
 
@@ -151,8 +161,8 @@ class TestBasicCPPN(unittest.TestCase):
         self.assertEqual(w.shape, (8, 4, 3, 3))
 
     def test_generate_bias_shape(self):
-        b = self.cppn.generate_bias(11)
-        self.assertEqual(b.shape, (11,))
+        b = self.cppn.generate_bias(18)
+        self.assertEqual(b.shape, (18,))
 
 
 class TestEnergyDistributionCNN(unittest.TestCase):
@@ -170,42 +180,47 @@ class TestEnergyDistributionCNN(unittest.TestCase):
                 self.assertEqual(offsets[k, l, 1].item(), cj - 1)
 
     def test_zero_hidden_channel_bias(self):
-        self.cnn.conv2.bias.data[10] = 5.0
+        self.cnn.conv2.bias.data[9:] = 5.0
         self.cnn._zero_hidden_channel_bias()
-        self.assertEqual(self.cnn.conv2.bias.data[10].item(), 0.0)
+        self.assertTrue(torch.all(self.cnn.conv2.bias.data[9:] == 0))
 
     def test_forward_output_shapes(self):
         shareable = torch.rand(self.H, self.H, device=device)
         terrain = torch.rand(self.H, self.H, device=device)
-        sharing = torch.ones(self.H, self.H, device=device)
-        hidden = torch.zeros(1, self.H, self.H, device=device)
+        hidden = torch.zeros(9, self.H, self.H, device=device)
         rotation = torch.zeros(self.H, self.H, device=device)
-        proportions, sharing_out, hidden_out = self.cnn(
-            shareable, terrain, sharing, hidden, rotation
+        proportions, hidden_out = self.cnn(
+            shareable, terrain, hidden, rotation
         )
         self.assertEqual(proportions.shape, (3, 3, self.H, self.H))
-        self.assertEqual(sharing_out.shape, (self.H, self.H))
-        self.assertEqual(hidden_out.shape, (1, self.H, self.H))
+        self.assertEqual(hidden_out.shape, (9, self.H, self.H))
 
     def test_proportions_sum_to_one(self):
         shareable = torch.ones(self.H, self.H, device=device)
         terrain = torch.ones(self.H, self.H, device=device) * 0.5
-        sharing = torch.ones(self.H, self.H, device=device)
-        hidden = torch.zeros(1, self.H, self.H, device=device)
+        hidden = torch.zeros(9, self.H, self.H, device=device)
         rotation = torch.zeros(self.H, self.H, device=device)
-        proportions, _, _ = self.cnn(shareable, terrain, sharing, hidden, rotation)
+        proportions, _ = self.cnn(shareable, terrain, hidden, rotation)
         sums = proportions.sum(dim=(0, 1))
         self.assertTrue(torch.allclose(sums, torch.ones(self.H, self.H, device=device), rtol=1e-4))
 
-    def test_binary_outputs(self):
+    def test_hidden_output_in_range(self):
         shareable = torch.rand(self.H, self.H, device=device)
         terrain = torch.rand(self.H, self.H, device=device)
-        sharing = torch.rand(self.H, self.H, device=device)
-        hidden = torch.rand(1, self.H, self.H, device=device)
+        hidden = torch.rand(9, self.H, self.H, device=device)
         rotation = torch.zeros(self.H, self.H, device=device)
-        _, sharing_out, hidden_out = self.cnn(shareable, terrain, sharing, hidden, rotation)
-        self.assertTrue(torch.all((sharing_out == 0) | (sharing_out == 1)))
-        self.assertTrue(torch.all((hidden_out == 0) | (hidden_out == 1)))
+        _, hidden_out = self.cnn(shareable, terrain, hidden, rotation)
+        self.assertTrue(torch.all(hidden_out >= -1))
+        self.assertTrue(torch.all(hidden_out <= 1))
+
+    def test_hidden_bias_affects_proportions(self):
+        shareable = torch.ones(self.H, self.H, device=device)
+        terrain = torch.ones(self.H, self.H, device=device) * 0.5
+        hidden = torch.zeros(9, self.H, self.H, device=device)
+        hidden[0, 3, 3] = 10.0
+        rotation = torch.zeros(self.H, self.H, device=device)
+        proportions, _ = self.cnn(shareable, terrain, hidden, rotation)
+        self.assertGreater(proportions[0, 0, 3, 3].item(), proportions[2, 2, 3, 3].item())
 
     def test_rotate_proportions_moves_local_north(self):
         H = 8
@@ -219,7 +234,7 @@ class TestEnergyDistributionCNN(unittest.TestCase):
         self.assertAlmostEqual(rotated[world_ci, world_cj].mean().item(), 1.0, places=4)
 
     def test_conv1_rotation_zero_matches_standard_conv(self):
-        inp = torch.randn(4, self.H, self.H, device=device)
+        inp = torch.randn(11, self.H, self.H, device=device)
         rot0 = torch.zeros(self.H, self.H, device=device)
         out_orient = oriented_conv.conv1_forward(
             inp, self.cnn.conv1.weight, self.cnn.conv1.bias, rot0, self.cnn._bucket_offsets
@@ -322,17 +337,16 @@ class TestOrganismManagerEnergy(unittest.TestCase):
         self.om.topology_matrix[y, x] = 1
         self.om.energy_matrix[y, x] = 0.01
         self.om.parent_giver_dir[y, x] = 3
-        self.om.sharing_rate_matrix[y, x] = 1.0
         terrain = torch.ones(SMALL, SMALL, device=device) * 0.5
         self.om._apply_harvest_and_decay(terrain)
         self.assertEqual(self.om.topology_matrix[y, x].item(), 0)
         self.assertEqual(self.om.parent_giver_dir[y, x].item(), -1)
 
-    def test_birth_sets_parent_and_sharing_from_parent_hidden(self):
+    def test_birth_inherits_parent_hidden_state(self):
         y, x = 6, 6
         py, px = 5, 6
         self.om.topology_matrix[py, px] = 1
-        self.om.hidden_channels[0, py, px] = 1.0
+        self.om.hidden_channels[:, py, px] = torch.tensor([0.5, -0.3, 0.1, 0.0, 0.2, -0.1, 0.4, 0.0, -0.2], device=device)
         self.om.new_cell_candidates = torch.zeros(SMALL, SMALL, dtype=torch.bool, device=device)
         self.om.new_cell_candidates[y, x] = True
         self.om.pending_birth_energy[y, x] = 0.5
@@ -344,7 +358,7 @@ class TestOrganismManagerEnergy(unittest.TestCase):
         self.om.compute_topology()
         self.assertEqual(self.om.topology_matrix[y, x].item(), 1)
         self.assertEqual(self.om.parent_giver_dir[y, x].item(), 6)
-        self.assertAlmostEqual(self.om.sharing_rate_matrix[y, x].item(), 0.9, places=4)
+        self.assertTrue(torch.allclose(self.om.hidden_channels[:, y, x], self.om.hidden_channels[:, py, px]))
 
     def test_candidates_do_not_store_energy_before_birth(self):
         sim = Simulation(enable_debug=False)
@@ -356,19 +370,6 @@ class TestOrganismManagerEnergy(unittest.TestCase):
             unborn_candidates = om.new_cell_candidates & (om.topology_matrix == 0)
             if unborn_candidates.any():
                 self.assertTrue(torch.all(om.pending_birth_energy[unborn_candidates] > 0))
-
-    def test_sharing_rate_stable_after_birth(self):
-        sim = Simulation(enable_debug=False)
-        om = sim.organism_manager
-        for _ in range(30):
-            sim.update_simulation()
-        alive = om.topology_matrix > 0
-        if alive.any():
-            snap_full = om.sharing_rate_matrix.clone()
-            for _ in range(10):
-                sim.update_simulation()
-            still_alive = alive & (om.topology_matrix > 0)
-            self.assertTrue(torch.equal(om.sharing_rate_matrix[still_alive], snap_full[still_alive]))
 
     def test_parent_incoming_reads_from_parent_not_candidate(self):
         ring = EnergyDistributionCNN._RING_CIJ
@@ -424,31 +425,29 @@ class TestRenderer(unittest.TestCase):
         image = self.renderer.render(env, topo, mask)
         self.assertEqual(image.shape, (4, SMALL, SMALL))
 
-    def test_organism_sharing_off_is_red(self):
+    def test_organism_default_is_white(self):
         env = torch.zeros(SMALL, SMALL, device=device)
         topo = torch.zeros(SMALL, SMALL, device=device)
         topo[6, 6] = 1
-        sharing = torch.full((SMALL, SMALL), 0.1, device=device)
-        hidden = torch.zeros(1, SMALL, SMALL, device=device)
-        image = self.renderer.render(env, topo, topo, sharing_rate=sharing, hidden_channels=hidden)
-        self.assertAlmostEqual(image[0, 6, 6].item(), 0.9, places=4)
-        self.assertLess(image[1, 6, 6].item(), 0.1)
-
-    def test_organism_sharing_on_hidden_off_is_white(self):
-        env = torch.zeros(SMALL, SMALL, device=device)
-        topo = torch.zeros(SMALL, SMALL, device=device)
-        topo[6, 6] = 1
-        sharing = torch.full((SMALL, SMALL), 0.9, device=device)
-        hidden = torch.zeros(1, SMALL, SMALL, device=device)
-        image = self.renderer.render(env, topo, topo, sharing_rate=sharing, hidden_channels=hidden)
+        hidden = torch.zeros(9, SMALL, SMALL, device=device)
+        image = self.renderer.render(env, topo, topo, hidden_channels=hidden)
         self.assertGreater(image[0, 6, 6].item(), 0.9)
+        self.assertGreater(image[1, 6, 6].item(), 0.9)
+
+    def test_organism_hidden_positive_shows_green(self):
+        env = torch.zeros(SMALL, SMALL, device=device)
+        topo = torch.zeros(SMALL, SMALL, device=device)
+        topo[6, 6] = 1
+        hidden = torch.zeros(9, SMALL, SMALL, device=device)
+        hidden[0, 6, 6] = 1.0
+        image = self.renderer.render(env, topo, topo, hidden_channels=hidden)
         self.assertGreater(image[1, 6, 6].item(), 0.9)
 
     def test_background_is_cyan(self):
         env = torch.ones(SMALL, SMALL, device=device) * 0.8
         topo = torch.zeros(SMALL, SMALL, device=device)
         mask = torch.zeros(SMALL, SMALL, device=device)
-        image = self.renderer.render(env, topo, mask, sharing_rate=torch.zeros(SMALL, SMALL, device=device))
+        image = self.renderer.render(env, topo, mask)
         self.assertAlmostEqual(image[0, 0, 0].item(), 0.0, places=4)
         self.assertAlmostEqual(image[1, 0, 0].item(), 0.8, places=4)
         self.assertAlmostEqual(image[2, 0, 0].item(), 0.8, places=4)
@@ -463,7 +462,7 @@ class TestSimulation(unittest.TestCase):
     def test_update_returns_expected_keys(self):
         sim = Simulation(enable_debug=False)
         data = sim.update_simulation()
-        for key in ("terrain", "topology", "energy", "new_cell_candidates", "sharing_rate", "hidden_channels", "pending_birth_energy", "destroyed_energy"):
+        for key in ("terrain", "topology", "energy", "new_cell_candidates", "hidden_channels", "pending_birth_energy", "destroyed_energy"):
             self.assertIn(key, data)
 
     def test_reset_for_replay_resets_tick(self):
@@ -515,11 +514,10 @@ class TestThermodynamics(unittest.TestCase):
     def test_outflow_per_cell_equals_shareable(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.8
-        om.sharing_rate_matrix[6, 6] = 1.0
         proportions = uniform_proportions(SMALL, 1, 2)
-        shareable = om.energy_matrix[6, 6] * om.sharing_rate_matrix[6, 6]
+        shareable = om.energy_matrix[6, 6]
         contributions = om._compute_energy_contributions(
-            om.energy_matrix * om.topology_matrix * om.sharing_rate_matrix,
+            om.energy_matrix * om.topology_matrix,
             proportions,
         )
         self.assertAlmostEqual(contributions[:, :, 6, 6].sum().item(), shareable.item(), places=4)
@@ -528,12 +526,10 @@ class TestThermodynamics(unittest.TestCase):
         om = make_organism_manager(SMALL)
         om.topology_matrix.zero_()
         om.energy_matrix.zero_()
-        om.sharing_rate_matrix.zero_()
         py, px, cy, cx = 6, 6, 6, 7
         for y, x in [(py, px), (cy, cx)]:
             om.topology_matrix[y, x] = 1
             om.energy_matrix[y, x] = 0.6
-            om.sharing_rate_matrix[y, x] = 1.0
         om.parent_giver_dir[cy, cx] = 6
         proportions = uniform_proportions(SMALL, 1, 2)
         terrain = torch.zeros(SMALL, SMALL, device=device)
@@ -545,7 +541,6 @@ class TestThermodynamics(unittest.TestCase):
     def test_energy_bounded_zero_to_one_after_sharing(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.95
-        om.sharing_rate_matrix[6, 6] = 1.0
         proportions = torch.ones(3, 3, SMALL, SMALL, device=device) / 9.0
         terrain = torch.ones(SMALL, SMALL, device=device) * 0.5
         apply_sharing_physics(om, terrain, proportions)
@@ -556,17 +551,14 @@ class TestThermodynamics(unittest.TestCase):
         om = make_organism_manager(SMALL)
         om.topology_matrix.zero_()
         om.energy_matrix.zero_()
-        om.sharing_rate_matrix.zero_()
         py, px, cy, cx = 6, 6, 6, 7
         om.topology_matrix[py, px] = 1
         om.topology_matrix[cy, cx] = 1
         om.energy_matrix[py, px] = 0.7
         om.energy_matrix[cy, cx] = 0.2
-        om.sharing_rate_matrix[py, px] = 1.0
-        om.sharing_rate_matrix[cy, cx] = 1.0
         om.parent_giver_dir[cy, cx] = 6
         proportions = uniform_proportions(SMALL, 1, 2)
-        shareable = om.energy_matrix * om.topology_matrix * om.sharing_rate_matrix
+        shareable = om.energy_matrix * om.topology_matrix
         contributions = om._compute_energy_contributions(shareable, proportions)
         full_in = om._shift_sum_contributions(contributions)
         parent_in = om._compute_parent_incoming(contributions)
@@ -575,33 +567,30 @@ class TestThermodynamics(unittest.TestCase):
     def test_seed_receives_no_sharing_income(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.5
-        om.sharing_rate_matrix[6, 6] = 1.0
         om.parent_giver_dir[6, 6] = -1
         neighbor_y, neighbor_x = 6, 7
         om.topology_matrix[neighbor_y, neighbor_x] = 1
         om.energy_matrix[neighbor_y, neighbor_x] = 0.8
-        om.sharing_rate_matrix[neighbor_y, neighbor_x] = 1.0
         proportions = uniform_proportions(SMALL, 1, 0)
         terrain = torch.zeros(SMALL, SMALL, device=device)
         metrics = apply_sharing_physics(om, terrain, proportions)
         self.assertAlmostEqual(metrics["energy_incoming"][6, 6].item(), 0.0, places=4)
 
-    def test_decay_destroys_energy_without_harvest(self):
+    def test_coupling_decay_destroys_energy_without_harvest(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.5
-        om.sharing_rate_matrix[6, 6] = 1.0
         terrain = torch.zeros(SMALL, SMALL, device=device)
+        proportions = uniform_proportions(SMALL, 1, 2)
         before = om.energy_matrix.sum().item()
-        with patch("main.ENERGY_DENSITY_DECAY_MODIFIER", 1.0):
-            om._apply_harvest_and_decay(terrain)
+        apply_sharing_physics(om, terrain, proportions)
         after = om.energy_matrix.sum().item()
         self.assertLess(after, before)
 
+    @patch("main.METABOLIC_DECAY", 0.0)
     @patch("main.ENERGY_DECAY", 0.0)
-    def test_harvest_increases_organism_energy_when_decay_is_small(self):
+    def test_harvest_increases_organism_energy_when_decay_is_zero(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.5
-        om.sharing_rate_matrix[6, 6] = 0.05
         terrain = torch.ones(SMALL, SMALL, device=device)
         before = om.energy_matrix[6, 6].item()
         om._apply_harvest_and_decay(terrain)
@@ -610,7 +599,6 @@ class TestThermodynamics(unittest.TestCase):
 
     def test_harvest_bounded_by_rate_and_terrain(self):
         om = make_organism_manager(SMALL, center=(6, 6))
-        om.sharing_rate_matrix[6, 6] = 1.0
         terrain = torch.ones(SMALL, SMALL, device=device) * 0.8
         harvested = om._apply_harvest_and_decay(terrain)
         self.assertLessEqual(harvested[6, 6].item(), ENERGY_HARVEST_RATE + 1e-6)
@@ -620,11 +608,9 @@ class TestThermodynamics(unittest.TestCase):
         sim = Simulation(enable_debug=False)
         sim.environment.environment_type = 2
         terrain_before = sim.environment.terrain.clone()
-        org_before = sim.organism_manager.energy_matrix.sum().item()
         harvested = sim.organism_manager.compute_energy(sim.environment.terrain)
         sim.environment.compute_environment(sim.organism_manager.topology_matrix, harvested)
         terrain_after = sim.environment.terrain.sum().item()
-        org_after = sim.organism_manager.energy_matrix.sum().item()
         if harvested.sum().item() > 0:
             self.assertLessEqual(terrain_after, terrain_before.sum().item())
         self.assertTrue(torch.all(sim.organism_manager.energy_matrix >= 0))
@@ -633,20 +619,17 @@ class TestThermodynamics(unittest.TestCase):
     def test_compute_energy_matches_manual_sharing_physics(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.7
-        om.sharing_rate_matrix[6, 6] = 1.0
         terrain = torch.zeros(SMALL, SMALL, device=device)
         proportions = uniform_proportions(SMALL, 2, 1)
 
         om_manual = make_organism_manager(SMALL, center=(6, 6))
         om_manual.energy_matrix[6, 6] = 0.7
-        om_manual.sharing_rate_matrix[6, 6] = 1.0
         apply_sharing_physics(om_manual, terrain.clone(), proportions)
 
-        def fixed_forward(shareable, terr, sharing, hidden, rotation):
-            return proportions, torch.zeros_like(sharing), hidden
+        def fixed_forward(shareable, terr, hidden, rotation):
+            return proportions, hidden
 
         om.energy_matrix[6, 6] = 0.7
-        om.sharing_rate_matrix[6, 6] = 1.0
         with patch.object(om.energy_distribution_cnn, "forward", side_effect=fixed_forward):
             om.compute_energy(terrain.clone())
 
@@ -658,11 +641,10 @@ class TestThermodynamics(unittest.TestCase):
     def test_cnn_proportions_outflow_equals_shareable(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.75
-        om.sharing_rate_matrix[6, 6] = 1.0
         terrain = torch.ones(SMALL, SMALL, device=device) * 0.5
-        shareable = om.energy_matrix * om.topology_matrix * om.sharing_rate_matrix
-        proportions, _, _ = om.energy_distribution_cnn(
-            shareable, terrain, om.sharing_rate_matrix, om.hidden_channels, om.rotation_matrix
+        shareable = om.energy_matrix * om.topology_matrix
+        proportions, _ = om.energy_distribution_cnn(
+            shareable, terrain, om.hidden_channels, om.rotation_matrix
         )
         contributions = om._compute_energy_contributions(shareable, proportions)
         alive = om.topology_matrix > 0
@@ -680,7 +662,6 @@ class TestThermodynamics(unittest.TestCase):
         """Terrain loses exactly what organisms harvest at each cell."""
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.9
-        om.sharing_rate_matrix[6, 6] = 1.0
         terrain = torch.ones(SMALL, SMALL, device=device) * 0.8
         harvested = om._apply_harvest_and_decay(terrain.clone())
         harvest_at_cell = harvested[6, 6].item()
@@ -709,7 +690,6 @@ class TestThermodynamics(unittest.TestCase):
     def test_source_removed_never_exceeds_outflow(self):
         om = make_organism_manager(SMALL, center=(6, 6))
         om.energy_matrix[6, 6] = 0.9
-        om.sharing_rate_matrix[6, 6] = 1.0
         proportions = torch.ones(3, 3, SMALL, SMALL, device=device) / 9.0
         terrain = torch.zeros(SMALL, SMALL, device=device)
         metrics = apply_sharing_physics(om, terrain, proportions)
@@ -722,11 +702,9 @@ class TestThermodynamics(unittest.TestCase):
         om = make_organism_manager(SMALL)
         om.topology_matrix.zero_()
         om.energy_matrix.zero_()
-        om.sharing_rate_matrix.zero_()
         for y, x in [(6, 6), (6, 7), (7, 6)]:
             om.topology_matrix[y, x] = 1
             om.energy_matrix[y, x] = 0.5
-            om.sharing_rate_matrix[y, x] = 1.0
         om.parent_giver_dir[6, 7] = 6
         om.parent_giver_dir[7, 6] = 4
         proportions = torch.ones(3, 3, SMALL, SMALL, device=device) / 9.0
@@ -756,7 +734,6 @@ class TestE2EConservation(unittest.TestCase):
 
         om.topology_matrix.zero_()
         om.energy_matrix.zero_()
-        om.sharing_rate_matrix.zero_()
         om.hidden_channels.zero_()
         om.rotation_matrix.zero_()
         om.parent_giver_dir.fill_(-1)

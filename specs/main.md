@@ -198,7 +198,7 @@ Returns `(proportions, sharing_rate_output, hidden_channels_output)`.
 
 ### `compute_environment(topology_matrix, harvested_energy)`
 - Depletes terrain: `terrain -= harvested × topology` (clamped 0–1).
-- Type 1: periodic boost at seed positions.
+- Type 1: applies terrain boost at seed positions plus 4 satellite positions offset 5px in each cardinal direction from each seed; each boosted as a 3×3 neighborhood.
 - Type 3: advances time and regenerates perlin terrain.
 
 ---
@@ -227,7 +227,7 @@ Grid state: topology, energy, sharing_rate, hidden `(1,H,W)`, rotation, parent_g
 - **Birth side effects (when total inbound weight > 0):**
   - `parent_giver_dir` = dominant giver direction
   - `rotation_matrix` = snapped angle so local N opposes giver
-  - `sharing_rate` = parent `hidden_channels[0]` at birth (0 or 1)
+  - `sharing_rate` = `SHARING_OFF_VALUE + parent_hidden[0] × (SHARING_ON_VALUE - SHARING_OFF_VALUE)` (maps binary 0/1 to SHARING_OFF_VALUE/SHARING_ON_VALUE)
 - Sets topology=1; hidden=0 for new cells.
 - Fallback sharing if no giver data: `ENERGY_SHARING_RATE > 0`.
 
@@ -235,7 +235,7 @@ Grid state: topology, energy, sharing_rate, hidden `(1,H,W)`, rotation, parent_g
 - Cells with `energy < DEATH_THRESHOLD` removed (all state cleared, parent=-1).
 - Harvest: `min(terrain, sharing_rate * ENERGY_HARVEST_RATE)`.
 - Death: cells below `DEATH_THRESHOLD` removed; their energy added to `destroyed_energy` and cleared from `energy_matrix`.
-- Decay: `(ENERGY_DENSITY_DECAY_MODIFIER × sharing_rate² × (1 - avg_neighbor_organism_energy) × (1 - local_terrain) + ENERGY_DECAY) × topology`; set `ENERGY_DENSITY_DECAY_MODIFIER = 0` to disable density/terrain-modulated decay; energy removed added to `destroyed_energy`.
+- Decay: `clamp(sharing_rate³ × (1 - avg_neighbor_organism_energy)² × ENERGY_DECAY, 0, 1) × topology`; energy removed added to `destroyed_energy`.
 - Energy clamped [0,1] on alive cells.
 
 ### `_compute_energy_contributions(shareable, proportions)` → `(3,3,H,W)`
@@ -343,6 +343,69 @@ Intended bookkeeping (what tests assert):
 
 ## `main()`
 - Parses CLI; `--train` runs evolution; otherwise OpenGL interactive loop with keyboard controls.
+
+---
+
+## Observed Results
+
+### Run 1 — Tiled colony (May 30)
+
+![Tiled colony result](../results/Screenshot%202026-05-30%20at%205.47.02%20PM.png)
+
+**Configuration:**
+
+| Parameter | Value |
+|-----------|-------|
+| Energy Decay | 0.0020 |
+| Reproduction Threshold | 0.2000 |
+| Death Threshold | 0.0500 |
+| Energy Harvest Rate | 0.0500 |
+| Energy Density Decay Modifier | 0.0 |
+| Seed Boost | 10.0 |
+| Noise Power | 1.2 |
+
+**Simulation state at capture:**
+
+| Metric | Value |
+|--------|-------|
+| Cells | 4,112 |
+| New Cell Candidates | 10 |
+| System Energy | 20,768.53 |
+| Terrain Energy | 55.46 |
+| Organism Energy | 1,102.09 |
+| Destroyed Energy | 19,610.98 |
+
+**Observations:** The simulation produced a dense, spatially periodic colony of small organisms arranged in a near-uniform grid across the world. Each organism has a consistent internal structure: a dark energy core surrounded by a bright green sharing-on ring. Blue/cyan pixels are terrain energy sources (environment), not part of the organism. The terrain was almost entirely depleted (55.46 remaining vs. 20,768 total system energy), and the vast majority of energy was consumed and destroyed by decay over the run. This morphology was produced by a distinct evolved network; the high reproduction threshold (0.2) and low decay (0.002) favor small, space-efficient organisms that tile the environment.
+
+---
+
+### Run 2 — Single large organism (June 2)
+
+![Single large organism result](../results/Screenshot%202026-06-02%20at%202.56.24%20AM.png)
+
+**Configuration:**
+
+| Parameter | Value |
+|-----------|-------|
+| Energy Decay | 0.0050 |
+| Reproduction Threshold | 0.0500 |
+| Death Threshold | 0.0500 |
+| Energy Harvest Rate | 0.0500 |
+| Seed Boost | 10.0 |
+| Noise Power | 1.2 |
+
+**Simulation state at capture:**
+
+| Metric | Value |
+|--------|-------|
+| Cells | 886 |
+| New Cell Candidates | 0 |
+| System Energy | 2,307.96 |
+| Terrain Energy | 495.00 |
+| Organism Energy | 540.14 |
+| Destroyed Energy | 1,272.82 |
+
+**Observations:** A single large contiguous organism occupies a roughly elliptical region. The interior is predominantly white (sharing-on, high energy) and the periphery is red, indicating low sharing rate in frontier cells — consistent with the birth inheritance mechanism assigning SHARING_OFF_VALUE to new cells whose parent's hidden state is 0. Blue/cyan pixels are terrain energy sources (environment), not part of the organism. Significant terrain energy (495) remains unconsumed, suggesting the organism has stabilized in a smaller footprint than the available resource. This morphology was produced by a separately evolved network from Run 1; the low reproduction threshold (0.05) with higher decay (0.005) favors fewer, larger organisms over the tiled pattern.
 
 ---
 
