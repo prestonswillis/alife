@@ -1,4 +1,4 @@
-"""Local-frame conv1: bucket-offset gather + einsum + relu."""
+"""Local-frame conv1: bucket-offset gather + einsum (pre-activation)."""
 
 import torch
 
@@ -30,5 +30,4 @@ def conv1_forward(input_channels, weight, bias, rotation_matrix, bucket_offsets)
     patches[:, 1, 1, :, :] = input_channels
     for l_local, (ci_l, cj_l) in enumerate(_RING_CIJ):
         patches[:, ci_l, cj_l, :, :] = ring_samples[:, l_local]
-    x = torch.einsum("ocxy,cxyhw->ohw", weight, patches) + bias.view(-1, 1, 1)
-    return torch.nn.functional.relu(x)
+    return torch.einsum("ocxy,cxyhw->ohw", weight, patches) + bias.view(-1, 1, 1)

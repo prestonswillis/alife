@@ -16,8 +16,8 @@ class InputHandler:
         print("  ESC - Quit")
         print("  'm' - Toggle render mode (red dots / green dots)")
         print("  'n' - Toggle filters (enabled: organisms, disabled: environment only)")
-        print("  'q' - Toggle hidden channel (green) in cell state view")
-        print("  'h' - Toggle harvest rate (enabled: 0.2, disabled: 0)")
+        print("  'q' - Toggle hidden channel colors (channels 0/1/2 = R/G/B, all off = white)")
+        print("  'h' - Toggle environment coupling (cell ↔ terrain energy)")
         # Training is now started via --train CLI flag
         print("  'r' - Toggle replay mode (show best organism from training)")
         print("  'd' - Toggle debug text overlay")

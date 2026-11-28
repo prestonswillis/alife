@@ -52,7 +52,7 @@ def load_cppn(path: str, device: str) -> BasicCPPN:
     if not cppn_state:
         # File may already be a plain CPPN state dict
         cppn_state = state
-    cppn = BasicCPPN(device=device)
+    cppn = BasicCPPN(device=device, n_outputs=cppn_state["fc3.weight"].shape[0])
     cppn.load_state_dict(cppn_state)
     cppn.eval()
     return cppn
@@ -82,12 +82,12 @@ def heatmap(ax, data: np.ndarray, title: str, cmap="RdBu_r"):
 
 def plot_weight_matrices(cppn: BasicCPPN, fig, outer_gs):
     layers = [
-        ("fc1.weight",  cppn.fc1.weight.detach().cpu().numpy(),  "(16×3)"),
+        ("fc1.weight",  cppn.fc1.weight.detach().cpu().numpy(),  f"(16×{cppn.fc1.in_features})"),
         ("fc1.bias",    cppn.fc1.bias.detach().cpu().numpy().reshape(1, -1), "(1×16)"),
         ("fc2.weight",  cppn.fc2.weight.detach().cpu().numpy(),  "(16×16)"),
         ("fc2.bias",    cppn.fc2.bias.detach().cpu().numpy().reshape(1, -1), "(1×16)"),
-        ("fc3.weight",  cppn.fc3.weight.detach().cpu().numpy(),  "(1×16)"),
-        ("fc3.bias",    np.array([[cppn.fc3.bias.item()]]),       "(1×1)"),
+        ("fc3.weight",  cppn.fc3.weight.detach().cpu().numpy(),  f"({cppn.fc3.out_features}×16)"),
+        ("fc3.bias",    cppn.fc3.bias.detach().cpu().numpy().reshape(1, -1), f"(1×{cppn.fc3.out_features})"),
     ]
     inner = gridspec.GridSpecFromSubplotSpec(2, 3, subplot_spec=outer_gs, hspace=0.6, wspace=0.4)
     for idx, (name, mat, shape) in enumerate(layers):
@@ -96,27 +96,26 @@ def plot_weight_matrices(cppn: BasicCPPN, fig, outer_gs):
 
 
 # ---------------------------------------------------------------------------
-# Panel 2 – output surface (r vs in_ch, fixed out_ch=0)
+# Panel 2 – output surface over the cell-local (x, y) plane, in_ch=out_ch=0
 # ---------------------------------------------------------------------------
 
 def plot_output_surface(cppn: BasicCPPN, fig, outer_gs, resolution=64):
-    r_vals = np.linspace(0, 1.414, resolution)          # radial dist 0 → √2
-    ic_vals = np.linspace(-1, 1, resolution)            # in_ch norm
+    xy_vals = np.linspace(-1.5, 1.5, resolution)
 
-    R, IC = np.meshgrid(r_vals, ic_vals)
-    coords = np.stack([R.ravel(), IC.ravel(),
-                       np.zeros(resolution * resolution)], axis=1)
+    X, Y = np.meshgrid(xy_vals, xy_vals)
+    zeros = np.zeros(resolution * resolution)
+    coords = np.stack([X.ravel(), Y.ravel(), np.hypot(X, Y).ravel(), zeros, zeros], axis=1)
     coords_t = torch.tensor(coords, dtype=torch.float32, device=cppn.device)
     with torch.no_grad():
-        out = cppn(coords_t).squeeze(-1).cpu().numpy().reshape(resolution, resolution)
+        out = cppn(coords_t)[:, 0].cpu().numpy().reshape(resolution, resolution)
 
     ax = fig.add_subplot(outer_gs)
     norm = diverging_norm(out)
-    im = ax.imshow(out, origin="lower", aspect="auto", cmap="RdBu_r", norm=norm,
-                   extent=[r_vals.min(), r_vals.max(), ic_vals.min(), ic_vals.max()])
-    ax.set_title("CPPN output surface\n(r vs in_ch_norm, out_ch=0)", fontsize=8)
-    ax.set_xlabel("radial distance r", fontsize=7)
-    ax.set_ylabel("in_ch_norm", fontsize=7)
+    im = ax.imshow(out, origin="upper", aspect="auto", cmap="RdBu_r", norm=norm,
+                   extent=[xy_vals.min(), xy_vals.max(), xy_vals.max(), xy_vals.min()])
+    ax.set_title("CPPN output surface, head 0\n(local x vs y, in_ch=out_ch=0)", fontsize=8)
+    ax.set_xlabel("x (right)", fontsize=7)
+    ax.set_ylabel("y (down)", fontsize=7)
     ax.tick_params(labelsize=6)
     plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
 
