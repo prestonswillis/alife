@@ -1,67 +1,26 @@
-# Configuration constants for the organism simulation
-import random
+# Configuration constants for the cargo-lattice experiment
 # World Configuration
-WORLD_SIZE = 72
-ORGANISM_COUNT = 1
+WORLD_SIZE = 32
 
-# Environment Configuration
-ENVIRONMENT_TYPE = 5  # 1 = energy masks, 2 = sine waves, 3 = moving perlin noise, 4 = uniform, 5 = food patches + hazards
-ENV_NOISE_THRESHOLD = 0
-NOISE_SCALE = 0.01
-QUANTIZATION_STEP = 0.01
-NOISE_FREQUENCY_MULTIPLIER = 8
-NOISE_OCTAVES = 6
-NOISE_POWER = 1
-# Sine terrain: larger values make center-to-edge exponential falloff gentler
-TERRAIN_RADIAL_DECAY_SCALE = 1
-PERLIN_NOISE_SCALE = 0.05  # Base scale for perlin noise
-PERLIN_TIME_SPEED = 0.005  # Speed of perlin noise animation
-PERLIN_FREQUENCY_VARIATION = 0  # How much frequency varies over time
-PERLIN_AMPLITUDE_VARIATION = 0  # How much amplitude varies over time
-
-# Coupling
-K_MAX = 0.75      # max K_env, and max total of a cell's 8 energy conductances (higher = longer/branching threads)
-K_OPEN_BIAS = 0.0      # shifted sigmoid: K = K_MAX * sigmoid(x - bias); 0 = unshifted (half open at x=0)
-ENERGY_DECAY = 0.02   # γ: fraction of pumped lattice energy flux destroyed
-METABOLIC_DECAY = 0.05  # μ: live-cell energy fraction paid into the sink per tick (lower = longer branching threads)
-ENV_COUPLING_COST = 0.05  # extra upkeep fraction at full K_env (scales with K_env / K_MAX), so drinking is a choice
-HIDDEN_CHANNELS = 3  # per-cell binary NCA state (step at 0), rendered as R, G, B
-CONV1_ACTIVATION = "gaussian"  # "gaussian" (exp(-x^2), a bump: responds to a specific neighborhood sum) or "relu"
-
-# Spawn organism at sine terrain peak by default
-# For default NOISE_SCALE = 0.01, NOISE_FREQUENCY_MULTIPLIER = 3, peaks are at multiples of about 8
+# Source at center; dest orbits continuously around it
 CENTER_X = WORLD_SIZE // 2
 CENTER_Y = WORLD_SIZE // 2
-ORGANISM_POSITIONS = [(CENTER_X, CENTER_Y) for i in range(ORGANISM_COUNT)]
+CARGO_SOURCE = (CENTER_X, CENTER_Y)  # (x, y)
+# Initial dest angle uses this radius (cells on WORLD_SIZE); scaled on train worlds
+DEST_ORBIT_RADIUS = max(4, WORLD_SIZE // 4)
+DEST_ORBIT_PERIOD = 4  # deposits per full revolution → 90° per delivery
+CARGO_DEST = (CENTER_X + DEST_ORBIT_RADIUS, CENTER_Y)  # initial pad (x, y)
 
-# Reproduction Configuration
-REPRODUCTION_THRESHOLD = 0.2  # need concentrated energy before claiming a cell (less blob fill)
-DEATH_THRESHOLD = 0.05
-
-# Terrain energy at the organism's starting position
-STARTING_POSITION_TERRAIN_BOOST = 1.0
-UNIFORM_TERRAIN_ENERGY = STARTING_POSITION_TERRAIN_BOOST  # Terrain value everywhere for environment type 4
-
-# Environment type 5: fading home source + transient food patches + hidden hazards
-# Restored d973-era difficulty (pre-harden): ring 6–16, food×4 r3, hazards×3 drain 0.3
-PATCH_HOME_CLEARANCE = 6     # patches spawn in a ring around a starting position: farther than this...
-PATCH_MAX_DISTANCE = 16      # ...and no farther than this
-HOME_SOURCE_FADE_TICKS = 200 # home terrain falls linearly to 0 over this many ticks (0 = permanent)
-FOOD_PATCH_COUNT = 4         # active food patches (respawn elsewhere when one expires)
-FOOD_PATCH_RADIUS = 3
-FOOD_PATCH_ENERGY = 1.0      # terrain value inside a food patch, refilled every tick while it lasts
-FOOD_PATCH_LIFETIME = 60     # ticks
-HAZARD_PATCH_COUNT = 3       # active hazards; cells can't perceive them, only feel the energy loss
-HAZARD_PATCH_RADIUS = 3
-HAZARD_PATCH_LIFETIME = 100  # ticks
-HAZARD_DRAIN = 0.3           # fraction of a cell's energy destroyed per tick while standing on a hazard
-
+# Hidden NCA state (single channel)
+HIDDEN_CHANNELS = 1
+CONV1_ACTIVATION = "gaussian"  # GA baseline; RL used relu + DEST_INPUT_GAIN=5
+DEST_INPUT_GAIN = 1.0
 
 # Rendering Configuration
-RENDERING_FPS = 30   # Desired rendering FPS
-RENDERING_BASE_FPS = 60  # Base FPS for frequency calculation
+RENDERING_FPS = 30
+RENDERING_BASE_FPS = 60
 PIXEL_SCALE = 255
-PIXEL_SCALE_FACTOR = int(32/WORLD_SIZE*20) # Factor to upscale pixels in OpenGL rendering
+PIXEL_SCALE_FACTOR = int(32 / WORLD_SIZE * 20)
 
 # OpenGL Configuration
 OPENGL_CLEAR_COLOR_R = 0.0
@@ -71,27 +30,79 @@ OPENGL_CLEAR_COLOR_A = 1.0
 
 # Performance Configuration
 GPU_CACHE_CLEAR_INTERVAL = 10
-DEVICE_TYPE = "mps"  # Preferred device type: "mps", "cuda", or "cpu" (will fallback if unavailable)
-
-# Debug Configuration
+DEVICE_TYPE = "mps"  # "mps", "cuda", or "cpu"
 DEBUG_PRINT_INTERVAL = 10
 
 # CNN Training Configuration
-CNN_POPULATION_SIZE = 12
-CNN_MUTATION_RATE = 0.1
-CNN_MUTATION_MAGNITUDE = 0.3
+CNN_POPULATION_SIZE = 25
+CNN_MUTATION_RATE = 0.003  # ~1.5 loci/child on 487 params; 0.02 (~10) cliffed elites
+CNN_MUTATION_MAGNITUDE = 0.3  # unused when CPPN_DISCRETE (flip to a different alphabet symbol)
 CNN_TRAINING_EPOCHS = 100
-CNN_TRAINING_MAX_TIME = 350          # home fades by 200; late ticks only matter if food was reached
-CNN_FITNESS_LAYOUTS = 1              # layouts per genome (keep 1: a single fixed seed for the whole run)
-CNN_FITNESS_LAYOUT_SEED = 42         # constant map-5 layout seed for all training + testing evals
-CNN_FITNESS_EARLY_TERMINATION_THRESHOLD = 0.1
-TRAIN_WORLD_SIZE = 48                # smaller grid for faster MPS evals (viewer still uses WORLD_SIZE)
-# Patch ring scaled from the 72-world defaults onto TRAIN_WORLD_SIZE
-TRAIN_PATCH_HOME_CLEARANCE = max(2, round(PATCH_HOME_CLEARANCE * TRAIN_WORLD_SIZE / WORLD_SIZE))
-TRAIN_PATCH_MAX_DISTANCE = max(
-    TRAIN_PATCH_HOME_CLEARANCE + 1,
-    round(PATCH_MAX_DISTANCE * TRAIN_WORLD_SIZE / WORLD_SIZE),
-)
+CNN_TRAINING_MAX_TIME = 200
+# Per-pad: DEPOSIT*deps + PROGRESS*sum(leg_progress) + CLOSE*ΣΔcloseness − RMSD_EPS*meanRMSD.
+# leg_progress ∈ [0,1] per cargo life (sum, not mean — unfinished legs aren't diluted).
+# Δcloseness = max(0, rmsd_prev − rmsd) each tick (oracle distance; denser blind-approach gradient).
+# Episode fitness = min over pad starts (bottleneck) so strong pads cannot carry weak ones.
+CNN_FITNESS_DEPOSIT_COEF = 50.0
+CNN_FITNESS_PROGRESS_COEF = 25.0  # full closed leg ≈ half a deposit
+CNN_FITNESS_CLOSE_COEF = 2.0  # per unit RMSD closed tick-to-tick
+CNN_FITNESS_RMSD_EPS = 0.1
+# Evaluate DEST_ORBIT_PERIOD independent pad starts (fresh hidden each); aggregate with min.
+# Within a start, dest still advances 90° per deposit (orbit not frozen).
+CNN_FITNESS_ALL_PADS = True
+CNN_FITNESS_PAD_AGG = "min"  # "min" | "mean"
+CNN_FITNESS_LAYOUTS = 1
+CNN_FITNESS_LAYOUT_SEED = 42
+# Ternary CPPN genome: each weight/bias ∈ alphabet (finite hops, not R^N).
+CPPN_DISCRETE = True
+CPPN_DISC_VALUES = (-1.0, 0.0, 1.0)
+TRAIN_WORLD_SIZE = 24
 TRAIN_HEADLESS = True
 TRAIN_WORKER_COUNT = None
 TRAIN_WORKER_MAX_TASKS = 8
+
+# RL: CNN kernels are the policy (train conv weights directly)
+RL_EPISODES = 2000
+RL_MAX_TIME = 200
+RL_LR = 2e-4
+RL_GAMMA = 0.99
+RL_ENTROPY_COEF = 0.01
+# Hold T until all pads greedy-hit; failed-ep REINFORCE was wiping dest-conditioning.
+RL_TEMPERATURE = 0.12
+RL_TEMPERATURE_END = 0.04
+RL_TEMPERATURE_ANNEAL_EPISODES = 200  # counted only after greedyPads == period
+# Training-only CE toward dest step (geodesic); not a GPS input channel.
+RL_AUX_DEST_DIR_COEF = 0.75
+RL_BASELINE_MOMENTUM = 0.95
+# False: always update — above-baseline-only froze learning once all pads failed.
+RL_UPDATE_ONLY_ABOVE_BASELINE = False
+# Allow Δcloseness REINFORCE without deposit — needed once dest leaves 3×3 RF.
+RL_REINFORCE_REQUIRE_DEPOSIT = False
+# Reload pads* elite if greedy coverage regresses.
+RL_RESTORE_ON_PAD_REGRESS = True
+RL_DIST_REWARD_SCALE = 1.0   # light shaping: reward += scale * (rmsd_before_move - rmsd_after_move)
+# Deposit >> one approach (~orbit radius); finishing must dominate dense Δcloseness.
+RL_DEPOSIT_REWARD = 50.0
+# Curriculum: start with dest adjacent (visible in 3×3), grow so hidden must relay.
+# Not GPS — still a local dest pulse; radius is the only knob.
+RL_ORBIT_RADIUS_START = 1.25  # solid 4/4 in-RF; grow only after mastery
+RL_ORBIT_RADIUS_END = 0      # 0 → use CargoManager default for train world
+RL_ORBIT_HOLD_UNTIL_ALL_PADS = True
+RL_ORBIT_MIN_HOLD_EPISODES = 100  # longer stabilize before out-of-RF jump
+RL_ORBIT_MAX_HOLD_EPISODES = 9999  # effectively: only advance on all-pads
+RL_ORBIT_RETREAT_EPISODES = 150  # if stuck below all-pads this long, step radius back
+RL_ORBIT_RADIUS_STEP = 0.25
+# Hidden-only CNN ticks before each cargo move. Scale with radius so a beacon can
+# form near dest and enter the source 3×3 before the first handoff (no GPS inputs).
+RL_SENSE_STEPS_PER_RADIUS = 1.0  # sense_steps = max(0, round(r * this) - 1)
+# At out-of-RF radii, force at least this many sense ticks.
+RL_SENSE_STEPS_MIN_OUT_OF_RF = 3
+# Oversample pads that failed last greedy eval.
+RL_FAIL_PAD_OVERSAMPLE = 1.0
+RL_HIDDEN_NEAR_DEST_REWARD = 0.5  # beacon shaping
+# Train-only BCE: push hidden logits ON at dest + Moore ring (local beacon).
+RL_AUX_HIDDEN_BEACON_COEF = 1.0
+RL_RESTORE_REGRESS_MIN = 2
+RL_SAVE_EVERY = 50
+RL_LOG_EVERY = 5
+RL_TRAIN_WORLD_SIZE = TRAIN_WORLD_SIZE
