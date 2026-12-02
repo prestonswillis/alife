@@ -200,6 +200,23 @@ class TestCargoHandoff(unittest.TestCase):
         before = om.cargo.sum().item()
         om.apply_handoff(logits)
         self.assertEqual(om.cargo.sum().item(), before)
+        # Ring 0 (east) beats ring 4 (west) for the shared cell.
+        self.assertEqual(om.cargo[3, 4].item(), 1.0)
+        self.assertEqual(om.cargo[3, 3].item(), 0.0)
+        self.assertEqual(om.cargo[3, 5].item(), 1.0)
+        self.assertEqual(int(om.receive_dir[3, 4].item()), 4)
+
+    def test_wall_and_occupied_neighbor_stay(self):
+        om = make_manager()
+        om.cargo[0, 0] = 1.0
+        om.cargo[0, 1] = 1.0
+        dirs = torch.full((SMALL, SMALL), -1, dtype=torch.long, device=device)
+        dirs[0, 0] = 6  # north, off the grid
+        dirs[0, 1] = 4  # west, into occupied (0, 0)
+        om.apply_handoff_dirs(dirs)
+        self.assertEqual(om.cargo[0, 0].item(), 1.0)
+        self.assertEqual(om.cargo[0, 1].item(), 1.0)
+        self.assertTrue(torch.all(om.receive_dir < 0))
 
 
 class TestCargoRMSD(unittest.TestCase):

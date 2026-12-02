@@ -935,50 +935,61 @@ class CargoManager:
         return torch.sqrt(nearest.mean()).item()
 
     def apply_handoff_dirs(self, dirs):
-        """Move cargo along per-cell direction indices (H,W); resolve conflicts."""
+        """Move cargo one step along per-cell ring dirs. The whole scatter stays on device.
+
+        No wrap: a step off the grid stays put. A step onto an occupied cell stays put.
+        If several cargos choose the same empty cell, the lowest ring index wins and
+        the others stay. Arrival receive_dir is the opposite ring index.
+        """
         H = self.world_size
+        dev = self.cargo.device
+        dirs = dirs.to(device=dev, dtype=torch.long)
         occupied = self.cargo > 0.5
-        if not occupied.any():
+        if not bool(occupied.any().item()):
             return
 
-        new_cargo = self.cargo.clone()
-        claim_dir = torch.full((H, H), 99, dtype=torch.long, device=device)
-        claim_sy = torch.full((H, H), -1, dtype=torch.long, device=device)
-        claim_sx = torch.full((H, H), -1, dtype=torch.long, device=device)
+        ys = torch.arange(H, device=dev).view(H, 1).expand(H, H)
+        xs = torch.arange(H, device=dev).view(1, H).expand(H, H)
+        lin = ys * H + xs
+        big = H * H
+        sentinel = 8 * big
+        none = torch.full((H, H), sentinel, dtype=torch.long, device=dev)
 
-        ys, xs = torch.where(occupied)
-        for i in range(ys.numel()):
-            y = int(ys[i].item())
-            x = int(xs[i].item())
-            d = int(dirs[y, x].item())
-            if d < 0:  # no uphill neighbor → stay put
-                continue
-            dy, dx = CargoCNN._RING_DYDX[d]
-            # No toroidal wrap for cargo: always-east was "solving" west pads via
-            # a full-world circuit (false multi-pad progress). Walls force dest use.
-            ny, nx = y + dy, x + dx
-            if ny < 0 or ny >= H or nx < 0 or nx >= H:
-                continue
-            if occupied[ny, nx]:
-                continue
-            if d < int(claim_dir[ny, nx].item()):
-                claim_dir[ny, nx] = d
-                claim_sy[ny, nx] = y
-                claim_sx[ny, nx] = x
+        dy = torch.zeros((H, H), dtype=torch.long, device=dev)
+        dx = torch.zeros((H, H), dtype=torch.long, device=dev)
+        for k, (kdy, kdx) in enumerate(CargoCNN._RING_DYDX):
+            sel = dirs == k
+            dy = torch.where(sel, torch.full_like(dy, kdy), dy)
+            dx = torch.where(sel, torch.full_like(dx, kdx), dx)
+        ny = ys + dy
+        nx = xs + dx
+        inb = (dirs >= 0) & (dirs < 8) & (ny >= 0) & (ny < H) & (nx >= 0) & (nx < H)
+        ny_c = ny.clamp(0, H - 1)
+        nx_c = nx.clamp(0, H - 1)
+        # Occupancy is the pre-move grid, so two cargos cannot swap through each other.
+        can = occupied & inb & ~occupied[ny_c, nx_c]
 
-        new_receive = self.receive_dir.clone()
-        tys, txs = torch.where(claim_sy >= 0)
-        for i in range(tys.numel()):
-            ty = int(tys[i].item())
-            tx = int(txs[i].item())
-            sy = int(claim_sy[ty, tx].item())
-            sx = int(claim_sx[ty, tx].item())
-            send_d = int(claim_dir[ty, tx].item())
-            new_cargo[sy, sx] = 0.0
-            new_cargo[ty, tx] = 1.0
-            new_receive[sy, sx] = -1
-            # Arrived from opposite of sender's send dir
-            new_receive[ty, tx] = (send_d + 4) % 8
+        # Lowest ring index wins a shared target; lin breaks an equal-index tie
+        # the way the old row-major scan did (strict <, first writer keeps it).
+        key = torch.where(can, dirs * big + lin, none)
+        claim = none.clone()
+        for k, (kdy, kdx) in enumerate(CargoCNN._RING_DYDX):
+            pad = torch.full((H + 2, H + 2), sentinel, dtype=torch.long, device=dev)
+            pad[1:H + 1, 1:H + 1] = torch.where(can & (dirs == k), key, none)
+            claim = torch.minimum(claim, pad[1 - kdy:1 - kdy + H, 1 - kdx:1 - kdx + H])
+
+        pad_claim = torch.full((H + 2, H + 2), sentinel, dtype=torch.long, device=dev)
+        pad_claim[1:H + 1, 1:H + 1] = claim
+        wins = can & (key == pad_claim[1 + ny_c, 1 + nx_c])
+
+        new_cargo = torch.where(wins, torch.zeros_like(self.cargo), self.cargo)
+        new_receive = torch.where(wins, torch.full_like(self.receive_dir, -1), self.receive_dir)
+        for k, (kdy, kdx) in enumerate(CargoCNN._RING_DYDX):
+            pad = torch.zeros((H + 2, H + 2), dtype=torch.bool, device=dev)
+            pad[1:H + 1, 1:H + 1] = wins & (dirs == k)
+            hit = pad[1 - kdy:1 - kdy + H, 1 - kdx:1 - kdx + H]
+            new_cargo = torch.where(hit, torch.ones_like(new_cargo), new_cargo)
+            new_receive = torch.where(hit, torch.full_like(new_receive, (k + 4) % 8), new_receive)
 
         self.cargo = new_cargo.clamp(0, 1)
         self.receive_dir = new_receive
@@ -988,16 +999,14 @@ class CargoManager:
         self.apply_handoff_dirs(send_logits.argmax(dim=0))
 
     def apply_gradient_handoff(self, h):
-        """Cargo climbs the field: move to the highest 8-neighbor if it beats this cell; else stay."""
-        H = self.world_size
-        hp = torch.nn.functional.pad(h, (1, 1, 1, 1), value=float('-inf'))
-        best_val = torch.full_like(h, float('-inf'))
-        best_k = torch.full((H, H), -1, dtype=torch.long, device=h.device)
-        for k, (dy, dx) in enumerate(CargoCNN._RING_DYDX):
-            nb = hp[1 + dy:1 + dy + H, 1 + dx:1 + dx + H]
-            better = nb > best_val
-            best_val = torch.where(better, nb, best_val)
-            best_k = torch.where(better, torch.full_like(best_k, k), best_k)
+        """Cargo climbs the field: one step to the best of 8 neighbors, else stay.
+
+        The neighbor argmax is one unfold on device. Ties keep the lowest ring index.
+        """
+        hp = torch.nn.functional.pad(h, (1, 1, 1, 1), value=float("-inf"))
+        windows = hp.unfold(0, 3, 1).unfold(1, 3, 1)  # (H, W, 3, 3)
+        nb = torch.stack([windows[:, :, ci, cj] for ci, cj in CargoCNN._RING_CIJ], dim=-1)
+        best_val, best_k = nb.max(dim=-1)
         dirs = torch.where(best_val > h, best_k, torch.full_like(best_k, -1))
         self.apply_handoff_dirs(dirs)
 
