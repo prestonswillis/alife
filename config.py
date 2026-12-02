@@ -8,8 +8,11 @@ CENTER_Y = WORLD_SIZE // 2
 CARGO_SOURCE = (CENTER_X, CENTER_Y)  # (x, y)
 # Initial dest angle uses this radius (cells on WORLD_SIZE); scaled on train worlds
 DEST_ORBIT_RADIUS = max(4, WORLD_SIZE // 4)
-DEST_ORBIT_PERIOD = 4  # deposits per full revolution → 90° per delivery
+DEST_ORBIT_PERIOD = 4  # discrete pads around source (E/S/W/N)
 CARGO_DEST = (CENTER_X + DEST_ORBIT_RADIUS, CENTER_Y)  # initial pad (x, y)
+# If False: deposit does not rotate dest; episode ends and the next pad start is a fresh sim.
+DEST_ADVANCE_ON_DEPOSIT = False
+CNN_END_EPISODE_ON_DEPOSIT = True  # fitness/eval: stop ticks after first delivery
 
 # Hidden NCA state (single channel)
 HIDDEN_CHANNELS = 1
@@ -34,29 +37,50 @@ DEVICE_TYPE = "mps"  # "mps", "cuda", or "cpu"
 DEBUG_PRINT_INTERVAL = 10
 
 # CNN Training Configuration
-CNN_POPULATION_SIZE = 25
-CNN_MUTATION_RATE = 0.003  # ~1.5 loci/child on 487 params; 0.02 (~10) cliffed elites
-CNN_MUTATION_MAGNITUDE = 0.3  # unused when CPPN_DISCRETE (flip to a different alphabet symbol)
+# Evolution engine: "es_hyperneat" (default) or legacy "ga"
+TRAIN_ENGINE = "es_hyperneat"
+CNN_POPULATION_SIZE = 25  # legacy GA pop; ES uses ES_POPULATION_SIZE
+CNN_MUTATION_RATE = 0.003  # legacy GA
+CNN_MUTATION_MAGNITUDE = 0.3  # legacy GA continuous mut
 CNN_TRAINING_EPOCHS = 100
-CNN_TRAINING_MAX_TIME = 200
-# Per-pad: DEPOSIT*deps + PROGRESS*sum(leg_progress) + CLOSE*ΣΔcloseness − RMSD_EPS*meanRMSD.
-# leg_progress ∈ [0,1] per cargo life (sum, not mean — unfinished legs aren't diluted).
-# Δcloseness = max(0, rmsd_prev − rmsd) each tick (oracle distance; denser blind-approach gradient).
-# Episode fitness = min over pad starts (bottleneck) so strong pads cannot carry weak ones.
+CNN_TRAINING_MAX_TIME = 20
+
+# HyperNEAT / ES-HyperNEAT (NEAT evolves CPPN).
+# False (default): classic HyperNEAT — CPPN patterns CargoCNN kernels (GPU eval).
+# True: PUREPLES ES-HyperNEAT QuadTree substrate phenotype (CPU-bound).
+ES_EVOLVABLE_SUBSTRATE = False
+ES_POPULATION_SIZE = 32
+ES_SIGMA = 0.08  # unused (legacy)
+ES_LR = 0.05  # unused (legacy)
+ES_HIDDEN_START = 2  # unused (legacy)
+ES_HIDDEN_MAX = 16  # unused (legacy)
+ES_COMPLEXIFY_EVERY = 2  # unused — NEAT mutates topology every generation
+CPPN_LEO_THRESHOLD = 0.0  # unused (legacy)
+# Per-pad: score = DEPOSIT_COEF * deps − RMSD_EPS * meanRMSD.
+# Soft mean→min: α = clip(mean_deps / GATE, 0, 1);
+# fitness = (1−α)*mean(score) + α*min(score). Early deposits visible; later weak pad gates.
 CNN_FITNESS_DEPOSIT_COEF = 50.0
-CNN_FITNESS_PROGRESS_COEF = 25.0  # full closed leg ≈ half a deposit
-CNN_FITNESS_CLOSE_COEF = 2.0  # per unit RMSD closed tick-to-tick
 CNN_FITNESS_RMSD_EPS = 0.1
-# Evaluate DEST_ORBIT_PERIOD independent pad starts (fresh hidden each); aggregate with min.
-# Within a start, dest still advances 90° per deposit (orbit not frozen).
-CNN_FITNESS_ALL_PADS = True
-CNN_FITNESS_PAD_AGG = "min"  # "min" | "mean"
+CNN_FITNESS_SOFTMIN_GATE = 1.0  # mean_deps at which aggregation is fully min
+# Pad starts for GA/ES fitness (fresh world+hidden each). No in-episode 90° hop.
+# Indices into DEST_ORBIT_PERIOD: 0=east, 1=south, 2=west, 3=north (ω=π/2).
+# East+west only → must solve both pads across separate episodes.
+CNN_FITNESS_ALL_PADS = True  # ignored when CNN_FITNESS_PAD_INDICES is set
+CNN_FITNESS_PAD_INDICES = (0, 2)  # east, west; None → all pads if ALL_PADS else (0,)
+# Per-dest score (pad_agg="episode"): delivered * (DELIVER_BASE + SPEED_BONUS * (1 − t/T)) − RMSD_EPS*meanRMSD
+# Episode fitness = min(dest scores) + EPISODE_MEAN_WEIGHT * mean(dest scores).
+CNN_FITNESS_DELIVER_BASE = 50.0
+CNN_FITNESS_SPEED_BONUS = 50.0
+CNN_FITNESS_EPISODE_MEAN_WEIGHT = 0.5
+CNN_FITNESS_PAD_AGG = "mean"  # "mean" | "softmin" | "episode" | "min"
 CNN_FITNESS_LAYOUTS = 1
 CNN_FITNESS_LAYOUT_SEED = 42
-# Ternary CPPN genome: each weight/bias ∈ alphabet (finite hops, not R^N).
-CPPN_DISCRETE = True
+# Legacy ternary GA alphabet (ignored when TRAIN_ENGINE=es_hyperneat).
+CPPN_DISCRETE = False
 CPPN_DISC_VALUES = (-1.0, 0.0, 1.0)
 TRAIN_WORLD_SIZE = 24
+# Viewer runs on the training world so source/dest geometry matches what the GA scored.
+VIEWER_WORLD_SIZE = TRAIN_WORLD_SIZE
 TRAIN_HEADLESS = True
 TRAIN_WORKER_COUNT = None
 TRAIN_WORKER_MAX_TASKS = 8

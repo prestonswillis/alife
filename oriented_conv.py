@@ -18,9 +18,13 @@ def conv1_forward(input_channels, weight, bias, rotation_matrix, bucket_offsets)
     y_coords, x_coords = _coord_cache[1], _coord_cache[2]
 
     offsets = bucket_offsets[bucket]
-    ring_y = (y_coords.unsqueeze(0) + offsets[..., 0].permute(2, 0, 1)) % H
-    ring_x = (x_coords.unsqueeze(0) + offsets[..., 1].permute(2, 0, 1)) % W
-    ring_samples = input_channels[:, ring_y, ring_x]
+    # Zero-padding: out-of-grid neighbors contribute 0 (no toroidal wrap), matching cargo walls.
+    ry = y_coords.unsqueeze(0) + offsets[..., 0].permute(2, 0, 1)
+    rx = x_coords.unsqueeze(0) + offsets[..., 1].permute(2, 0, 1)
+    valid = ((ry >= 0) & (ry < H) & (rx >= 0) & (rx < W)).to(input_channels.dtype)
+    ring_y = ry.clamp(0, H - 1)
+    ring_x = rx.clamp(0, W - 1)
+    ring_samples = input_channels[:, ring_y, ring_x] * valid.unsqueeze(0)
 
     patches = torch.empty(
         C, 3, 3, H, W,

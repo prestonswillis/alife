@@ -16,14 +16,16 @@ DATA = Path("/Users/preston/Desktop/Research/data")
 
 GEN_RE = re.compile(r"^Generation (\d+)/(\d+)\s*$", re.M)
 CNN_RE = re.compile(
-    r"^CNN (\d+): fitness = ([-\d.]+)\s+\(deps=([-\d.]+) meanRMSD=([-\d.]+)\)",
+    r"^(?:CNN|ES) (\d+): fitness = ([-\d.]+)\s+\(deps=([-\d.]+) meanRMSD=([-\d.]+)\)",
     re.M,
-)  # deps may be fractional (mean over pads)
+)  # deps may be fractional (mean over pads); ES = ES-HyperNEAT
 BEST_RE = re.compile(
     r"^Best fitness: ([-\d.]+)\s+\(deps=([-\d.]+) meanRMSD=([-\d.]+)\)",
     re.M,
 )
-SAVED_RE = re.compile(r"Saved model: data/cnn_([0-9a-f]+)[^/]*_gen(\d+)_")
+SAVED_RE = re.compile(
+    r"Saved model: (?:data/)?cnn_(?:es_)?([0-9a-f]+)[^/\s]*_gen(\d+)_"
+)
 DONE_MARKERS = ("Evolution completed!", "Training completed!")
 
 
@@ -52,7 +54,11 @@ def find_train_term() -> Path | None:
         if "main.py --load" in cmd and "main.py --train" not in cmd.replace("--train-rl", ""):
             # viewer-only
             continue
-        if "Starting CNN Evolution" not in text and "CPPN genome: discrete" not in text:
+        if (
+            "Starting CNN Evolution" not in text
+            and "Starting ES-HyperNEAT" not in text
+            and "CPPN genome:" not in text
+        ):
             # Wait until train has actually printed its banner (avoids empty new shells).
             if "Generation " not in text and "Evaluating population" not in text:
                 continue
@@ -150,7 +156,7 @@ def patch(rows, rid, done):
     status = "done" if done else "running"
     total = last.get("total", 100)
     notes = (
-        f"Ternary CPPN GA. fitness=min_4pads(50*deps+25*sumLeg+2*ΣΔclose−0.1*RMSD). pop=25. gen{last['gen']} "
+        f"ES-HyperNEAT. fitness=softmin E/W (50*deps−0.1*RMSD). gen{last['gen']} "
         f"best={_num(last['best'])} deps={_num(last['deps'])} "
         f"RMSD={_num(last['rmsd'])} pop=[{_num(last['min'])},{_num(last['max'])}] "
         f"· RUN_ID {rid}"

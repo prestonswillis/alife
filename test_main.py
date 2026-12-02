@@ -19,7 +19,6 @@ from main import (
     _evaluate_cnn_worker,
     _init_worker,
     _aggregate_pad_scores,
-    _leg_progress_fraction,
     _pad_fitness,
 )
 from config import (
@@ -31,10 +30,9 @@ from config import (
     CPPN_DISCRETE,
     CPPN_DISC_VALUES,
     CNN_FITNESS_DEPOSIT_COEF,
-    CNN_FITNESS_PROGRESS_COEF,
-    CNN_FITNESS_CLOSE_COEF,
     CNN_FITNESS_RMSD_EPS,
     CNN_FITNESS_PAD_AGG,
+    CNN_FITNESS_SOFTMIN_GATE,
 )
 
 device = main_module.device
@@ -110,9 +108,43 @@ class TestCargoCNN(unittest.TestCase):
         dest = torch.zeros(H, H, device=device)
         hidden = torch.zeros(HIDDEN_CHANNELS, H, H, device=device)
         rot = torch.zeros(H, H, device=device)
-        send, hid = cnn(cargo, source, dest, hidden, rot)
-        self.assertEqual(send.shape, (8, H, H))
-        self.assertEqual(hid.shape, (HIDDEN_CHANNELS, H, H))
+        field = cnn(cargo, source, dest, hidden, rot)
+        self.assertEqual(field.shape, (HIDDEN_CHANNELS, H, H))
+        self.assertTrue(float(field.abs().max()) <= 1.0)  # tanh-bounded
+
+    def test_conv1_zero_pads_edges(self):
+        from oriented_conv import conv1_forward
+        cnn = CargoCNN(device)
+        H = SMALL
+        x = torch.zeros(cnn.IN_CHANNELS, H, H, device=device)
+        x[0, :, H - 1] = 1.0  # signal only on the far edge
+        w = torch.ones_like(cnn.conv1.weight)
+        b = torch.zeros_like(cnn.conv1.bias)
+        rot = torch.zeros(H, H, device=device)
+        out = conv1_forward(x, w, b, rot, cnn._bucket_offsets)
+        # Column 0 must not see column H-1 (no toroidal wrap).
+        self.assertAlmostEqual(float(out[:, :, 0].abs().max()), 0.0, places=6)
+
+    def test_gradient_handoff_climbs_field(self):
+        om = make_manager()
+        H = om.world_size
+        om.cargo.zero_()
+        om.cargo[3, 3] = 1.0
+        h = torch.zeros(H, H, device=device)
+        h[3, 4] = 0.9  # uphill east
+        om.apply_gradient_handoff(h)
+        self.assertEqual(om.cargo[3, 3].item(), 0.0)
+        self.assertEqual(om.cargo[3, 4].item(), 1.0)
+
+    def test_gradient_handoff_stays_without_uphill(self):
+        om = make_manager()
+        H = om.world_size
+        om.cargo.zero_()
+        om.cargo[3, 3] = 1.0
+        h = torch.full((H, H), 0.5, device=device)
+        h[3, 3] = 0.8  # local peak → stay
+        om.apply_gradient_handoff(h)
+        self.assertEqual(om.cargo[3, 3].item(), 1.0)
 
 
 class TestCargoPickDrop(unittest.TestCase):
@@ -197,16 +229,21 @@ class TestOrbitDest(unittest.TestCase):
         self.assertEqual(om.deposits, 0)
 
     def test_dest_advances_on_delivery(self):
+        import config as cfg
         om = make_manager(source=(6, 6), orbit_radius=3)
-        # Default omega is already π/2 (90° per deposit when PERIOD=4)
         start = om.dest_xy
         dy, dx = om.dest_xy[1], om.dest_xy[0]
         om.cargo.zero_()
         om.cargo[dy, dx] = 1.0
-        om.auto_drop()
-        self.assertEqual(om.deposits, 1)
-        self.assertNotEqual(om.dest_xy, start)
-        self.assertNotEqual(om.dest_xy, om.source_xy)
+        if cfg.DEST_ADVANCE_ON_DEPOSIT:
+            om.auto_drop()
+            self.assertEqual(om.deposits, 1)
+            self.assertNotEqual(om.dest_xy, start)
+            self.assertNotEqual(om.dest_xy, om.source_xy)
+        else:
+            om.auto_drop()
+            self.assertEqual(om.deposits, 1)
+            self.assertEqual(om.dest_xy, start)  # no 90° hop
 
     def test_orbit_path_around_source(self):
         om = make_manager(source=(6, 6), orbit_radius=3)
@@ -242,6 +279,7 @@ class TestCargoStep(unittest.TestCase):
         self.assertEqual(int(om.receive_dir[sy, sx].item()), -1)
 
 
+@unittest.skip("RL path needs send heads; disabled in continuous-field mode")
 class TestCargoRL(unittest.TestCase):
     def test_step_rl_returns_log_prob_when_cargo(self):
         om = make_manager()
@@ -303,7 +341,7 @@ class TestSimulationAndEval(unittest.TestCase):
     def test_organism_manager_alias(self):
         self.assertIs(OrganismManager, CargoManager)
 
-    def test_worker_deposit_progress_fitness(self):
+    def test_worker_deposit_fitness(self):
         _init_worker(str(device))
         cnn = CargoCNN(device)
         state = {k: v.cpu().clone() for k, v in cnn.state_dict().items()}
@@ -317,53 +355,57 @@ class TestSimulationAndEval(unittest.TestCase):
         self.assertGreaterEqual(mean_rmsd, 0.0)
         self.assertEqual(tick_data, [])
 
-    def test_leg_progress_fraction(self):
-        self.assertEqual(_leg_progress_fraction(None, None), 0.0)
-        self.assertAlmostEqual(_leg_progress_fraction(10.0, 10.0), 0.0)
-        self.assertAlmostEqual(_leg_progress_fraction(10.0, 5.0), 0.5)
-        self.assertAlmostEqual(_leg_progress_fraction(10.0, 0.0), 1.0)
-
-    def test_pad_fitness_progress_beats_rmsd_polish(self):
-        # Sit-pretty 1-dep, perfect RMSD, no 2nd-leg progress (sum of legs = 1.0)
-        sit = _pad_fitness(1, [1.0, 0.0], mean_rmsd=0.0, close_sum=0.0)
-        # Same 1 dep, worse mean RMSD, but halfway to next pad + some tick closeness
-        explore = _pad_fitness(1, [1.0, 0.5], mean_rmsd=20.0, close_sum=3.0)
-        self.assertGreater(explore, sit)
-        # Two deps dominate either 1-dep case
-        two = _pad_fitness(2, [1.0, 1.0], mean_rmsd=20.0, close_sum=0.0)
-        self.assertGreater(two, explore)
+    def test_pad_fitness_deposit_dominates_rmsd(self):
+        from unittest import mock
+        import main as M
+        with mock.patch.object(M, "CNN_FITNESS_PAD_AGG", "softmin"):  # legacy deposit formula
+            idle = _pad_fitness(0, mean_rmsd=0.0)
+            one = _pad_fitness(1, mean_rmsd=20.0)
+            two = _pad_fitness(2, mean_rmsd=20.0)
+            self.assertGreater(one, idle)
+            self.assertGreater(two, one)
         self.assertAlmostEqual(
-            sit,
-            CNN_FITNESS_DEPOSIT_COEF * 1
-            + CNN_FITNESS_PROGRESS_COEF * 1.0  # sum, not mean
-            - CNN_FITNESS_RMSD_EPS * 0.0,
-        )
-        # Unfinished-leg progress is not diluted by a completed first leg
-        diluted_old_style = 0.5  # mean([1,0])
-        self.assertGreater(
-            CNN_FITNESS_PROGRESS_COEF * 1.0,  # sum([1,0])
-            CNN_FITNESS_PROGRESS_COEF * diluted_old_style,
-        )
-        # Tick closeness (new-best only) can outrank pure RMSD polish
-        idle = _pad_fitness(1, [1.0, 0.0], mean_rmsd=0.0, close_sum=0.0)
-        closer = _pad_fitness(1, [1.0, 0.0], mean_rmsd=5.0, close_sum=4.0)
-        self.assertGreater(closer, idle)
-        self.assertAlmostEqual(
-            closer - idle,
-            CNN_FITNESS_CLOSE_COEF * 4.0 - CNN_FITNESS_RMSD_EPS * 5.0,
-        )
-        # Closing without depositing must not beat a real deposit
-        blind_close = _pad_fitness(0, [0.4], mean_rmsd=5.0, close_sum=8.0)
-        one_dep = _pad_fitness(1, [1.0, 0.0], mean_rmsd=5.0, close_sum=0.0)
-        self.assertGreater(one_dep, blind_close)
+                one,
+                CNN_FITNESS_DEPOSIT_COEF - CNN_FITNESS_RMSD_EPS * 20.0,
+            )
 
-    def test_aggregate_pad_scores_min_gates_weak_pad(self):
-        self.assertEqual(CNN_FITNESS_PAD_AGG, "min")
-        # Strong pads cannot carry a weak start under min aggregation.
-        carried = _aggregate_pad_scores([120.0, 118.0, 66.0, 61.0])
-        balanced = _aggregate_pad_scores([80.0, 82.0, 79.0, 81.0])
-        self.assertAlmostEqual(carried, 61.0)
-        self.assertGreater(balanced, carried)
+    def test_fitness_pads_east_west_only(self):
+        from main import _fitness_pad_indices
+        from config import CNN_FITNESS_PAD_INDICES
+        self.assertEqual(tuple(CNN_FITNESS_PAD_INDICES), (0, 2))
+        self.assertEqual(_fitness_pad_indices(), (0, 2))
+
+    def test_episode_fitness_min_plus_mean(self):
+        from unittest import mock
+        import main as M
+        with mock.patch.object(M, "CNN_FITNESS_PAD_AGG", "episode"):
+            both = [_pad_fitness(1, 0.2, 50, 200), _pad_fitness(1, 0.2, 50, 200)]
+            one = [_pad_fitness(1, 0.2, 50, 200), _pad_fitness(0, 0.2, None, 200)]
+            # Solving only one dest must score below solving both.
+            self.assertGreater(M._aggregate_pad_scores(both), M._aggregate_pad_scores(one))
+            # Faster delivery scores higher than slow delivery.
+            self.assertGreater(_pad_fitness(1, 0.2, 10, 200), _pad_fitness(1, 0.2, 190, 200))
+
+    def test_softmin_makes_first_deposit_visible(self):
+        from unittest import mock
+        import main as M
+        self.assertEqual(CNN_FITNESS_PAD_AGG, "mean")
+        self.assertAlmostEqual(CNN_FITNESS_SOFTMIN_GATE, 1.0)
+        # One pad deposits, others idle — pure min would ignore the deposit.
+        scores = [49.4, -0.6, -0.6, -0.6]  # ~50*1−0.1*6, and idle RMSD
+        deps = [1, 0, 0, 0]
+        with mock.patch.object(M, "CNN_FITNESS_PAD_AGG", "softmin"):
+            soft = M._aggregate_pad_scores(scores, deps)
+        pure_min = min(scores)
+        pure_mean = sum(scores) / len(scores)
+        self.assertGreater(soft, pure_min)
+        self.assertLess(soft, pure_mean)
+        # α = mean_deps = 0.25 → 0.75*mean + 0.25*min
+        self.assertAlmostEqual(soft, 0.75 * pure_mean + 0.25 * pure_min)
+        with mock.patch.object(M, "CNN_FITNESS_PAD_AGG", "softmin"):
+            # Full gate → min
+            full = M._aggregate_pad_scores([80.0, 82.0, 79.0, 50.0], [1, 1, 1, 1])
+        self.assertAlmostEqual(full, 50.0)
 
     def test_ga_prefers_higher_fitness(self):
         ga = CNNGeneticAlgorithm(3, 0.1, 0.3, device)
@@ -374,6 +416,48 @@ class TestSimulationAndEval(unittest.TestCase):
     def test_config_source_centered(self):
         self.assertEqual(CARGO_SOURCE, (WORLD_SIZE // 2, WORLD_SIZE // 2))
         self.assertGreater(DEST_ORBIT_RADIUS, 0)
+
+
+class TestESHyperNEAT(unittest.TestCase):
+    def test_hyperneat_cnn_builds(self):
+        from es_hyperneat import ESHyperNEATPopulation
+        import config as cfg
+        self.assertFalse(cfg.ES_EVOLVABLE_SUBSTRATE)
+        pop = ESHyperNEATPopulation(device, pop_size=4, cargo_cnn_cls=CargoCNN)
+        self.assertEqual(len(pop.subjects), 4)
+        cnn = pop.subjects[0]
+        self.assertEqual(tuple(cnn.conv1.weight.shape)[0], 32)
+        H = 8
+        cargo = torch.zeros(H, H, device=device)
+        cargo[4, 4] = 1.0
+        source = torch.zeros(H, H, device=device)
+        dest = torch.zeros(H, H, device=device)
+        dest[4, 6] = 1.0
+        hidden = torch.zeros(1, H, H, device=device)
+        rot = torch.zeros(H, H, device=device)
+        field = cnn(cargo, source, dest, hidden, rot)
+        self.assertEqual(tuple(field.shape), (1, H, H))
+
+    def test_tell_and_step_breeds(self):
+        from es_hyperneat import ESHyperNEATPopulation
+        pop = ESHyperNEATPopulation(device, pop_size=4, cargo_cnn_cls=CargoCNN)
+        fits = [0.0, 1.0, 0.5, -0.2]
+        best, idx = pop.tell_and_step(fits)
+        self.assertEqual(best, 1.0)
+        self.assertEqual(idx, 1)
+        self.assertEqual(pop.generation, 1)
+        self.assertEqual(len(pop.subjects), 4)
+
+    def test_save_load_genome(self):
+        import tempfile
+        from es_hyperneat import ESHyperNEATPopulation
+        pop = ESHyperNEATPopulation(device, pop_size=4, cargo_cnn_cls=CargoCNN)
+        pop.best_genome = pop._genome_list[0]
+        pop.best_genome.fitness = 1.23
+        with tempfile.TemporaryDirectory() as td:
+            path = pop.save_best(1, 1.23, directory=td)
+            self.assertTrue(path.endswith(".pt"))
+            self.assertTrue(pop.load_genome_file(path))
 
 
 if __name__ == '__main__':

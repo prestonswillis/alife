@@ -10,7 +10,7 @@ TERM_DIR = Path("/Users/preston/.cursor/projects/Users-preston-Desktop-Research/
 DATA = Path("/Users/preston/Desktop/Research/data")
 VIEWER_LOG = Path("/tmp/ga_viewer_live.log")
 POLL = 12
-CKPT_RE = re.compile(r"cnn_([0-9a-f]+)[^/]*_gen(\d+)_", re.I)
+CKPT_RE = re.compile(r"cnn_(?:es_)?([0-9a-f]+)[^/]*_gen(\d+)_", re.I)
 
 
 def find_train_term() -> Path | None:
@@ -32,7 +32,11 @@ def find_train_term() -> Path | None:
             continue
         if not re.search(r"main\.py --train(?:\s|[\"']|$)", cmd):
             continue
-        if "Starting CNN Evolution" not in text and "CPPN genome: discrete" not in text:
+        if (
+            "Starting CNN Evolution" not in text
+            and "Starting ES-HyperNEAT" not in text
+            and "CPPN genome:" not in text
+        ):
             if "Generation " not in text and "Evaluating population" not in text:
                 continue
         cands.append((p.stat().st_mtime, p))
@@ -56,7 +60,15 @@ def train_finished(text: str) -> bool:
 
 
 def newest_ckpt():
-    files = list(DATA.glob("cnn_*_gen*_*.pt"))
+    files = (
+        list(DATA.glob("cnn_*_gen*_*.pt"))
+        + list(DATA.glob("cnn_es_*_gen*_*.pt"))
+        + list(DATA.glob("cnn_es_*_gen*_*.pkl"))
+    )
+    # De-dupe paths
+    # Genome sidecars (*.genome.pkl) are not loadable checkpoints; only the .pt / ES .pkl.
+    files = [p for p in files if not p.name.endswith(".genome.pkl")]
+    files = list({p.resolve(): p for p in files}.values())
     if not files:
         return None, -1, None
     files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
@@ -107,7 +119,7 @@ def start_viewer(ckpt: Path):
         log.write(f"\n=== load {ckpt.name} ===\n".encode())
         log.flush()
         subprocess.Popen(
-            ["python3", "-u", "main.py", "--load"],
+            ["python3", "-u", "main.py", "--load", "--model", str(ckpt)],
             cwd="/Users/preston/Desktop/Research",
             stdout=log,
             stderr=log,
