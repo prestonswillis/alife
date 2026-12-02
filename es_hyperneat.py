@@ -8,6 +8,7 @@ ES_EVOLVABLE_SUBSTRATE=True: PUREPLES QuadTree substrate phenotype
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import math
 import os
@@ -495,17 +496,25 @@ class ESHyperNEATPopulation:
                 return False
             if "genome" not in blob:
                 return False
-            genome = blob["genome"]
-            key0 = next(iter(self.population.population))
-            genome.key = key0
-            self.population.population[key0] = genome
-            self.best_genome = genome
-            # Species still hold the replaced (unevaluated) genome object; re-speciate so
-            # stagnation sees the loaded genome instead of a stale member with fitness None.
+            founder = blob["genome"]
+            keys = list(self.population.population.keys())
+            seeded = {}
+            for i, key in enumerate(keys):
+                genome = copy.deepcopy(founder)
+                genome.key = key
+                genome.fitness = None
+                if i > 0:
+                    genome.mutate(self.config.genome_config)
+                seeded[key] = genome
+            self.population.population = seeded
+            self.best_genome = seeded[keys[0]]
             pop = self.population
             pop.species.speciate(self.config, pop.population, pop.generation)
             self._rebuild_subjects()
-            print(f"HyperNEAT: loaded genome from {path}")
+            print(
+                f"HyperNEAT: new population of {len(keys)} from {path} "
+                f"(1 founder + {len(keys) - 1} mutants) run {self.run_id}"
+            )
             return True
         except Exception as e:
             print(f"HyperNEAT: could not load genome ({e})")

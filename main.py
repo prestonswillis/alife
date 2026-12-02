@@ -6,7 +6,12 @@ import re
 import uuid
 import random
 import os
+import sys
+import signal
+import subprocess
 import glob
+import json
+import shutil
 import math
 import multiprocessing
 import gc
@@ -424,7 +429,13 @@ def _evaluate_cnn_worker(args):
     layout_deps = []
     layout_rmsds = []
     tick_data = []
-    pad_indices = _fitness_pad_indices()
+    map_spec = args[6] if len(args) > 6 else None
+    if map_spec:
+        pad_indices = tuple(int(p) for p in map_spec["pads"])
+        map_radius = map_spec.get("radius")
+    else:
+        pad_indices = _fitness_pad_indices()
+        map_radius = None
     for seed in seeds:
         if seed is not None:
             random.seed(seed)
@@ -441,6 +452,8 @@ def _evaluate_cnn_worker(args):
             om.cargo_cnn = cnn
             om.freeze_orbit = True
             _set_orbit_pad(om, pad)
+            if map_radius is not None:
+                _apply_orbit_radius(om, map_radius)
             rmsd_sum = 0.0
             data = None
             ticks_run = 0
@@ -532,8 +545,16 @@ class CNNEvaluator:
                     for k, v in sd.items()
                     if k.startswith("conv1.") or k.startswith("conv2.")
                 }
+            spec = _current_train_map()
+            map_arg = None
+            if spec is not None:
+                map_arg = {
+                    "id": spec["id"],
+                    "pads": tuple(spec["pads"]),
+                    "radius": float(spec["radius"]),
+                }
             args_list.append((
-                cpu_state, self.world_size, self.max_time, i, collect_tick_data, layout_seeds,
+                cpu_state, self.world_size, self.max_time, i, collect_tick_data, layout_seeds, map_arg,
             ))
         if es_mode:
             # Serial: phenotype activate() is Python; pool spawn overhead dominates.
@@ -696,6 +717,22 @@ class ESHyperNEATEvolutionDriver:
                     f"Best fitness: {best_fitness:.6f}  "
                     f"(deps={best_deps:.2f} meanRMSD={best_rmsd:.6f})"
                 )
+                write_job_status({
+                    "run": self.pop.run_id,
+                    "status": "running",
+                    "gen": gen + 1,
+                    "total": self.epochs,
+                    "best": best_fitness,
+                    "deps": float(best_deps),
+                    "rmsd": float(best_rmsd),
+                    "pmin": float(min(fitness_scores)),
+                    "pmax": float(max(fitness_scores)),
+                    "hist_row": [
+                        gen + 1, best_fitness, float(best_deps), float(best_rmsd),
+                        float(min(fitness_scores)), float(max(fitness_scores)),
+                    ],
+                    "notes": f"job {self.pop.run_id}",
+                })
                 self.pop.fittest_index = best_i
                 elite_genome = self.pop._genome_list[best_i]
                 self.pop.best_genome = elite_genome
@@ -710,7 +747,10 @@ class ESHyperNEATEvolutionDriver:
                     self.grapher.process_queued()
                     self.grapher.reset_tick_metrics()
         finally:
-            self.evaluator.close_pool()
+            try:
+                self.evaluator.close_pool()
+            finally:
+                write_job_status({"status": "done"})
         print("\nEvolution completed!")
         return self.pop.best_policy()
 
@@ -761,6 +801,7 @@ class CargoManager:
         self.tick = 0
         self.spawn_if_empty = True
         self.dest_pinned = False
+        self.reset_on_arrival = True
         self.cargo_per_frame = 0.0
         self._spawn_acc = 0.0
         self._cargo_cnn = CargoCNN(device)
@@ -1031,7 +1072,11 @@ class CargoManager:
         # Drop on the landing tick (same timing as step_rl reward credit)
         self.auto_drop()
         # No 90° hop: deposit ends the episode — clear hidden and respawn for a new try.
-        if (not DEST_ADVANCE_ON_DEPOSIT) and int(self.deposits) > deps_before:
+        if (
+            getattr(self, "reset_on_arrival", True)
+            and (not DEST_ADVANCE_ON_DEPOSIT)
+            and int(self.deposits) > deps_before
+        ):
             pad = int(round(self.orbit_angle / max(1e-9, self.orbit_omega))) % max(1, int(DEST_ORBIT_PERIOD))
             kept_deps = int(self.deposits)
             if getattr(self, "dest_pinned", False):
@@ -1041,11 +1086,13 @@ class CargoManager:
             elif getattr(self, "freeze_orbit", False):
                 self.begin_episode(pad_index=pad)
             else:
-                # Viewer episode = 2 dests (E, W). First delivery -> the other dest plays.
-                # Second delivery -> episode ends; the next episode starts on a random dest.
-                pads = list(_fitness_pad_indices())
+                # Viewer walks the selected map's dests. Two-dest maps swap once, then
+                # the next episode starts on a random dest. Four-dest maps step 90°.
+                pads = list(getattr(self, "viewer_pads", None) or _fitness_pad_indices())
                 self.ep_deliveries = getattr(self, "ep_deliveries", 0) + 1
-                if self.ep_deliveries == 1:
+                if len(pads) > 2:
+                    nxt = pads[(pads.index(pad) + 1) % len(pads)] if pad in pads else pads[0]
+                elif self.ep_deliveries == 1:
                     nxt = pads[(pads.index(pad) + 1) % len(pads)] if pad in pads else pads[0]
                 else:
                     self.ep_deliveries = 0
@@ -1305,6 +1352,35 @@ class Renderer:
         self._restart = False
         self.cargo_per_frame = 0.0
         self._rate_edit = None
+        self.library_open = False
+        self.watching = False
+        self._watch_loaded = None
+        self._watch_label = ""
+        self._watch_poll_t = 0.0
+        self._lib_scroll = 0
+        self._lib_hits = []
+        self._lib_edit_id = None
+        self._lib_edit = None
+        self._library_cache = None
+        self._save_request = False
+        self._train_request = False
+        self._stop_request = False
+        self._train_proc = None
+        self._train_jobs = []
+        self._job_status = None
+        self._map_menu = False
+        self._map_menu_path = None
+        self._map_choice = None
+        self._view_job = None
+        self._view_run = None
+        self.view_map = None
+        self.viewer_map = "near"
+        self._viewer_map_req = None
+        self.reset_on_arrival = True
+        self._load_library_id = None
+        self._save_hit = None
+        self._train_hit = None
+        self.session = None
         self.rmsd_history = []
         self.align_history = []
         self.snr_history = []
@@ -1486,6 +1562,19 @@ class Renderer:
         if cached is not None and now - getattr(self, "_train_panel_t", 0.0) < 1.0:
             return cached
         self._train_panel_t = now
+        view_run = getattr(self, "_view_run", None)
+        if view_run:
+            panel = self._panel_for_run(view_run)
+            self._train_panel = panel
+            return panel
+        job = getattr(self, "_job_status", None)
+        if job and os.path.isfile(job):
+            panel = self._panel_from_job(job)
+            proc = getattr(self, "_train_proc", None)
+            if proc is not None and proc.poll() is not None and panel["status"] in ("starting", "running"):
+                panel["status"] = "done"
+            self._train_panel = panel
+            return panel
         panel = {
             "run": "—", "status": "—", "gen": 0, "total": 0,
             "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
@@ -1525,6 +1614,35 @@ class Renderer:
             )
         ]
         self._train_panel = panel
+        return panel
+
+    def _panel_from_job(self, path):
+        panel = {
+            "run": "—", "status": "starting", "gen": 0, "total": 0,
+            "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
+            "hist": [], "notes": "",
+        }
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return panel
+        if not isinstance(data, dict):
+            return panel
+        for key in ("run", "status", "notes"):
+            if data.get(key):
+                panel[key] = str(data[key])
+        for key in ("gen", "total"):
+            if key in data:
+                panel[key] = int(data[key])
+        for key in ("best", "deps", "rmsd", "pmin", "pmax"):
+            if key in data:
+                panel[key] = float(data[key])
+        hist = []
+        for row in data.get("hist") or []:
+            if isinstance(row, (list, tuple)) and len(row) >= 6:
+                hist.append((int(row[0]), float(row[1]), float(row[2]), float(row[3]), float(row[4]), float(row[5])))
+        panel["hist"] = hist
         return panel
 
     def _indexed_gens(self, run_id, hist):
@@ -1591,6 +1709,7 @@ class Renderer:
             print(f"Couldn't load {path}: {e}")
             return
         self._playing_path = path
+        self.session = infer_library_session(path, None)
         self.gene_label = row["gene"]
         self.model_label = f"gen {row['gen']}  {row['gene']}"
         if self.on_play:
@@ -1598,6 +1717,8 @@ class Renderer:
         print(f"Playing gen {row['gen']} gene {row['gene']}")
 
     def click_train(self, x, y):
+        if self.library_open:
+            return False
         for hx, hy, hw, hh, idx in self._gen_hits:
             if hx <= x <= hx + hw and hy <= y <= hy + hh:
                 self._gen_user_moved = True
@@ -1606,6 +1727,144 @@ class Renderer:
                 self.play_selected()
                 return True
         return False
+
+    def scroll_library(self, delta):
+        self._lib_scroll = int(self._lib_scroll) + int(delta)
+
+    def _reset_train_view(self):
+        self._train_panel_t = 0.0
+        self._gen_index_key = None
+        self._gen_index_t = 0.0
+        self._gen_sel = 0
+        self._gen_scroll = 0
+        self._gen_user_moved = False
+        self._gen_follow_sel = True
+        self.library_open = False
+
+    def show_job(self, path):
+        """Show one job's charts and generations on the training panel."""
+        self._job_status = path
+        self._view_run = None
+        self._reset_train_view()
+
+    def show_run(self, run_id):
+        """Show a saved session on the training panel."""
+        self._view_run = run_id
+        self._reset_train_view()
+
+    def click_library(self, x, y):
+        hit = self._train_hit
+        if hit is not None and hit[0] <= x <= hit[0] + hit[2] and hit[1] <= y <= hit[1] + hit[3]:
+            self._train_request = True
+            return True
+        hit = self._save_hit
+        if hit is not None and hit[0] <= x <= hit[0] + hit[2] and hit[1] <= y <= hit[1] + hit[3]:
+            self._save_request = True
+            return True
+        for hx, hy, hw, hh, action, payload in self._lib_hits:
+            if hx <= x <= hx + hw and hy <= y <= hy + hh:
+                if self._lib_edit_id is not None and payload != self._lib_edit_id:
+                    self._commit_lib_edit()
+                if action in ("tab", "past"):
+                    self.library_open = (not self.library_open) if payload == "toggle" else payload == "library"
+                    if not self.library_open:
+                        self._commit_lib_edit()
+                elif action == "stop":
+                    self._stop_request = True
+                elif action == "map":
+                    self._map_choice = payload
+                    self._map_menu = False
+                elif action == "watch":
+                    if self._watch_run() is None:
+                        self.watching = False
+                        self._watch_label = ""
+                        self.view_map = None
+                    else:
+                        self.watching = not self.watching
+                        if not self.watching:
+                            self._watch_label = ""
+                            self.view_map = None
+                        self._watch_loaded = None
+                        self._watch_poll_t = 0.0
+                elif action == "viewjob":
+                    self.show_job(payload)
+                elif action == "viewrun":
+                    self.show_run(payload)
+                elif action == "load":
+                    self._load_library_id = payload
+                elif action == "rename":
+                    if payload == self._lib_edit_id:
+                        return True
+                    entries = self._library_entries()
+                    current = next((e for e in entries if e.get("id") == payload), None)
+                    self._lib_edit_id = payload
+                    self._lib_edit = "" if current is None else str(current.get("name", ""))
+                return True
+        return False
+
+    def type_lib(self, key):
+        """Typed library name. Returns True while a name field is open."""
+        if self._lib_edit_id is None:
+            return False
+        kind, ch = self._key_kind(key)
+        if kind == "esc":
+            self._lib_edit_id = None
+            self._lib_edit = None
+            return True
+        if kind == "enter":
+            self._commit_lib_edit()
+            return True
+        if kind == "back":
+            self._lib_edit = (self._lib_edit or "")[:-1]
+            return True
+        if kind == "char" and len(self._lib_edit or "") < 40:
+            self._lib_edit = (self._lib_edit or "") + ch
+        return True
+
+    @staticmethod
+    def _key_kind(key):
+        if isinstance(key, int):
+            if key == 27:
+                return "esc", ""
+            if key in (13, 10):
+                return "enter", ""
+            if key in (8, 127):
+                return "back", ""
+            if 32 <= key < 127:
+                return "char", chr(key)
+            return "other", ""
+        if isinstance(key, str):
+            raw = key
+        elif isinstance(key, (bytes, bytearray)):
+            raw = key.decode("latin-1", "ignore")
+        else:
+            return "other", ""
+        if raw in ("\x1b",):
+            return "esc", ""
+        if raw in ("\r", "\n"):
+            return "enter", ""
+        if raw in ("\x08", "\x7f"):
+            return "back", ""
+        if len(raw) == 1 and raw.isprintable() and raw not in "\r\n\t":
+            return "char", raw
+        return "other", ""
+
+    def _commit_lib_edit(self):
+        if self._lib_edit_id is None:
+            return
+        name = rename_library_entry(self._lib_edit_id, self._lib_edit or "")
+        if self.model_label and self._load_library_id is None:
+            for entry in load_library():
+                if entry.get("id") == self._lib_edit_id and entry.get("file") == self._playing_path:
+                    self.model_label = name
+        self._lib_edit_id = None
+        self._lib_edit = None
+        self._library_cache = None
+
+    def _library_entries(self):
+        if self._library_cache is None:
+            self._library_cache = load_library()
+        return self._library_cache
 
     def click_range(self, x, y):
         """Jump the generation window by clicking a graph's range track."""
@@ -1825,6 +2084,231 @@ class Renderer:
         cy_top = min(self.world_size - 1, int(py // scale))
         return (cx, self.world_size - 1 - cy_top)
 
+    def _live_jobs(self):
+        """Training processes this viewer still has running."""
+        live = []
+        for job in getattr(self, "_train_jobs", []):
+            proc = job.get("proc")
+            if proc is None or proc.poll() is not None:
+                continue
+            info = {
+                "run": "…",
+                "gen": 0,
+                "total": 0,
+                "source": job.get("source") or "model",
+                "map": job.get("map") or "",
+            }
+            path = job.get("status")
+            if path:
+                info["status_path"] = os.path.abspath(path)
+            if path and os.path.isfile(path):
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        data = json.load(f)
+                except (OSError, json.JSONDecodeError):
+                    data = None
+                if isinstance(data, dict):
+                    info["run"] = str(data.get("run") or "…")
+                    info["gen"] = int(data.get("gen") or 0)
+                    info["total"] = int(data.get("total") or 0)
+                    if data.get("map"):
+                        info["map"] = str(data.get("map"))
+            live.append(info)
+        return live
+
+    def _panel_for_run(self, run_id):
+        """Training panel for a finished run: its job file, else its checkpoints."""
+        folder = os.path.join("data", "jobs")
+        if os.path.isdir(folder):
+            for name in os.listdir(folder):
+                if not name.endswith(".json"):
+                    continue
+                path = os.path.join(folder, name)
+                panel = self._panel_from_job(path)
+                if panel.get("run") == run_id and panel.get("run") not in ("", "—", "…"):
+                    return panel
+        rows = self._indexed_gens(run_id, [])
+        hist = [(r["gen"], r["fit"], r["deps"], r["rmsd"], r["fit"], r["fit"]) for r in rows]
+        best = max((r["fit"] for r in rows), default=0.0)
+        last = rows[-1]["gen"] if rows else 0
+        return {
+            "run": run_id, "status": "done", "gen": last, "total": last,
+            "best": best, "deps": rows[-1]["deps"] if rows else 0.0,
+            "rmsd": rows[-1]["rmsd"] if rows else 0.0,
+            "pmin": best, "pmax": best, "hist": hist, "notes": "",
+        }
+
+    def _past_jobs(self):
+        """Finished job files, newest first. Live jobs stay in the running group."""
+        folder = os.path.join("data", "jobs")
+        if not os.path.isdir(folder):
+            return []
+        live = set()
+        for job in getattr(self, "_train_jobs", []):
+            proc = job.get("proc")
+            path = job.get("status")
+            if proc is not None and proc.poll() is None and path:
+                live.add(os.path.abspath(path))
+        found = []
+        for name in os.listdir(folder):
+            if not name.endswith(".json"):
+                continue
+            path = os.path.abspath(os.path.join(folder, name))
+            if path in live:
+                continue
+            panel = self._panel_from_job(path)
+            run = panel.get("run") or ""
+            if run in ("", "—", "…"):
+                continue
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0
+            found.append({
+                "run": run,
+                "gen": panel["gen"],
+                "total": panel["total"],
+                "source": panel["status"],
+                "status_path": path,
+                "best": panel["best"],
+                "mtime": mtime,
+            })
+        found.sort(key=lambda job: job["mtime"], reverse=True)
+        return found
+
+    def _watch_run(self):
+        """Run id of the newest training job that is still alive."""
+        for job in reversed(self._live_jobs()):
+            run = str(job.get("run") or "")
+            if run not in ("", "…"):
+                return run
+        return None
+
+    def _library_rows(self):
+        """Running jobs first, then saved models grouped by training session."""
+        rows = []
+        live = self._live_jobs()
+        if live:
+            rows.append(("header", "running", len(live), "live"))
+            for job in live:
+                rows.append(("job", job))
+        past = self._past_jobs()
+        if past:
+            rows.append(("header", "past", len(past), "past"))
+            for job in past:
+                rows.append(("job", job))
+        groups = {}
+        order = []
+        for entry in self._library_entries():
+            session = entry.get("session") or infer_library_session(None, entry.get("name"))
+            if session not in groups:
+                groups[session] = []
+                order.append(session)
+            groups[session].append(entry)
+        for session in order:
+            rows.append(("header", session, len(groups[session]), "saved"))
+            for entry in groups[session]:
+                rows.append(("model", entry))
+        return rows
+
+    def _render_library_list(self, x0, pw, window_height):
+        pad = 14
+        cw = pw - 2 * pad
+        lbl = (0.48, 0.58, 0.72, 1.0)
+        val = (0.92, 0.95, 1.0, 1.0)
+        rows = self._library_rows()
+        if not rows:
+            self._text(x0 + pad + 10, 98, "Nothing saved yet. SAVE stores this model.", lbl, max_chars=48)
+            return
+        header_h, row_h = 28, 44
+        def row_px(row):
+            return header_h if row[0] == "header" else row_h
+        bottom = window_height - 16
+        self._lib_scroll = max(0, min(max(0, len(rows) - 1), int(self._lib_scroll)))
+        y = 76
+        start = self._lib_scroll
+        drawn = 0
+        for i in range(start, len(rows)):
+            kind_h = row_px(rows[i])
+            if drawn and y + kind_h > bottom:
+                break
+            row = rows[i]
+            if row[0] == "header":
+                session, count = row[1], row[2]
+                kind = row[3] if len(row) > 3 else "saved"
+                if kind == "live":
+                    accent = (0.45, 0.75, 0.95, 1.0)
+                    tally = f"{count} running"
+                elif kind == "past":
+                    accent = (0.72, 0.62, 0.38, 1.0)
+                    tally = f"{count} past"
+                else:
+                    accent = (0.45, 0.78, 0.55, 1.0)
+                    tally = f"{count} saved"
+                    self._lib_hits.append((x0 + pad, y, cw, header_h, "viewrun", session))
+                self._draw_rect(x0 + pad, y + 8, 3, 14, accent)
+                self._text(x0 + pad + 12, y + 20, str(session), val, max_chars=18, font=glut.GLUT_BITMAP_9_BY_15)
+                self._text(x0 + pad + 150, y + 20, tally, lbl, max_chars=16)
+            elif row[0] == "job":
+                job = row[1]
+                self._draw_rect(x0 + pad + 12, y, cw - 12, row_h - 6, (0.10, 0.14, 0.22, 1.0))
+                self._draw_border(x0 + pad + 12, y, cw - 12, row_h - 6, (0.35, 0.55, 0.78, 1.0))
+                title = job["run"] if job["run"] not in ("", "…") else "starting"
+                self._text(x0 + pad + 24, y + 18, title, (0.70, 0.88, 1.0, 1.0), max_chars=18)
+                detail = f"gen {job['gen']}/{job['total']}"
+                if job.get("best"):
+                    detail += f"  {job['best']:.2f}"
+                if job.get("source"):
+                    detail += f"  {job['source']}"
+                self._text(x0 + pad + 24, y + 34, detail, lbl, max_chars=40)
+                if job.get("status_path"):
+                    self._lib_hits.append((x0 + pad + 12, y, cw - 12, row_h - 6, "viewjob", job["status_path"]))
+            else:
+                entry = row[1]
+                self._draw_rect(x0 + pad + 12, y, cw - 12, row_h - 6, (0.08, 0.105, 0.155, 1.0))
+                self._draw_border(x0 + pad + 12, y, cw - 12, row_h - 6, (0.16, 0.22, 0.32, 1.0))
+                name = str(entry.get("name", "model"))
+                if len(name) > 36:
+                    name = name[:35] + "~"
+                gene = str(entry.get("gene", "—"))
+                self._text(x0 + pad + 24, y + 18, name, val, max_chars=36)
+                self._text(x0 + pad + 24, y + 34, gene, lbl, max_chars=24)
+                self._lib_hits.append((x0 + pad + 12, y, cw - 12, row_h - 6, "load", entry.get("id")))
+            y += kind_h
+            drawn += 1
+        if len(rows) > drawn:
+            track_x = x0 + pw - 8
+            track_y = 76
+            track_h = max(20, bottom - track_y)
+            self._draw_rect(track_x, track_y, 4, track_h, (0.12, 0.16, 0.22, 1.0))
+            thumb_h = max(14.0, track_h * drawn / len(rows))
+            span = max(1, len(rows) - drawn)
+            thumb_y = track_y + (track_h - thumb_h) * (start / span)
+            self._draw_rect(track_x, thumb_y, 4, thumb_h, (0.55, 0.78, 0.92, 1.0))
+
+    def _render_map_menu(self, x0, pw, window_height):
+        pad = 14
+        cw = pw - 2 * pad
+        lbl = (0.48, 0.58, 0.72, 1.0)
+        val = (0.92, 0.95, 1.0, 1.0)
+        self._text(x0 + pad + 10, 78, "CHOOSE A MAP", val, max_chars=16, font=glut.GLUT_BITMAP_9_BY_15)
+        y = 96
+        row_h = 52
+        for spec in train_map_specs():
+            if y + row_h > window_height - 16:
+                break
+            apart = int(round(2 * float(spec["radius"])))
+            if len(spec["pads"]) >= 4:
+                blurb = "north, east, south, west"
+            else:
+                blurb = f"east and west, {apart} cells apart"
+            self._draw_rect(x0 + pad, y, cw, row_h - 8, (0.08, 0.105, 0.155, 1.0))
+            self._draw_border(x0 + pad, y, cw, row_h - 8, (0.28, 0.40, 0.52, 1.0))
+            self._text(x0 + pad + 14, y + 18, spec["name"], val, max_chars=24, font=glut.GLUT_BITMAP_9_BY_15)
+            self._text(x0 + pad + 14, y + 36, blurb, lbl, max_chars=36)
+            self._lib_hits.append((x0 + pad, y, cw, row_h - 8, "map", spec["id"]))
+            y += row_h
+
     def _render_train_panel(self, window_width, window_height):
         x0 = self.left_margin + self.render_size
         pw = self.right_margin
@@ -1837,14 +2321,70 @@ class Renderer:
         val = (0.92, 0.95, 1.0, 1.0)
         self._draw_rect(x0, 0, pw, window_height, (0.05, 0.065, 0.095, 1.0))
         self._draw_rect(x0, 0, 1, window_height, (0.16, 0.22, 0.32, 1.0))
+        self._lib_hits = []
         self._draw_rect(x0 + pad, 14, 3, 30, (0.45, 0.78, 0.45, 1.0))
         self._text(x0 + pad + 10, 27, "TRAINING", val, max_chars=16, font=glut.GLUT_BITMAP_9_BY_15)
         status = str(panel["status"]).upper()
-        status_col = (0.30, 0.92, 0.60, 1.0) if status == "DONE" else (0.45, 0.75, 0.95, 1.0)
+        if status == "DONE":
+            status_col = (0.30, 0.92, 0.60, 1.0)
+        elif status == "STOPPED":
+            status_col = (0.95, 0.45, 0.42, 1.0)
+        else:
+            status_col = (0.45, 0.75, 0.95, 1.0)
         self._text(x0 + pw - 70, 27, status, status_col, max_chars=10)
         self._text(x0 + pad + 10, 44, f"run {panel['run']}", lbl, max_chars=40)
+        btn_w, btn_h = 104, 20
+        btn_x, btn_y = x0 + pw - pad - btn_w, 46
+        watch_w = 88
+        training_live = any(
+            job.get("proc") is not None and job["proc"].poll() is None
+            for job in getattr(self, "_train_jobs", [])
+        )
+        if training_live:
+            stop_w = 64
+            stop_x = btn_x - 8 - stop_w
+            self._draw_rect(stop_x, btn_y, stop_w, btn_h, (0.32, 0.12, 0.14, 1.0))
+            self._draw_border(stop_x, btn_y, stop_w, btn_h, (0.90, 0.35, 0.38, 1.0))
+            self._text(stop_x + 12, btn_y + 14, "STOP", (1.0, 0.62, 0.58, 1.0), max_chars=6)
+            self._lib_hits.append((stop_x, btn_y, stop_w, btn_h, "stop", None))
+        if training_live:
+            watch_x = btn_x - 8 - 64 - 8 - watch_w
+            if self.watching:
+                self._draw_rect(watch_x, btn_y, watch_w, btn_h, (0.14, 0.22, 0.32, 1.0))
+                self._draw_border(watch_x, btn_y, watch_w, btn_h, (0.55, 0.82, 0.95, 1.0))
+                watch_ink = (0.92, 0.96, 1.0, 1.0)
+                watch_label = "UNWATCH"
+                watch_tx = watch_x + 12
+            else:
+                self._draw_rect(watch_x, btn_y, watch_w, btn_h, (0.08, 0.105, 0.155, 1.0))
+                self._draw_border(watch_x, btn_y, watch_w, btn_h, (0.28, 0.40, 0.52, 1.0))
+                watch_ink = (0.70, 0.82, 0.94, 1.0)
+                watch_label = "WATCH"
+                watch_tx = watch_x + 20
+            self._text(watch_tx, btn_y + 14, watch_label, watch_ink, max_chars=10)
+            self._lib_hits.append((watch_x, btn_y, watch_w, btn_h, "watch", None))
+        if self.library_open:
+            self._draw_rect(btn_x, btn_y, btn_w, btn_h, (0.14, 0.22, 0.32, 1.0))
+            self._draw_border(btn_x, btn_y, btn_w, btn_h, (0.55, 0.82, 0.95, 1.0))
+            ink = (0.92, 0.96, 1.0, 1.0)
+        else:
+            self._draw_rect(btn_x, btn_y, btn_w, btn_h, (0.08, 0.105, 0.155, 1.0))
+            self._draw_border(btn_x, btn_y, btn_w, btn_h, (0.28, 0.40, 0.52, 1.0))
+            ink = (0.70, 0.82, 0.94, 1.0)
+        self._text(btn_x + 16, btn_y + 14, "ALL RUNS", ink, max_chars=12)
+        self._lib_hits.append((btn_x, btn_y, btn_w, btn_h, "past", "toggle"))
+        if self._map_menu and not self.library_open:
+            self._gen_hits = []
+            self._range_tracks = []
+            self._render_map_menu(x0, pw, window_height)
+            return
+        if self.library_open:
+            self._gen_hits = []
+            self._range_tracks = []
+            self._render_library_list(x0, pw, window_height)
+            return
 
-        y = 58
+        y = 76
         card_h = 118
         self._draw_rect(x0 + pad, y, cw, card_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(x0 + pad, y, cw, card_h, (0.16, 0.22, 0.32, 1.0))
@@ -1896,7 +2436,7 @@ class Renderer:
             i0, i1 = 0, max(0, len(hist) - 1)
         self._range_tracks = []
 
-        y = 186
+        y = 204
         fit_h = 168
         self._draw_rect(x0 + pad, y, cw, fit_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(x0 + pad, y, cw, fit_h, (0.16, 0.22, 0.32, 1.0))
@@ -2008,7 +2548,25 @@ class Renderer:
         self._draw_rect(pad, 14, 3, 30, (0.18, 0.85, 0.95, 1.0))
         self._text(pad + 10, 27, "CARGO LATTICE", (0.92, 0.96, 1.0, 1.0), max_chars=24, font=glut.GLUT_BITMAP_9_BY_15)
         self._text(pad + 10, 44, f"GENE {self.gene_label}", (0.55, 0.95, 0.72, 1.0), max_chars=24, font=glut.GLUT_BITMAP_9_BY_15)
-        self._text(pad + 10, 60, self.model_label, (0.50, 0.64, 0.80, 1.0), max_chars=56)
+        self._text(pad + 10, 60, self.model_label, (0.50, 0.64, 0.80, 1.0), max_chars=32)
+        save_x = pw - pad - 58
+        train_x = save_x - 8 - 64
+        training = any(
+            job.get("proc") is not None and job["proc"].poll() is None
+            for job in getattr(self, "_train_jobs", [])
+        )
+        if training:
+            self._text(train_x, 40, "TRAINING", (0.55, 0.82, 1.0, 1.0), max_chars=10)
+        else:
+            self._text(train_x, 40, "IDLE", (0.48, 0.58, 0.72, 1.0), max_chars=8)
+        self._draw_rect(train_x, 46, 64, 20, (0.24, 0.12, 0.36, 1.0))
+        self._draw_border(train_x, 46, 64, 20, (0.68, 0.40, 0.95, 1.0))
+        self._text(train_x + 10, 60, "TRAIN", (0.86, 0.68, 1.0, 1.0), max_chars=8)
+        self._train_hit = (train_x, 46, 64, 20)
+        self._draw_rect(save_x, 46, 56, 20, (0.12, 0.24, 0.20, 1.0))
+        self._draw_border(save_x, 46, 56, 20, (0.30, 0.62, 0.48, 1.0))
+        self._text(save_x + 10, 60, "SAVE", (0.55, 0.95, 0.72, 1.0), max_chars=6)
+        self._save_hit = (save_x, 46, 56, 20)
 
         # Extract live telemetry
         fps = logger.get_fps() if logger else 0.0
@@ -2102,6 +2660,11 @@ class Renderer:
             self._text(pad + 28, row_y + 9, name, (0.82, 0.87, 0.94, 1.0), max_chars=26)
 
         self._render_train_panel(window_width, window_height)
+        if self.watching and self._watch_label:
+            lx = self.left_margin + 8
+            ly = self.top_margin + 4
+            self._draw_rect(lx, ly, 8 * len(self._watch_label) + 16, 18, (0.05, 0.065, 0.095, 0.82))
+            self._text(lx + 8, ly + 13, self._watch_label, (0.92, 0.96, 1.0, 1.0), max_chars=32)
         cargo_n = 0
         if simulation_data and simulation_data.get("cargo") is not None:
             cargo_n = int((simulation_data["cargo"] > 0.5).sum().item())
@@ -2350,6 +2913,133 @@ def clear_saved_networks():
         print(f"Cleared {len(files)} saved network files")
 
 
+def _library_path():
+    return os.path.join("data", "library", "index.json")
+
+
+_SESSION_FROM_FILE = re.compile(r"cnn_(?:es_|rl_)?([A-Za-z0-9]+)_", re.IGNORECASE)
+_SESSION_FROM_NAME = re.compile(r"^([A-Za-z0-9]+)_gen\d+", re.IGNORECASE)
+
+
+def infer_library_session(path, name):
+    """Training-run id from a checkpoint filename, else from a saved model name."""
+    base = os.path.basename(path or "")
+    if not base.startswith("cnn_"):
+        base = ""
+    match = _SESSION_FROM_FILE.search(base)
+    if match:
+        return match.group(1)
+    match = _SESSION_FROM_NAME.match(str(name or ""))
+    if match:
+        return match.group(1)
+    return "other"
+
+
+def load_library():
+    path = _library_path()
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return []
+    if not isinstance(data, list):
+        return []
+    changed = False
+    for entry in data:
+        if isinstance(entry, dict) and not entry.get("session"):
+            entry["session"] = infer_library_session(None, entry.get("name"))
+            changed = True
+    if changed:
+        write_library(data)
+    return data
+
+
+def write_library(entries):
+    os.makedirs(os.path.dirname(_library_path()), exist_ok=True)
+    with open(_library_path(), "w", encoding="utf-8") as f:
+        json.dump(entries, f, indent=2)
+
+
+def _unique_library_name(entries, name):
+    taken = {str(e.get("name", "")) for e in entries}
+    base = (name or "model").strip() or "model"
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base} {n}" in taken:
+        n += 1
+    return f"{base} {n}"
+
+
+def resolve_library_session(source_path, name, fallback=None):
+    base = os.path.basename(source_path or "")
+    if base.startswith("cnn_"):
+        found = infer_library_session(source_path, None)
+        if found != "other":
+            return found
+    if source_path:
+        ab = os.path.abspath(source_path)
+        for entry in load_library():
+            stored = entry.get("file")
+            if stored and os.path.abspath(stored) == ab and entry.get("session"):
+                return entry["session"]
+    if fallback:
+        return fallback
+    return infer_library_session(None, name)
+
+
+def save_model_to_library(cnn, source_path, name, session=None):
+    """Copy the viewer model into data/library and record it in the index."""
+    os.makedirs(os.path.join("data", "library"), exist_ok=True)
+    entry_id = uuid.uuid4().hex[:8]
+    dest = os.path.abspath(os.path.join("data", "library", f"{entry_id}.pt"))
+    gene = "—"
+    src = source_path if source_path and os.path.isfile(source_path) else None
+    if src and src.endswith(".pt"):
+        shutil.copy2(src, dest)
+        side = src[:-3] + ".genome.pkl"
+        if os.path.isfile(side):
+            shutil.copy2(side, dest[:-3] + ".genome.pkl")
+        from es_hyperneat import gene_code_of_file
+        gene = gene_code_of_file(dest)
+    elif src and src.endswith(".pkl"):
+        shutil.copy2(src, dest[:-3] + ".pkl")
+        dest = dest[:-3] + ".pkl"
+        from es_hyperneat import gene_code_of_file
+        gene = gene_code_of_file(dest)
+    else:
+        blob = {
+            k: v.detach().cpu()
+            for k, v in cnn.state_dict().items()
+            if torch.is_tensor(v)
+        }
+        torch.save(blob, dest)
+    entries = load_library()
+    entry = {
+        "id": entry_id,
+        "name": _unique_library_name(entries, name),
+        "file": dest,
+        "gene": gene,
+        "session": resolve_library_session(source_path, name, session),
+    }
+    entries.insert(0, entry)
+    write_library(entries)
+    return entry
+
+
+def rename_library_entry(entry_id, name):
+    entries = load_library()
+    clean = (name or "").strip() or "model"
+    for entry in entries:
+        if entry.get("id") == entry_id:
+            entry["name"] = clean
+            break
+    write_library(entries)
+    return clean
+
+
 def load_cnn_checkpoint(path):
     """Load ES-HyperNEAT genome, RL/HyperNEAT state_dict, or GA CPPN genome."""
     if str(path).endswith(".pkl"):
@@ -2423,11 +3113,47 @@ def load_latest_cnn():
         return None
 
 
-def start_cnn_evolution(grapher: Grapher | None = None, load_latest=False):
+def write_job_status(update, path=None):
+    """Merge a training-job snapshot for the viewer. No-op outside a TRAIN job."""
+    path = path or os.environ.get("CARGO_JOB_STATUS")
+    if not path:
+        return
+    data = {}
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                data = loaded
+        except (OSError, json.JSONDecodeError):
+            data = {}
+    row = update.pop("hist_row", None)
+    if row is not None:
+        hist = [h for h in data.get("hist") or [] if h[0] != row[0]]
+        hist.append(row)
+        hist.sort(key=lambda h: h[0])
+        data["hist"] = hist
+    data.update(update)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def start_cnn_evolution(grapher: Grapher | None = None, load_latest=False, seed_path=None):
     print("Starting CNN Evolution Training (cargo lattice)...")
     if multiprocessing.get_start_method(allow_none=True) is None:
         multiprocessing.set_start_method('spawn', force=True)
     engine = str(TRAIN_ENGINE).lower()
+    chosen = _current_train_map()
+    if chosen:
+        apart = int(round(2 * float(chosen["radius"])))
+        if len(chosen["pads"]) >= 4:
+            layout = f"{len(chosen['pads'])} dests at 90 degrees"
+        else:
+            layout = f"dests {apart} apart"
+        print(f"Map: {chosen['name']}  radius={chosen['radius']:.0f}  {layout}")
     print(f"Train engine={engine} world={TRAIN_WORLD_SIZE} max_time={CNN_TRAINING_MAX_TIME} "
           f"layouts={CNN_FITNESS_LAYOUTS}")
     print(f"Source=center {CARGO_SOURCE}  orbit_radius={DEST_ORBIT_RADIUS} "
@@ -2466,7 +3192,20 @@ def start_cnn_evolution(grapher: Grapher | None = None, load_latest=False):
         evolution_driver = ESHyperNEATEvolutionDriver(
             TRAIN_WORLD_SIZE, epochs=CNN_TRAINING_EPOCHS, max_time=CNN_TRAINING_MAX_TIME
         )
-        if load_latest:
+        if seed_path:
+            if not (os.path.isfile(seed_path) and evolution_driver.pop.load_genome_file(seed_path)):
+                print(f"Cannot start a training job from {seed_path}")
+                write_job_status({"status": "done", "notes": "could not load seed"})
+                return None
+            print(f"New training job {evolution_driver.pop.run_id} from {seed_path}")
+            write_job_status({
+                "run": evolution_driver.pop.run_id,
+                "status": "running",
+                "gen": 0,
+                "total": int(CNN_TRAINING_EPOCHS),
+                "notes": f"seed {os.path.basename(seed_path)}",
+            })
+        elif load_latest:
             files = (
                 glob.glob("data/cnn_es_*_gen*_*.pkl")
                 + glob.glob("data/cnn_es_*_gen*_*.pt")
@@ -2541,6 +3280,39 @@ def _local_dest_dir(cy: int, cx: int, dest_xy, require_visible: bool = True) -> 
         if (rdy, rdx) == (step_y, step_x):
             return i
     return None
+
+
+def train_map_specs():
+    """East/west dest pairs used when a training job is started from the viewer."""
+    world = int(TRAIN_WORLD_SIZE)
+    near = float(_default_train_orbit_radius(world))
+    center = int(round((WORLD_SIZE // 2) * (world - 1) / max(1, WORLD_SIZE - 1)))
+    far = float(max(near + 1.0, min(center - 2, world / 2 - 2)))
+    return (
+        {"id": "near", "name": "East / West", "pads": (0, 2), "radius": near},
+        {"id": "far", "name": "East / West far", "pads": (0, 2), "radius": far},
+        {"id": "far4", "name": "Four dests far", "pads": (0, 1, 2, 3), "radius": far},
+    )
+
+
+def train_map_by_id(map_id):
+    for spec in train_map_specs():
+        if spec["id"] == map_id:
+            return spec
+    return None
+
+
+def _current_train_map():
+    return train_map_by_id(os.environ.get("CARGO_TRAIN_MAP"))
+
+
+def place_viewer_map(om, map_id):
+    """Place the viewer's dests. Does not change a running training job."""
+    spec = train_map_by_id(map_id) or train_map_specs()[0]
+    om.orbit_radius = float(spec["radius"])
+    om.viewer_pads = tuple(int(p) for p in spec["pads"])
+    om.begin_episode(pad_index=random.choice(om.viewer_pads))
+    return spec
 
 
 def _default_train_orbit_radius(world_size: int) -> float:
@@ -2880,13 +3652,13 @@ def main():
         return
 
     if args.train:
-        if not args.load:
+        if not args.model and not args.load:
             clear_saved_networks()
         use_graph = (not TRAIN_HEADLESS) or args.graph
         if TRAIN_HEADLESS and not args.graph:
             print('Headless training mode (no matplotlib graphs)')
         grapher = Grapher() if use_graph else None
-        start_cnn_evolution(grapher, load_latest=args.load)
+        start_cnn_evolution(grapher, load_latest=args.load, seed_path=args.model)
         return
 
     glut.glutInit()
@@ -2939,6 +3711,7 @@ def main():
     if args.model and os.path.isfile(args.model):
         from es_hyperneat import gene_code_of_file
         renderer._playing_path = os.path.abspath(args.model)
+        renderer.session = infer_library_session(args.model, model_label)
         renderer.gene_label = gene_code_of_file(args.model)
     renderer.left_margin = left_margin
     renderer.top_margin = top_margin
@@ -2970,11 +3743,26 @@ def main():
 
     def keyboard(key, x, y):
         global current_simulation
-        if current_renderer.type_rate(key):
+        if current_renderer.type_lib(key) or current_renderer.type_rate(key):
+            glut.glutPostRedisplay()
+            return
+        digit = None
+        if isinstance(key, (bytes, bytearray)) and len(key) == 1 and 49 <= key[0] <= 57:
+            digit = key[0] - 48
+        elif isinstance(key, int) and 49 <= key <= 57:
+            digit = key - 48
+        maps = train_map_specs()
+        if digit is not None and 1 <= digit <= len(maps):
+            current_renderer._viewer_map_req = maps[digit - 1]["id"]
             glut.glutPostRedisplay()
             return
         if key == 27:
             glut.glutLeaveMainLoop()
+        elif key in (b'\t', 9):
+            current_renderer.reset_on_arrival = not current_renderer.reset_on_arrival
+            current_simulation.organism_manager.reset_on_arrival = current_renderer.reset_on_arrival
+            state = "ON" if current_renderer.reset_on_arrival else "OFF"
+            print(f"Episode reset on dest arrival: {state}")
         elif key == b'q':
             current_renderer.toggle_hidden_view()
         elif key == b'd':
@@ -2992,8 +3780,7 @@ def main():
         elif key == b'r':
             print("Reloading simulation...")
             current_simulation = Simulation(world_size=VIEWER_WORLD_SIZE)
-            current_simulation.organism_manager.begin_episode(
-                pad_index=random.choice(list(_fitness_pad_indices())))
+            place_viewer_map(current_simulation.organism_manager, current_renderer.viewer_map)
             replay_path = current_renderer._playing_path or getattr(main_args, "model", None)
             loaded_cnn = None
             if replay_path:
@@ -3023,6 +3810,7 @@ def main():
             if r.trace_pos < len(r._frames) - 1:
                 return show_frame(r.trace_pos + 1)
             current_simulation.organism_manager.cargo_per_frame = float(r.cargo_per_frame)
+            current_simulation.organism_manager.reset_on_arrival = bool(r.reset_on_arrival)
             data = current_simulation.update_simulation()
             snap = current_simulation.organism_manager.snapshot_state()
             snap["sim_tick"] = int(current_simulation.tick)
@@ -3080,9 +3868,158 @@ def main():
                     last_sim_data = commit_live_frame()
                 rendering_frame_counter = rendering_frequency
                 step = 0
+            map_req = current_renderer._viewer_map_req
+            current_renderer._viewer_map_req = None
+            if map_req:
+                spec = place_viewer_map(current_simulation.organism_manager, map_req)
+                current_renderer.viewer_map = spec["id"]
+                current_renderer.reset_trace(current_simulation)
+                last_sim_data = current_simulation.frame()
+                print(f"Viewer map: {spec['name']}")
+                rendering_frame_counter = rendering_frequency
+                step = 0
             if cell is not None:
                 if current_simulation.organism_manager.toggle_dest(*cell) and not restart:
                     last_sim_data = commit_live_frame()
+                rendering_frame_counter = rendering_frequency
+                step = 0
+            if current_renderer.watching and current_renderer._watch_run() is None:
+                current_renderer.watching = False
+                current_renderer._watch_label = ""
+                current_renderer._watch_loaded = None
+                current_renderer.view_map = None
+            if current_renderer.watching and time.time() - current_renderer._watch_poll_t >= 1.0:
+                current_renderer._watch_poll_t = time.time()
+                panel = current_renderer._load_train_panel()
+                run = current_renderer._watch_run()
+                if run:
+                    current_renderer._gen_index_t = 0.0
+                    rows = current_renderer._indexed_gens(run, panel.get("hist") or [])
+                    if rows:
+                        latest = rows[-1]
+                        if latest.get("path") and latest["path"] != current_renderer._watch_loaded:
+                            try:
+                                cnn = load_cnn_checkpoint(latest["path"])
+                                current_renderer._playing_path = latest["path"]
+                                current_renderer._watch_loaded = latest["path"]
+                                current_renderer.session = run
+                                current_renderer.gene_label = latest.get("gene") or "—"
+                                current_renderer.model_label = f"gen {latest['gen']}  {latest.get('gene') or ''}".strip()
+                                current_renderer._watch_label = f"Best of gen {latest['gen']}"
+                                on_play(cnn)
+                                print(f"Watching best of gen {latest['gen']}")
+                            except Exception as e:
+                                print(f"Couldn't watch {latest.get('path')}: {e}")
+            if current_renderer._stop_request:
+                current_renderer._stop_request = False
+                stopped = 0
+                for job in current_renderer._train_jobs:
+                    proc = job.get("proc")
+                    if proc is None or proc.poll() is not None:
+                        continue
+                    try:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    except OSError:
+                        proc.terminate()
+                    write_job_status({"status": "stopped", "notes": "stopped"}, path=job.get("status"))
+                    stopped += 1
+                if stopped:
+                    print(f"Stopped {stopped} training job{'s' if stopped != 1 else ''}")
+                current_renderer._train_panel_t = 0.0
+                rendering_frame_counter = rendering_frequency
+                step = 0
+            if current_renderer._train_request:
+                current_renderer._train_request = False
+                path = current_renderer._playing_path
+                if not path or not os.path.isfile(path):
+                    print("No checkpoint to train from")
+                else:
+                    current_renderer._map_menu = True
+                    current_renderer._map_menu_path = path
+                    current_renderer.library_open = False
+                rendering_frame_counter = rendering_frequency
+                step = 0
+            map_id = current_renderer._map_choice
+            current_renderer._map_choice = None
+            if map_id:
+                path = current_renderer._map_menu_path or current_renderer._playing_path
+                spec = train_map_by_id(map_id)
+                if not path or not os.path.isfile(path) or spec is None:
+                    print("No checkpoint to train from")
+                else:
+                    os.makedirs(os.path.join("data", "jobs"), exist_ok=True)
+                    job_id = uuid.uuid4().hex[:8]
+                    status_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.json"))
+                    log_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.log"))
+                    with open(status_path, "w", encoding="utf-8") as f:
+                        json.dump({
+                            "run": "…",
+                            "status": "starting",
+                            "gen": 0,
+                            "total": int(CNN_TRAINING_EPOCHS),
+                            "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
+                            "hist": [],
+                            "map": spec["id"],
+                            "notes": f"{spec['name']} from {os.path.basename(path)}",
+                        }, f)
+                    current_renderer._job_status = status_path
+                    current_renderer._view_run = None
+                    current_renderer._train_panel_t = 0.0
+                    current_renderer._train_jobs.append({
+                        "proc": None,
+                        "status": status_path,
+                        "source": os.path.basename(path),
+                        "map": spec["id"],
+                    })
+                    env = os.environ.copy()
+                    env["CARGO_JOB_STATUS"] = status_path
+                    env["CARGO_TRAIN_MAP"] = spec["id"]
+                    logf = open(log_path, "w", encoding="utf-8")
+                    cmd = [sys.executable, "-u", os.path.abspath(__file__), "--train", "--model", path]
+                    current_renderer._train_proc = subprocess.Popen(
+                        cmd,
+                        cwd=os.path.dirname(os.path.abspath(__file__)),
+                        env=env,
+                        stdout=logf,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                    )
+                    current_renderer._train_jobs[-1]["proc"] = current_renderer._train_proc
+                    print(f"Training job {job_id} started from {path}")
+                    print(f"Log: {log_path}")
+                rendering_frame_counter = rendering_frequency
+                step = 0
+            if current_renderer._save_request:
+                current_renderer._save_request = False
+                try:
+                    entry = save_model_to_library(
+                        current_simulation.organism_manager.cargo_cnn,
+                        current_renderer._playing_path,
+                        current_renderer.model_label,
+                        current_renderer.session,
+                    )
+                    current_renderer._library_cache = None
+                    current_renderer.library_open = True
+                    print(f"Saved library model: {entry['name']}")
+                except Exception as e:
+                    print(f"Couldn't save model: {e}")
+                rendering_frame_counter = rendering_frequency
+                step = 0
+            load_id = current_renderer._load_library_id
+            current_renderer._load_library_id = None
+            if load_id:
+                entry = next((e for e in load_library() if e.get("id") == load_id), None)
+                if entry and os.path.isfile(entry.get("file", "")):
+                    try:
+                        cnn = load_cnn_checkpoint(entry["file"])
+                        current_renderer._playing_path = entry["file"]
+                        current_renderer.session = entry.get("session") or infer_library_session(None, entry.get("name"))
+                        current_renderer.gene_label = entry.get("gene") or "—"
+                        current_renderer.model_label = entry.get("name") or "model"
+                        on_play(cnn)
+                        print(f"Loaded library model: {entry.get('name')}")
+                    except Exception as e:
+                        print(f"Couldn't load {entry.get('file')}: {e}")
                 rendering_frame_counter = rendering_frequency
                 step = 0
             if restart:
@@ -3125,7 +4062,7 @@ def main():
         global current_simulation
         om = current_simulation.organism_manager
         om.cargo_cnn = cnn
-        om.begin_episode(pad_index=random.choice(list(_fitness_pad_indices())))
+        place_viewer_map(om, getattr(current_renderer, "viewer_map", None))
         current_renderer.reset_trace(current_simulation)
 
     def special(key, x, y):
@@ -3138,7 +4075,10 @@ def main():
     def mouse(button, state, x, y):
         if button in (3, 4):
             if state == glut.GLUT_DOWN and x >= current_renderer.left_margin + current_renderer.render_size:
-                current_renderer.scroll_gens(-3 if button == 3 else 3)
+                if current_renderer.library_open:
+                    current_renderer.scroll_library(-3 if button == 3 else 3)
+                else:
+                    current_renderer.scroll_gens(-3 if button == 3 else 3)
                 glut.glutPostRedisplay()
             return
         if button != glut.GLUT_LEFT_BUTTON:
@@ -3150,7 +4090,7 @@ def main():
             elif current_renderer.scrub_press(x, y):
                 current_renderer._scrubbing = True
             else:
-                current_renderer.click_range(x, y) or current_renderer.click_transport(x, y) or current_renderer.click_train(x, y)
+                current_renderer.click_library(x, y) or current_renderer.click_range(x, y) or current_renderer.click_transport(x, y) or current_renderer.click_train(x, y)
             glut.glutPostRedisplay()
         else:
             current_renderer._scrubbing = False
