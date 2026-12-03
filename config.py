@@ -56,6 +56,26 @@ CNN_TRAINING_MAX_TIME = 20
 # The CPPN class stays for the evolutionary engine. Field training does not
 # copy it into the convolution or save it; that run learns the conv weights.
 CPPN_ENABLED = False
+
+# Fixed FitzHugh-Nagumo excitable medium drives the viewer sim (see excitable.py).
+# Set False to run the learned CNN update in the viewer instead. Training is unchanged.
+EXCITABLE_MEDIUM = True
+EXCITABLE_TICKS_PER_STEP = 1   # 1 medium tick per viewer tick (~5-tick refractory)
+EXCITABLE_INPUT_GAIN = 1.0     # anode drive -> input current on the medium
+EXCITABLE_STIM_RADIUS = 2      # anode current is spread over a (2r+1)^2 patch
+
+# Excitable training (main.py --train, the viewer's TRAIN / NEW JOB).
+# EXCITABLE_MUX = True: gradient-steered 1-to-2 packet multiplexer (A -> C1 if S>=0 else C2).
+EXCITABLE_MUX = True
+EXCITABLE_MUX_HORIZON = 22      # medium ticks per mux trial (~3-4 5t pulses for causal matching)
+EXCITABLE_MUX_BATCH = 16
+EXCITABLE_MUX_LR = 3e-3
+EXCITABLE_TRAIN_HORIZON = 16    # legacy scalar max(a, b) horizon
+EXCITABLE_TRAIN_BATCH = 32
+EXCITABLE_TRAIN_LR = 1e-2
+EXCITABLE_HELDOUT_N = 64        # fixed held-out pairs scored every step
+EXCITABLE_TRANSFER_GAPS = (3, 5, 6)  # other anode gaps, scored but never trained on
+
 # HyperNEAT / ES-HyperNEAT (NEAT evolves CPPN).
 # False (default): classic HyperNEAT — CPPN patterns CargoCNN kernels (GPU eval).
 # True: PUREPLES ES-HyperNEAT QuadTree substrate phenotype (CPU-bound).

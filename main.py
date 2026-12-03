@@ -23,6 +23,9 @@ from logger import Logger
 from input_handler import InputHandler
 from Grapher import Grapher
 import oriented_conv
+import excitable
+import excitable_train
+import excitable_mux
 
 import OpenGL.GL as gl
 import OpenGL.GLUT as glut
@@ -34,6 +37,10 @@ device = gpu_handler.get_device()
 
 current_best_cnn = None
 replay_mode = False
+
+# Viewer medium: False = learned CargoCNN update, True = fixed excitable medium.
+# Module-level so the choice survives a new Simulation (map switch, reload).
+_MEDIUM = {"excitable": bool(EXCITABLE_MEDIUM)}
 
 
 class BasicCPPN(torch.nn.Module):
@@ -936,7 +943,15 @@ class CargoManager:
         self.cathode_mask = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
         self.anode_xy = ((0, 0), (0, 0))
         self.cathode_xy = (0, 0)
-        self.anode_drive = (0.5, -0.25)
+        self.anode_drive = (0.5, 0.4) if (EXCITABLE_MEDIUM and EXCITABLE_MUX) else (0.5, -0.25)
+        self.excitable = bool(_MEDIUM["excitable"])
+        self.excitable_model = None   # trained input gains + readout, from a checkpoint
+        self.excitable_mux = None     # trained gradient-steered multiplexer checkpoint
+        self._exc_v = None            # recovery variable v (CPU) when h1 displays phi
+        self._phi_cache = {}
+        self._decode_cache = {}
+        self._decode_last = (None, 0.0, 0.0)
+        self.cathode_xy_pair = None
         self.place_adder_ports()
 
     @property
@@ -945,11 +960,45 @@ class CargoManager:
 
     @cargo_cnn.setter
     def cargo_cnn(self, cnn):
+        if isinstance(cnn, excitable_mux.ExcitableMux):
+            self.excitable_mux = cnn
+            self.excitable_model = None
+            self._phi_cache = {}
+            self._exc_v = None
+            return
+        if isinstance(cnn, excitable_train.ExcitableReadout):
+            # An excitable checkpoint: the medium stays fixed; its learned input
+            # gains and readout are what the viewer plays back.
+            self.excitable_model = cnn
+            self.excitable_mux = None
+            self._decode_cache = {}
+            self._decode_last = (None, 0.0, 0.0)
+            return
+        self.excitable_model = None
+        self.excitable_mux = None
         self._cargo_cnn = cnn
         self.energy_distribution_cnn = cnn
 
     def place_adder_ports(self, gap=None):
-        """One anode left of center, one anode right of center, cathode at center."""
+        """Place ports: 1-to-2 mux layout when EXCITABLE_MUX is active, else A-C-B."""
+        if self.excitable and EXCITABLE_MUX:
+            lay = excitable_mux.mux_layout(self.world_size, gap=gap)
+            self.adder_gap = int(lay["gap"])
+            src_y, src_x = lay["source"]
+            sel_y, sel_x = lay["select"]
+            c1_y, c1_x = lay["c1"]
+            c2_y, c2_x = lay["c2"]
+            self.anode_xy = ((src_x, src_y), (sel_x, sel_y))
+            self.cathode_xy = (c1_x, c1_y)
+            self.cathode_xy_pair = ((c1_x, c1_y), (c2_x, c2_y))
+            self.anode_mask.zero_()
+            self.cathode_mask.zero_()
+            for x, y in self.anode_xy:
+                self.anode_mask[y, x] = 1.0
+            for x, y in self.cathode_xy_pair:
+                self.cathode_mask[y, x] = 1.0
+            self._write_anode_values()
+            return
         H = self.world_size
         cx, cy = int(self.source_xy[0]), int(self.source_xy[1])
         if gap is None:
@@ -968,6 +1017,7 @@ class CargoManager:
             a2 = clamp(cx + 1, cy)
         self.anode_xy = (a1, a2)
         self.cathode_xy = cat
+        self.cathode_xy_pair = None
         self.anode_mask.zero_()
         self.cathode_mask.zero_()
         for x, y in (a1, a2):
@@ -1210,6 +1260,7 @@ class CargoManager:
         self._spawn_acc = 0.0
         self.cargo.zero_()
         self.hidden_channels.zero_()
+        self._exc_v = None
         self.receive_dir.fill_(-1)
         self.rotation_matrix.zero_()
         self.deposits = 0
@@ -1253,13 +1304,173 @@ class CargoManager:
         """One field tick. Anode values are rewritten, then the field updates. No cargo move."""
         self._write_anode_values()
         with torch.no_grad():
-            field = self.cargo_cnn(
-                self.anode_mask, self.anode_value, self.cathode_mask,
-                self.hidden_channels, self.rotation_matrix,
-            )
+            if self.excitable:
+                field = self._excitable_step()
+            else:
+                field = self.cargo_cnn(
+                    self.anode_mask, self.anode_value, self.cathode_mask,
+                    self.hidden_channels, self.rotation_matrix,
+                )
         self.hidden_channels = field.detach()
         self.tick += 1
         return 0.0
+
+    def set_excitable(self, on):
+        """Switch the field update between the learned CNN and the excitable medium.
+
+        The field is reset to rest (0) so neither update starts from the other's state.
+        """
+        self.excitable = bool(on)
+        self.hidden_channels = torch.zeros_like(self.hidden_channels)
+        self._exc_v = None
+        self._phi_cache = {}
+        return self.excitable
+
+    def _excitable_inputs(self):
+        """Per-anode (offset, gain, patch radius, active) for the excitable medium.
+
+        With a trained checkpoint these are the learned values, so the viewer injects
+        current exactly as training did. Without one: offset 0 and the config gain.
+        """
+        model = self.excitable_model
+        if model is None:
+            gain = float(EXCITABLE_INPUT_GAIN)
+            return [0.0, 0.0], [gain, gain], int(EXCITABLE_STIM_RADIUS), (True, True)
+        active = (model.mode in ("both", "a"), model.mode in ("both", "b"))
+        return (
+            model.offset.detach().cpu().tolist(),
+            model.gain.detach().cpu().tolist(),
+            int(model.layout["radius"]),
+            active,
+        )
+
+    def _excitable_stimulus(self):
+        """Input current on the medium: each anode's drive spread over a patch (CPU tensor)."""
+        offset, gain, radius, active = self._excitable_inputs()
+        stim = torch.zeros((self.world_size, self.world_size), dtype=torch.float32)
+        for i, ((x, y), drive) in enumerate(zip(self.anode_xy, self.anode_drive)):
+            if not active[i]:
+                continue
+            stim[max(0, y - radius):y + radius + 1, max(0, x - radius):x + radius + 1] += (
+                offset[i] + gain[i] * float(drive)
+            )
+        return stim
+
+    def decoded_max(self, a, b):
+        """The trained readout's estimate of max(a, b) for the held drives.
+
+        Re-runs the trial the readout was trained on (a fresh medium, drive held), which
+        costs a few tens of ms. Results are cached per drive pair, and while a slider is
+        moving fast the last value is reused so dragging never stalls the viewer.
+        """
+        model = self.excitable_model
+        if model is None:
+            return self.read_cathode()
+        key = (round(float(a), 2), round(float(b), 2))
+        cached = self._decode_cache.get(key)
+        if cached is not None:
+            return cached
+        last_key, last_value, last_t = self._decode_last
+        now = time.time()
+        if last_key is not None and now - last_t < 0.2:
+            return last_value
+        value, _ = excitable_train.decode_max(model, a, b)
+        if len(self._decode_cache) > 512:
+            self._decode_cache.clear()
+        self._decode_cache[key] = value
+        self._decode_last = (key, value, time.time())
+        return value
+
+    def _mux_phi(self, select_s):
+        """Potential field phi(H, W) for select S (cached per 0.01 step)."""
+        key = round(float(select_s), 2)
+        cached = self._phi_cache.get(key)
+        if cached is not None:
+            return cached
+        model = self.excitable_mux
+        if model is not None:
+            with torch.no_grad():
+                phi = model.compute_phi(float(select_s))[0].detach().cpu()
+        else:
+            lay = excitable_mux.mux_layout(self.world_size, gap=getattr(self, "adder_gap", None))
+            phi = excitable_mux.preview_phi(lay, float(select_s))
+        if len(self._phi_cache) > 256:
+            self._phi_cache.clear()
+        self._phi_cache[key] = phi
+        return phi
+
+    def read_mux_source(self):
+        """Returns normalized source A activator signal in [0, 1] (same scale as cathodes)."""
+        ax, ay = self.anode_xy[0]
+        u0, _ = excitable.rest_state()
+        h0 = self.hidden_channels[0]
+        u_src = float(h0[ay, ax].detach().item()) * excitable.DISPLAY_U_SCALE + u0
+        return max(0.0, min(1.0, (u_src - u0) / 2.5))
+
+    def read_mux_cathodes(self):
+        """Returns normalized (c1, c2) activator signals in [0, 1] at the two cathodes."""
+        pair = self.cathode_xy_pair
+        if not pair:
+            v = float(self.hidden_channels[0, self.cathode_xy[1], self.cathode_xy[0]].detach().item())
+            return max(0.0, min(1.0, v)), 0.0
+        (c1x, c1y), (c2x, c2y) = pair
+        u0, _ = excitable.rest_state()
+        h0 = self.hidden_channels[0]
+        u1 = float(h0[c1y, c1x].detach().item()) * excitable.DISPLAY_U_SCALE + u0
+        u2 = float(h0[c2y, c2x].detach().item()) * excitable.DISPLAY_U_SCALE + u0
+        # Map rest (-1.2) -> 0, pulse peak (+1.5) -> 1
+        s1 = max(0.0, min(1.0, (u1 - u0) / 2.5))
+        s2 = max(0.0, min(1.0, (u2 - u0) / 2.5))
+        return s1, s2
+
+    def _excitable_step(self):
+        """Advance the fixed FitzHugh-Nagumo medium. State lives in hidden_channels (rest = 0).
+
+        In EXCITABLE_MUX mode, packets descend -grad(phi) through a smooth |grad phi| gate;
+        h0 shows the excitable activator u and h1 shows the routing potential phi.
+        """
+        hidden = self.hidden_channels.detach().to("cpu", torch.float32)
+        if EXCITABLE_MUX:
+            u0, v0 = excitable.rest_state()
+            u = hidden[0] * excitable.DISPLAY_U_SCALE + u0
+            if self._exc_v is None or tuple(self._exc_v.shape) != tuple(u.shape):
+                self._exc_v = torch.full_like(u, v0)
+            v = self._exc_v
+            drive_a, drive_s = float(self.anode_drive[0]), float(self.anode_drive[1])
+            phi = self._mux_phi(drive_s)
+            model = self.excitable_mux
+            if model is not None:
+                alpha = float(model.alpha.detach().item())
+                gate_thresh = float(model.gate_thresh.detach().item())
+                gate_temp = float(model.gate_temp.detach().item())
+                gain_a = float(model.input_gain)
+                radius = int(model.layout["radius"])
+            else:
+                alpha, gate_thresh, gate_temp = 0.80, 0.12, 0.06
+                gain_a = excitable_mux.DEFAULT_INPUT_GAIN
+                radius = 2
+            ax, ay = self.anode_xy[0]
+            amp = max(0.0, drive_a) * gain_a
+            if amp > 0.0:
+                gy, gx = excitable.grad_phi(phi)
+                gmag = torch.sqrt(gx * gx + gy * gy + 1e-8)
+                source_gate = torch.sigmoid((gmag - gate_thresh) / gate_temp)
+                stim = excitable.point_stimulus(self.world_size, amp, (ay, ax), radius=radius) * source_gate
+            else:
+                stim = None
+            for _ in range(max(1, int(EXCITABLE_TICKS_PER_STEP))):
+                u, v = excitable.step_guided(
+                    u, v, phi, stim, alpha=alpha, gate_thresh=gate_thresh, gate_temp=gate_temp,
+                )
+            self._exc_v = v
+            h0 = (u - u0) / excitable.DISPLAY_U_SCALE
+            h1 = torch.tanh(phi / 2.0)
+            return torch.stack([h0, h1], dim=0).to(self.hidden_channels.device)
+        u, v = excitable.decode(hidden)
+        stimulus = self._excitable_stimulus()
+        for _ in range(max(1, int(EXCITABLE_TICKS_PER_STEP))):
+            u, v = excitable.step(u, v, stimulus)
+        return excitable.encode(u, v).to(self.hidden_channels.device)
 
     def _hidden_beacon_aux(self, hidden_logits):
         """Train-only BCE: turn hidden ON at dest + Moore neighbors."""
@@ -1440,8 +1651,24 @@ class Simulation:
     def frame(self, rmsd=None):
         """Display dict for the current state, without stepping."""
         drive = self.organism_manager.anode_drive
-        target = _adder_target(drive[0], drive[1])
-        cathode = self.organism_manager.read_cathode()
+        if self.organism_manager.excitable and EXCITABLE_MUX:
+            # 1-to-2 packet multiplexer: target is the live source pulse waveform
+            # routed to +0.5 (C1, S>=0) or -0.5 (C2, S<0), and 0 when A is off.
+            a_val, s_val = float(drive[0]), float(drive[1])
+            src_sig = self.organism_manager.read_mux_source()
+            if a_val > 0.05:
+                target = 0.5 * src_sig if s_val >= 0.0 else -0.5 * src_sig
+            else:
+                target = 0.0
+            c1_sig, c2_sig = self.organism_manager.read_mux_cathodes()
+            cathode = 0.5 * (c1_sig - c2_sig)
+        elif self.organism_manager.excitable:
+            # Legacy excitable max(a, b) mode.
+            target = max(float(drive[0]), float(drive[1]))
+            cathode = self.organism_manager.decoded_max(drive[0], drive[1])
+        else:
+            target = _adder_target(drive[0], drive[1])
+            cathode = self.organism_manager.read_cathode()
         err = abs(cathode - target)
         return {
             'terrain': self.environment.terrain,
@@ -1466,7 +1693,8 @@ class Simulation:
             'source_mask': self.organism_manager.anode_mask,
             'dest_mask': self.organism_manager.cathode_mask,
             'anode_value': self.organism_manager.anode_value,
-            'cnn': self.organism_manager.cargo_cnn,
+            # Flux is derived from learned weights, so it is off for the fixed medium.
+            'cnn': None if self.organism_manager.excitable else self.organism_manager.cargo_cnn,
         }
 
     def reset_for_replay(self):
@@ -3001,6 +3229,12 @@ class Renderer:
             ly = self.top_margin + 4
             self._draw_rect(lx, ly, 8 * len(self._watch_label) + 16, 18, (0.05, 0.065, 0.095, 0.82))
             self._text(lx + 8, ly + 13, self._watch_label, (0.92, 0.96, 1.0, 1.0), max_chars=32)
+        if _MEDIUM["excitable"]:
+            tag = "MEDIUM: EXCITABLE MUX" if EXCITABLE_MUX else "MEDIUM: EXCITABLE"
+            lx = self.left_margin + 8
+            ly = self.top_margin + 4 + (22 if self.watching and self._watch_label else 0)
+            self._draw_rect(lx, ly, 8 * len(tag) + 16, 18, (0.05, 0.065, 0.095, 0.82))
+            self._text(lx + 8, ly + 13, tag, (0.98, 0.78, 0.30, 1.0), max_chars=32)
         self._render_transport(anode_a, anode_b)
 
         # Controls footer
@@ -3509,6 +3743,10 @@ def load_cnn_checkpoint(path):
         state_dict = torch.load(path, map_location=device, weights_only=False)
     except TypeError:
         state_dict = torch.load(path, map_location=device)
+    if isinstance(state_dict, dict) and state_dict.get("_excitable_mux"):
+        return excitable_mux.model_from_blob(state_dict)
+    if isinstance(state_dict, dict) and state_dict.get("_excitable"):
+        return excitable_train.model_from_blob(state_dict)
     if isinstance(state_dict, dict) and state_dict.get("_es_hyperneat"):
         from es_hyperneat import CargoESPolicy
         policy = CargoESPolicy(device)
@@ -4084,13 +4322,88 @@ def train_field_difference(seed_path=None, steps=None, world_size=None, lr=3e-3,
     return cnn
 
 
+def _excitable_layout(world_size, gap=None):
+    """Port layout of the adder map as the excitable trainer wants it: points are (y, x)."""
+    om = CargoManager(world_size)
+    om.place_adder_ports(gap)
+    return {
+        "size": int(world_size),
+        "anodes": [(int(y), int(x)) for (x, y) in om.anode_xy],
+        "cathode": (int(om.cathode_xy[1]), int(om.cathode_xy[0])),
+        "radius": int(EXCITABLE_STIM_RADIUS),
+        "gap": int(om.adder_gap),
+    }
+
+
+def train_excitable_mux_job(seed_path=None, steps=None, world_size=None, save_dir="data"):
+    """Train the gradient-steered excitable multiplexer on the viewer's own map."""
+    steps = int(CNN_TRAINING_EPOCHS if steps is None else steps)
+    world_size = int(TRAIN_WORLD_SIZE if world_size is None else world_size)
+    layout = excitable_mux.mux_layout(world_size)
+    seed_model = None
+    if seed_path and os.path.isfile(seed_path):
+        loaded = load_cnn_checkpoint(seed_path)
+        if isinstance(loaded, excitable_mux.ExcitableMux):
+            seed_model = loaded
+            print(f"Warm-starting mux from {seed_path}")
+        else:
+            print(f"Seed {seed_path} is not an excitable mux checkpoint; starting fresh")
+    return excitable_mux.train_mux_job(
+        layout=layout,
+        steps=steps,
+        batch=int(EXCITABLE_MUX_BATCH),
+        lr=float(EXCITABLE_MUX_LR),
+        horizon=int(EXCITABLE_MUX_HORIZON),
+        seed_model=seed_model,
+        status_writer=write_job_status,
+        save_dir=save_dir,
+    )
+
+
+def train_excitable_job(seed_path=None, steps=None, world_size=None, save_dir="data"):
+    """Train the excitable medium's input gains and readout on the viewer's own map.
+
+    The medium is fixed. The task is max(a, b), scored as information the cathode
+    carries about it. Other anode gaps are scored but never trained on.
+    """
+    steps = int(CNN_TRAINING_EPOCHS if steps is None else steps)
+    world_size = int(TRAIN_WORLD_SIZE if world_size is None else world_size)
+    layout = _excitable_layout(world_size)
+    transfer = [
+        _excitable_layout(world_size, g) for g in EXCITABLE_TRANSFER_GAPS if int(g) != layout["gap"]
+    ]
+    seed_model = None
+    if seed_path and os.path.isfile(seed_path):
+        loaded = load_cnn_checkpoint(seed_path)
+        if isinstance(loaded, excitable_train.ExcitableReadout):
+            seed_model = loaded
+            print(f"Warm-starting from {seed_path}")
+        else:
+            print(f"Seed {seed_path} is not an excitable checkpoint; starting from a fresh readout")
+    return excitable_train.train_job(
+        layout,
+        steps=steps,
+        batch=int(EXCITABLE_TRAIN_BATCH),
+        lr=float(EXCITABLE_TRAIN_LR),
+        horizon=int(EXCITABLE_TRAIN_HORIZON),
+        init_gain=float(EXCITABLE_INPUT_GAIN),
+        init_offset=0.0,
+        heldout_n=int(EXCITABLE_HELDOUT_N),
+        transfer_layouts=transfer,
+        seed_model=seed_model,
+        status_writer=write_job_status,
+        save_dir=save_dir,
+    )
+
+
 def _spawn_field_train(renderer, seed_path=None):
     """Start the difference trainer as a detached process and point the viewer at its job file."""
     os.makedirs(os.path.join("data", "jobs"), exist_ok=True)
     job_id = uuid.uuid4().hex[:8]
     status_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.json"))
     log_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.log"))
-    source_label = os.path.basename(seed_path) if (seed_path and os.path.isfile(seed_path)) else "random field"
+    fresh_label = "fresh mux" if (EXCITABLE_MEDIUM and EXCITABLE_MUX) else ("fresh readout" if EXCITABLE_MEDIUM else "random field")
+    source_label = os.path.basename(seed_path) if (seed_path and os.path.isfile(seed_path)) else fresh_label
     with open(status_path, "w", encoding="utf-8") as f:
         json.dump({
             "run": "…",
@@ -4100,8 +4413,8 @@ def _spawn_field_train(renderer, seed_path=None):
             "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
             "hist": [],
             "source": source_label,
-            "map": "difference",
-            "notes": "target (a-b)/2",
+            "map": "excitable mux" if (EXCITABLE_MEDIUM and EXCITABLE_MUX) else ("excitable max" if EXCITABLE_MEDIUM else "difference"),
+            "notes": "mux A->C1/C2 (S>=0 / S<0)" if (EXCITABLE_MEDIUM and EXCITABLE_MUX) else ("target max(a,b), excitable medium" if EXCITABLE_MEDIUM else "target (a-b)/2"),
         }, f)
     env = os.environ.copy()
     env["CARGO_JOB_STATUS"] = status_path
@@ -4508,7 +4821,7 @@ def start_cnn_rl(load_latest=False):
 
 def main():
     parser = argparse.ArgumentParser(description='Cargo lattice: route cargo source → dest (minimize RMSD)')
-    parser.add_argument('--train', action='store_true', help='Train the field rule: cathode should read (a-b)/2')
+    parser.add_argument('--train', action='store_true', help='Train the field: excitable medium reads max(a, b) (EXCITABLE_MEDIUM), else the learned rule reads (a-b)/2')
     parser.add_argument('--train-rl', action='store_true', help='RL: train conv kernels as send policy')
     parser.add_argument('--graph', action='store_true', help='Show matplotlib graphs during --train')
     parser.add_argument('--load', action='store_true', help='Load latest saved model')
@@ -4522,7 +4835,12 @@ def main():
         return
 
     if args.train and os.environ.get("CARGO_JOB_STATUS"):
-        train_field_difference(seed_path=args.model)
+        if EXCITABLE_MEDIUM and EXCITABLE_MUX:
+            train_excitable_mux_job(seed_path=args.model)
+        elif EXCITABLE_MEDIUM:
+            train_excitable_job(seed_path=args.model)
+        else:
+            train_field_difference(seed_path=args.model)
         return
 
     glut.glutInit()
@@ -4549,7 +4867,7 @@ def main():
     simulation = Simulation(world_size=VIEWER_WORLD_SIZE)
     simulation.organism_manager.place_adder_ports()
     simulation.organism_manager.begin_episode()
-    model_label = "random CNN"
+    model_label = "excitable medium" if EXCITABLE_MEDIUM else "random CNN"
     if args.load:
         if args.model:
             try:

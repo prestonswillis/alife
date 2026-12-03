@@ -22,10 +22,10 @@ SIZE = 64
 CENTER = (32, 32)
 PROBE = (32, 42)        # 10 cells from the centre
 STIM_RADIUS = 3         # 7x7 stimulus patch (smaller patches are lost to diffusion)
-STIM_TICKS = 5          # impulse duration in ticks
-AMPLITUDES = (0.5, 1.0, 1.5, 2.0, 4.0)
-DELAYS = (50, 150, 250, 350, 450, 550)
-HORIZON = 500           # ticks to watch a single pulse
+STIM_TICKS = 1          # impulse duration in ticks
+AMPLITUDES = (0.05, 0.1, 0.5, 1.0, 2.0)
+DELAYS = (2, 3, 4, 5, 6, 8)
+HORIZON = 20            # ticks to watch a single pulse
 
 
 def _pulses_at(trace):
@@ -62,7 +62,7 @@ def threshold_sweep():
 def refractory_check():
     rows = []
     for delay in DELAYS:
-        _, probe = _run([(0, AMPLITUDES[-2]), (delay, AMPLITUDES[-2])], delay + HORIZON + 200)
+        _, probe = _run([(0, AMPLITUDES[-2]), (delay, AMPLITUDES[-2])], delay + HORIZON + 5)
         rows.append((delay, _pulses_at(probe)))
     return rows
 

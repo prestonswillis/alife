@@ -223,6 +223,8 @@ class TestCargoHandoff(unittest.TestCase):
 class TestAdder(unittest.TestCase):
     def test_ports_masks_and_rewritten_drive(self):
         om = make_manager()
+        om.set_excitable(False)
+        om.place_adder_ports()
         self.assertEqual(int(om.anode_mask.sum().item()), 2)
         self.assertEqual(int(om.cathode_mask.sum().item()), 1)
         a1, a2 = om.anode_xy
@@ -245,6 +247,7 @@ class TestAdder(unittest.TestCase):
 
     def test_cathode_reads_field_and_sees_both_masks(self):
         om = make_manager()
+        om.set_excitable(False)  # these fakes replace the learned CNN, not the medium
 
         def copy_cathode(anode_mask, anode_value, cathode_mask, field, rot):
             out = torch.zeros_like(field)
@@ -493,7 +496,13 @@ class TestSimulationAndEval(unittest.TestCase):
         self.assertIn('target', data)
         self.assertIn('anode_value', data)
         self.assertIn('rmsd', data)
-        self.assertAlmostEqual(data['target'], 0.5 * (0.5 - -0.25), places=5)
+        # Excitable mux (default): target is the live source pulse waveform routed to C1 ([0, +0.5]).
+        self.assertGreaterEqual(data['target'], 0.0)
+        self.assertLessEqual(data['target'], 0.5)
+        # Learned medium: the task is (a - b) / 2.
+        sim.organism_manager.set_excitable(False)
+        sim.organism_manager.set_drive(0.5, -0.25)
+        self.assertAlmostEqual(sim.frame()['target'], 0.5 * (0.5 - -0.25), places=5)
 
     def test_organism_manager_alias(self):
         self.assertIs(OrganismManager, CargoManager)
