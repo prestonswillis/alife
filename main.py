@@ -132,16 +132,16 @@ class BasicCPPN(torch.nn.Module):
 
 
 class CargoCNN(torch.nn.Module):
-    """Oriented CNN: cargo / source / dest / field → continuous field (tanh), one channel.
+    """Oriented CNN: anode mask / anode value / cathode mask / field → field (tanh).
 
-    The field is both memory (fed back next tick) and the signal cargo climbs
-    (gradient ascent over the 8 neighbors). No send heads.
+    The anode value is clamped every tick. The cathode mask marks where the
+    field is read. Nothing climbs the field.
     """
     # E, SE, S, SW, W, NW, N, NE in 3×3 (ci, cj)
     _RING_CIJ = [(1, 2), (2, 2), (2, 1), (2, 0), (1, 0), (0, 0), (0, 1), (0, 2)]
     _RING_DYDX = [(ci - 1, cj - 1) for ci, cj in _RING_CIJ]
 
-    IN_CHANNELS = 2 + HIDDEN_CHANNELS  # cargo, dest, field (source removed: fixed landmark, no per-episode info)
+    IN_CHANNELS = 3 + HIDDEN_CHANNELS  # anode mask, anode value, cathode mask, field
     OUT_CHANNELS = HIDDEN_CHANNELS  # continuous field only
 
     HEAD_CONV1_BIAS = 0
@@ -169,8 +169,23 @@ class CargoCNN(torch.nn.Module):
         self.cppn = BasicCPPN(device, n_outputs=self.CPPN_HEADS)
         self.conv1 = torch.nn.Conv2d(self.IN_CHANNELS, 32, kernel_size=3, stride=1, padding=0, device=device)
         self.conv2 = torch.nn.Conv2d(32, self.OUT_CHANNELS, kernel_size=1, device=device)
-        self.regenerate_from_cppn()
+        if CPPN_ENABLED:
+            self.regenerate_from_cppn()
+        else:
+            for param in self.cppn.parameters():
+                param.requires_grad_(False)
+            self.init_conv_without_cppn()
         self.to(device)
+
+    def init_conv_without_cppn(self, scale=0.10):
+        """Zero-bias random residual conv so the field starts calm and centered at 0."""
+        with torch.no_grad():
+            self.conv1.weight.normal_(0.0, float(scale))
+            if self.conv1.bias is not None:
+                self.conv1.bias.zero_()
+            self.conv2.weight.normal_(0.0, 0.5 * float(scale))
+            if self.conv2.bias is not None:
+                self.conv2.bias.zero_()
 
     def regenerate_from_cppn(self):
         self.conv1.weight.data = self.cppn.generate_conv_weights(
@@ -191,8 +206,8 @@ class CargoCNN(torch.nn.Module):
                 return
             except Exception:
                 pass
-        # Fallback: load baked conv weights (ES-HyperNEAT / shape mismatch).
-        self.load_state_dict(state_dict, strict=False)
+        # Fallback: load baked conv weights whose shapes still match.
+        _load_matching_state(self, {k: v for k, v in state_dict.items() if torch.is_tensor(v)})
 
     def _rotate_ring_8way(self, ring, rotation_matrix, inverse=False):
         bucket = (torch.round(rotation_matrix / (torch.pi / 4)) % 8).long()
@@ -202,19 +217,20 @@ class CargoCNN(torch.nn.Module):
 
     @staticmethod
     def _activate(x):
+        if CONV1_ACTIVATION == "linear":
+            return x
         if CONV1_ACTIVATION == "gaussian":
             return torch.exp(-x * x)
         if CONV1_ACTIVATION == "relu":
             return torch.relu(x)
         raise ValueError(f"unknown CONV1_ACTIVATION {CONV1_ACTIVATION!r}")
 
-    def forward(self, cargo, source_mask, dest_mask, field, rotation_matrix):
+    def forward(self, anode_mask, anode_value, cathode_mask, field, rotation_matrix):
         """Returns the new continuous field (HIDDEN_CHANNELS, H, W) in (-1, 1)."""
-        # source_mask is accepted for call-site compatibility but not fed to the network.
-        dest_in = dest_mask * float(DEST_INPUT_GAIN)
         input_channels = torch.cat([
-            cargo.unsqueeze(0),
-            dest_in.unsqueeze(0),
+            anode_mask.unsqueeze(0),
+            anode_value.unsqueeze(0),
+            cathode_mask.unsqueeze(0) * float(DEST_INPUT_GAIN),
             field,
         ], dim=0)
         x = oriented_conv.conv1_forward(
@@ -222,7 +238,7 @@ class CargoCNN(torch.nn.Module):
         )
         x = self._activate(x)
         x = self.conv2(x.unsqueeze(0)).squeeze(0)
-        return torch.tanh(x[:self.OUT_CHANNELS])
+        return torch.tanh(field + x[:self.OUT_CHANNELS])
 
 
 # Back-compat alias for loaders / older names
@@ -399,8 +415,154 @@ def _aggregate_pad_scores(pad_scores, pad_deps=None):
     return (1.0 - alpha) * mean_s + alpha * min_s
 
 
+# Fixed corner pairs. Kept for reference only; scoring and training use random pairs.
+ADDER_PAIRS = (
+    (-1.0, -1.0),
+    (-1.0, 1.0),
+    (1.0, -1.0),
+    (1.0, 1.0),
+    (0.0, 0.0),
+    (0.5, -0.5),
+    (-0.25, 0.75),
+    (0.8, 0.2),
+)
+
+# Training draws fresh random (a, b) pairs every step. Scoring uses a fixed random set
+# (same seed every run) that is never trained on.
+# Operating range for sampled anode drives (keeps targets inside tanh's linear zone).
+DRIVE_RANGE = 0.6
+TRAIN_BATCH_PAIRS = 8
+# Sensitivity loss: each step rolls out TRAIN_SENS_BASES random base pairs, each with a
+# and b nudged by SENS_DELTA, and asks the cathode to move by +delta/2 for a and
+# -delta/2 for b. That gives the weights a signal even while the output is flat.
+TRAIN_SENS_BASES = 3
+SENS_DELTA = 0.3
+TRAIN_SENS_WEIGHT = 2.0
+# The first steps train on sensitivity alone. With a deaf cathode the MSE gradient is
+# mostly "fix the constant offset" and swamps the tiny sensitivity gradient.
+SENS_ONLY_STEPS = 20
+# Persistent state pool (Neural CA style): keeps evolved lattice states across steps
+# so the network learns infinite-horizon stability and live anode transitions.
+STATE_POOL_SIZE = 32
+POOL_ROLLOUT_TICKS = 24
+POOL_MAX_AGE = 300
+HELDOUT_PAIR_COUNT = 32
+HELDOUT_PAIR_SEED = 20241202
+
+
+def _heldout_pairs():
+    """Fixed random (a, b) in [-DRIVE_RANGE, DRIVE_RANGE]² for scoring. Same pairs every run."""
+    rng = random.Random(HELDOUT_PAIR_SEED)
+    lo, hi = -float(DRIVE_RANGE), float(DRIVE_RANGE)
+    return tuple(
+        (rng.uniform(lo, hi), rng.uniform(lo, hi))
+        for _ in range(int(HELDOUT_PAIR_COUNT))
+    )
+
+
+def _adder_target(a, b):
+    """(a − b) / 2. The average (a + b) / 2 is a different number whenever b ≠ 0."""
+    return 0.5 * (float(a) - float(b))
+
+
+def _diffusion_baseline_score():
+    """Score of a field that has relaxed to the average of the two drives, on the held-out pairs."""
+    scores = []
+    for a, b in _heldout_pairs():
+        average = 0.5 * (float(a) + float(b))
+        scores.append(1.0 - abs(average - _adder_target(a, b)))
+    return sum(scores) / len(scores)
+
+
+def _silent_baseline_score():
+    """Score of a field that stays at 0, on the held-out random pairs."""
+    pairs = _heldout_pairs()
+    return sum(1.0 - abs(_adder_target(a, b)) for a, b in pairs) / len(pairs)
+
+
+def _cathode_prediction(cnn, om, a, b, ticks):
+    """Differentiable rollout. The returned cathode value still has a grad path."""
+    om.set_drive(a, b)
+    field = om.hidden_channels.new_zeros(om.hidden_channels.shape)
+    rot = om.rotation_matrix
+    for _ in range(int(ticks)):
+        om._write_anode_values()
+        field = cnn(om.anode_mask, om.anode_value, om.cathode_mask, field, rot)
+    x, y = om.cathode_xy
+    return field[0, y, x]
+
+
+def _cathode_window(cnn, om, a, b, start_tick, end_tick, init_field=None, return_field=False):
+    """Differentiable rollout returning cathode reads for ticks start_tick..end_tick (1-indexed)."""
+    om.set_drive(a, b)
+    if init_field is None:
+        field = om.hidden_channels.new_zeros(om.hidden_channels.shape)
+    else:
+        field = init_field.detach().to(om.hidden_channels.device, om.hidden_channels.dtype)
+    rot = om.rotation_matrix
+    x, y = om.cathode_xy
+    reads = []
+    start_t = max(1, int(start_tick))
+    end_t = max(start_t, int(end_tick))
+    for t in range(1, end_t + 1):
+        om._write_anode_values()
+        field = cnn(om.anode_mask, om.anode_value, om.cathode_mask, field, rot)
+        if t >= start_t:
+            reads.append(field[0, y, x])
+    stacked = torch.stack(reads)
+    if return_field:
+        return stacked, field.detach()
+    return stacked
+
+
+def _pid_cathode_loss(preds, target):
+    """PID trajectory loss over the post-arrival cathode window.
+
+    P: per-tick squared error, I: squared steady-state offset, D: tick-to-tick oscillation.
+    """
+    err = preds - target
+    p_term = (err ** 2).mean()
+    i_term = err.mean() ** 2
+    if preds.numel() > 1:
+        d_term = ((preds[1:] - preds[:-1]) ** 2).mean()
+    else:
+        d_term = preds.new_tensor(0.0)
+    return float(PID_KP) * p_term + float(PID_KI) * i_term + float(PID_KD) * d_term
+
+
+def _adder_window(world_size, gap=None):
+    """Post-arrival supervision window (start_tick, end_tick) for a 3×3 kernel."""
+    if gap is None:
+        gap = max(3, int(world_size) // 6)
+    gap = int(gap)
+    return (gap + 2, gap + 32)
+
+
+def _adder_ticks(world_size, gap=None):
+    """Long enough for a 3×3 kernel to carry a signal from anode to cathode and settle."""
+    return _adder_window(world_size, gap)[1]
+
+
+def _run_adder_episode(cnn, world_size, a, b, ticks):
+    """Fresh field, fixed ports, one (a, b) drive. Returns the cathode read."""
+    sim = Simulation(enable_debug=False, world_size=world_size)
+    om = sim.organism_manager
+    if hasattr(cnn, "reset"):
+        cnn.reset()
+    om.cargo_cnn = cnn
+    om.place_adder_ports()
+    om.set_drive(a, b)
+    om.begin_episode()
+    pred = 0.0
+    for _ in range(int(ticks)):
+        om.step()
+    pred = om.read_cathode()
+    del sim
+    return pred
+
+
 def _evaluate_cnn_worker(args):
-    """Evaluate: softmin_pad(DEPOSIT*deps − EPS*meanRMSD)."""
+    """Score mean(1 − |cathode − (a−b)/2|) over ADDER_PAIRS. mean_deps is the mean |error|."""
     cnn_state_dict = args[0]
     world_size = args[1]
     max_time = args[2]
@@ -420,7 +582,7 @@ def _evaluate_cnn_worker(args):
             if k.startswith("conv1.") or k.startswith("conv2.")
         }
         if conv_state:
-            cnn.load_state_dict(conv_state, strict=False)
+            _load_matching_state(cnn, conv_state)
         else:
             cnn.load_genome(cnn_state_dict)
 
@@ -429,58 +591,21 @@ def _evaluate_cnn_worker(args):
     layout_deps = []
     layout_rmsds = []
     tick_data = []
-    map_spec = args[6] if len(args) > 6 else None
-    if map_spec:
-        pad_indices = tuple(int(p) for p in map_spec["pads"])
-        map_radius = map_spec.get("radius")
-    else:
-        pad_indices = _fitness_pad_indices()
-        map_radius = None
     for seed in seeds:
         if seed is not None:
             random.seed(seed)
             torch.manual_seed(seed)
-        pad_scores = []
-        pad_deps = []
-        pad_rmsds = []
-        for pad in pad_indices:
-            # Fresh world per pad start (cleared hidden). One dest; deposit ends episode.
-            sim = Simulation(enable_debug=False, world_size=world_size)
-            om = sim.organism_manager
-            if hasattr(cnn, "reset"):
-                cnn.reset()
-            om.cargo_cnn = cnn
-            om.freeze_orbit = True
-            _set_orbit_pad(om, pad)
-            if map_radius is not None:
-                _apply_orbit_radius(om, map_radius)
-            rmsd_sum = 0.0
-            data = None
-            ticks_run = 0
-            deliver_tick = None
-            for t in range(max_time):
-                deps_before = int(om.deposits)
-                data = sim.update_simulation()
-                rmsd = float(data['rmsd'])
-                rmsd_sum += rmsd
-                ticks_run = t + 1
-                if deliver_tick is None and int(om.deposits) > deps_before:
-                    deliver_tick = t + 1
-                if collect_tick_data and pad == 0 and t % 10 == 0:
-                    n_cargo = float(om.cargo.sum().item())
-                    deps_now = float(om.deposits)
-                    tick_data.append((t, rmsd, n_cargo, deps_now, 0.0, n_cargo))
-                if CNN_END_EPISODE_ON_DEPOSIT and int(om.deposits) > deps_before:
-                    break
-            mean_rmsd = rmsd_sum / max(1, ticks_run)
-            deps = int(om.deposits)
-            pad_scores.append(_pad_fitness(deps, mean_rmsd, deliver_tick, max_time))
-            pad_deps.append(deps)
-            pad_rmsds.append(mean_rmsd)
-            del sim
-        layout_scores.append(_aggregate_pad_scores(pad_scores, pad_deps))
-        layout_deps.append(sum(pad_deps) / len(pad_deps))
-        layout_rmsds.append(sum(pad_rmsds) / len(pad_rmsds))
+        scores = []
+        errors = []
+        ticks = _adder_ticks(world_size)
+        for a, b in ADDER_PAIRS:
+            pred = _run_adder_episode(cnn, world_size, a, b, ticks)
+            err = abs(pred - _adder_target(a, b))
+            scores.append(1.0 - err)
+            errors.append(err)
+        layout_scores.append(sum(scores) / len(scores))
+        layout_deps.append(sum(errors) / len(errors))
+        layout_rmsds.append(sum(errors) / len(errors))
 
     fitness = sum(layout_scores) / len(layout_scores)
     mean_deps = sum(layout_deps) / len(layout_deps)
@@ -550,8 +675,12 @@ class CNNEvaluator:
             if spec is not None:
                 map_arg = {
                     "id": spec["id"],
-                    "pads": tuple(spec["pads"]),
-                    "radius": float(spec["radius"]),
+                    "mode": spec.get("mode"),
+                    "pads": tuple(spec.get("pads") or ()),
+                    "radius": None if spec.get("radius") is None else float(spec["radius"]),
+                    "near": spec.get("near"),
+                    "far": spec.get("far"),
+                    "ticks": spec.get("ticks"),
                 }
             args_list.append((
                 cpu_state, self.world_size, self.max_time, i, collect_tick_data, layout_seeds, map_arg,
@@ -607,10 +736,7 @@ class CNNEvolutionDriver:
     def run_evolution(self, train_decay=None, train_repro=None):
         print(f"\nStarting CNN Evolution (GA) - {self.epochs} generations")
         print(f"Population size: {CNN_POPULATION_SIZE}")
-        pads = _fitness_pad_indices()
-        print(f"Eval: world={self.world_size} ticks≤{self.max_time} "
-              f"layouts={CNN_FITNESS_LAYOUTS} pads={list(pads)} (E/W) "
-              f"fixed_seed={CNN_FITNESS_LAYOUT_SEED}")
+        print(_eval_banner(self.world_size, self.max_time))
         print(f"Using {TRAIN_WORKER_COUNT} worker processes (maxtasksperchild={TRAIN_WORKER_MAX_TASKS})")
         try:
             for gen in range(self.epochs):
@@ -689,10 +815,7 @@ class ESHyperNEATEvolutionDriver:
             print(f"NEAT pop={ES_POPULATION_SIZE} substrate={ES_VERSION} params={es_params(ES_VERSION)}")
         else:
             print(f"NEAT pop={ES_POPULATION_SIZE} · CPPN heads → CargoCNN kernels (GPU)")
-        pads = _fitness_pad_indices()
-        print(f"Eval: world={self.world_size} ticks≤{self.max_time} "
-              f"layouts={CNN_FITNESS_LAYOUTS} pads={list(pads)} (E/W) "
-              f"fixed_seed={CNN_FITNESS_LAYOUT_SEED}")
+        print(_eval_banner(self.world_size, self.max_time))
         print(f"Using {TRAIN_WORKER_COUNT} worker processes (maxtasksperchild={TRAIN_WORKER_MAX_TASKS})")
         try:
             for gen in range(self.epochs):
@@ -798,6 +921,8 @@ class CargoManager:
         else:
             self.update_orbit_dest(advance=False)
         self.deposits = 0
+        self.dest_counts = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
+        self.split_counts = False
         self.tick = 0
         self.spawn_if_empty = True
         self.dest_pinned = False
@@ -806,6 +931,13 @@ class CargoManager:
         self._spawn_acc = 0.0
         self._cargo_cnn = CargoCNN(device)
         self.energy_distribution_cnn = self._cargo_cnn
+        self.anode_mask = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
+        self.anode_value = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
+        self.cathode_mask = torch.zeros((world_size, world_size), dtype=torch.float32, device=device)
+        self.anode_xy = ((0, 0), (0, 0))
+        self.cathode_xy = (0, 0)
+        self.anode_drive = (0.5, -0.25)
+        self.place_adder_ports()
 
     @property
     def cargo_cnn(self):
@@ -815,6 +947,47 @@ class CargoManager:
     def cargo_cnn(self, cnn):
         self._cargo_cnn = cnn
         self.energy_distribution_cnn = cnn
+
+    def place_adder_ports(self, gap=None):
+        """One anode left of center, one anode right of center, cathode at center."""
+        H = self.world_size
+        cx, cy = int(self.source_xy[0]), int(self.source_xy[1])
+        if gap is None:
+            gap = max(3, H // 6)
+        self.adder_gap = int(gap)
+
+        def clamp(x, y):
+            return max(0, min(H - 1, int(x))), max(0, min(H - 1, int(y)))
+
+        cat = clamp(cx, cy)
+        a1 = clamp(cx - gap, cy)
+        a2 = clamp(cx + gap, cy)
+        if a1 == cat:
+            a1 = clamp(cx - 1, cy)
+        if a2 == cat or a2 == a1:
+            a2 = clamp(cx + 1, cy)
+        self.anode_xy = (a1, a2)
+        self.cathode_xy = cat
+        self.anode_mask.zero_()
+        self.cathode_mask.zero_()
+        for x, y in (a1, a2):
+            self.anode_mask[y, x] = 1.0
+        self.cathode_mask[cat[1], cat[0]] = 1.0
+        self._write_anode_values()
+
+    def set_drive(self, a, b):
+        """Clamp the two anode signals. Each value is in [-1, 1]."""
+        self.anode_drive = (float(a), float(b))
+        self._write_anode_values()
+
+    def _write_anode_values(self):
+        self.anode_value.zero_()
+        for (x, y), value in zip(self.anode_xy, self.anode_drive):
+            self.anode_value[y, x] = float(value)
+
+    def read_cathode(self):
+        x, y = self.cathode_xy
+        return float(self.hidden_channels[0, y, x].detach().item())
 
     def _set_dest(self, x, y):
         H = self.world_size
@@ -858,6 +1031,7 @@ class CargoManager:
         n = int(on_dest.sum().item())
         if n <= 0:
             return
+        self.dest_counts += on_dest.to(dtype=self.dest_counts.dtype)
         self.cargo = torch.where(on_dest, torch.zeros_like(self.cargo), self.cargo)
         self.receive_dir = torch.where(on_dest, torch.full_like(self.receive_dir, -1), self.receive_dir)
         self.deposits += n
@@ -934,6 +1108,19 @@ class CargoManager:
         nearest = (ddx * ddx + ddy * ddy).min(dim=1).values
         return torch.sqrt(nearest.mean()).item()
 
+    def _handoff_tables(self):
+        """Cached coordinate grids for the cargo scatter. Rebuilt if the device changes."""
+        dev = self.cargo.device
+        H = self.world_size
+        key = (H, str(dev))
+        cached = getattr(self, "_handoff_cache", None)
+        if cached is None or cached[0] != key:
+            ring = torch.tensor(CargoCNN._RING_DYDX, dtype=torch.long, device=dev)
+            ys = torch.arange(H, device=dev).view(H, 1).expand(H, H)
+            xs = torch.arange(H, device=dev).view(1, H).expand(H, H)
+            self._handoff_cache = (key, ring[:, 0].contiguous(), ring[:, 1].contiguous(), ys, xs)
+        return self._handoff_cache[1:]
+
     def apply_handoff_dirs(self, dirs):
         """Move cargo one step along per-cell ring dirs. The whole scatter stays on device.
 
@@ -945,51 +1132,44 @@ class CargoManager:
         dev = self.cargo.device
         dirs = dirs.to(device=dev, dtype=torch.long)
         occupied = self.cargo > 0.5
-        if not bool(occupied.any().item()):
-            return
-
-        ys = torch.arange(H, device=dev).view(H, 1).expand(H, H)
-        xs = torch.arange(H, device=dev).view(1, H).expand(H, H)
-        lin = ys * H + xs
-        big = H * H
-        sentinel = 8 * big
-        none = torch.full((H, H), sentinel, dtype=torch.long, device=dev)
-
-        dy = torch.zeros((H, H), dtype=torch.long, device=dev)
-        dx = torch.zeros((H, H), dtype=torch.long, device=dev)
-        for k, (kdy, kdx) in enumerate(CargoCNN._RING_DYDX):
-            sel = dirs == k
-            dy = torch.where(sel, torch.full_like(dy, kdy), dy)
-            dx = torch.where(sel, torch.full_like(dx, kdx), dx)
-        ny = ys + dy
-        nx = xs + dx
-        inb = (dirs >= 0) & (dirs < 8) & (ny >= 0) & (ny < H) & (nx >= 0) & (nx < H)
+        ring_dy, ring_dx, ys, xs = self._handoff_tables()
+        d_safe = dirs.clamp(0, 7)
+        ny = ys + ring_dy[d_safe]
+        nx = xs + ring_dx[d_safe]
+        inb = occupied & (dirs >= 0) & (dirs < 8) & (ny >= 0) & (ny < H) & (nx >= 0) & (nx < H)
         ny_c = ny.clamp(0, H - 1)
         nx_c = nx.clamp(0, H - 1)
         # Occupancy is the pre-move grid, so two cargos cannot swap through each other.
-        can = occupied & inb & ~occupied[ny_c, nx_c]
+        can = inb & ~occupied[ny_c, nx_c]
 
         # Lowest ring index wins a shared target; lin breaks an equal-index tie
         # the way the old row-major scan did (strict <, first writer keeps it).
-        key = torch.where(can, dirs * big + lin, none)
-        claim = none.clone()
-        for k, (kdy, kdx) in enumerate(CargoCNN._RING_DYDX):
-            pad = torch.full((H + 2, H + 2), sentinel, dtype=torch.long, device=dev)
-            pad[1:H + 1, 1:H + 1] = torch.where(can & (dirs == k), key, none)
-            claim = torch.minimum(claim, pad[1 - kdy:1 - kdy + H, 1 - kdx:1 - kdx + H])
+        # Float keys stay exact for these grid sizes and amin-scatter on MPS.
+        big = H * H
+        sentinel = float(8 * big)
+        lin = ys * H + xs
+        key = torch.where(
+            can,
+            (dirs * big + lin).to(torch.float32),
+            torch.full((H, H), sentinel, device=dev),
+        )
+        flat_t = (ny_c * H + nx_c).reshape(-1)
+        claim = torch.full((H * H,), sentinel, device=dev)
+        claim.scatter_reduce_(0, flat_t, key.reshape(-1), reduce="amin", include_self=True)
+        wins = can & (key == claim.view(H, H)[ny_c, nx_c])
 
-        pad_claim = torch.full((H + 2, H + 2), sentinel, dtype=torch.long, device=dev)
-        pad_claim[1:H + 1, 1:H + 1] = claim
-        wins = can & (key == pad_claim[1 + ny_c, 1 + nx_c])
+        new_cargo = torch.where(wins, torch.zeros_like(self.cargo), self.cargo).reshape(-1)
+        cargo_w = torch.where(wins, torch.ones_like(self.cargo), torch.zeros_like(self.cargo))
+        new_cargo.scatter_reduce_(0, flat_t, cargo_w.reshape(-1), reduce="amax", include_self=True)
+        new_cargo = new_cargo.view(H, H)
 
-        new_cargo = torch.where(wins, torch.zeros_like(self.cargo), self.cargo)
+        recv_w = torch.where(wins, ((dirs + 4) % 8 + 1).to(torch.float32), torch.zeros((H, H), device=dev))
+        recv_grid = torch.zeros((H * H,), device=dev)
+        recv_grid.scatter_reduce_(0, flat_t, recv_w.reshape(-1), reduce="amax", include_self=True)
+        recv_grid = recv_grid.view(H, H)
+        arrived = recv_grid > 0
         new_receive = torch.where(wins, torch.full_like(self.receive_dir, -1), self.receive_dir)
-        for k, (kdy, kdx) in enumerate(CargoCNN._RING_DYDX):
-            pad = torch.zeros((H + 2, H + 2), dtype=torch.bool, device=dev)
-            pad[1:H + 1, 1:H + 1] = wins & (dirs == k)
-            hit = pad[1 - kdy:1 - kdy + H, 1 - kdx:1 - kdx + H]
-            new_cargo = torch.where(hit, torch.ones_like(new_cargo), new_cargo)
-            new_receive = torch.where(hit, torch.full_like(new_receive, (k + 4) % 8), new_receive)
+        new_receive = torch.where(arrived, (recv_grid - 1).to(torch.long), new_receive)
 
         self.cargo = new_cargo.clamp(0, 1)
         self.receive_dir = new_receive
@@ -1015,14 +1195,14 @@ class CargoManager:
         Default face 0; any cell that received cargo faces anti-receive
         (continue along the path). No source/dest RF facing.
         """
-        self.rotation_matrix.zero_()
         quarter = math.pi / 4.0
-        ys, xs = torch.where(self.receive_dir >= 0)
-        for i in range(ys.numel()):
-            y = int(ys[i].item())
-            x = int(xs[i].item())
-            face = (int(self.receive_dir[y, x].item()) + 4) % 8
-            self.rotation_matrix[y, x] = face * quarter
+        received = self.receive_dir >= 0
+        face = (self.receive_dir.clamp(min=0) + 4) % 8
+        self.rotation_matrix = torch.where(
+            received,
+            face.to(dtype=self.rotation_matrix.dtype) * quarter,
+            torch.zeros_like(self.rotation_matrix),
+        )
 
     def begin_episode(self, pad_index=None):
         """Fresh cargo/hidden for a new episode; optionally snap dest to a pad."""
@@ -1033,10 +1213,11 @@ class CargoManager:
         self.receive_dir.fill_(-1)
         self.rotation_matrix.zero_()
         self.deposits = 0
+        self.dest_counts.zero_()
         self.tick = 0
         if pad_index is not None:
             _set_orbit_pad(self, int(pad_index))
-        self.auto_pick()
+        self._write_anode_values()
 
     def snapshot_state(self):
         """Copy of the mutable episode state, for viewer step-back."""
@@ -1047,6 +1228,7 @@ class CargoManager:
             "rotation": self.rotation_matrix.clone(),
             "dest_mask": self.dest_mask.clone(),
             "deposits": int(self.deposits),
+            "dest_counts": self.dest_counts.clone(),
             "tick": int(self.tick),
             "orbit_angle": float(self.orbit_angle),
             "dest_xy": tuple(self.dest_xy),
@@ -1060,59 +1242,24 @@ class CargoManager:
         self.rotation_matrix.copy_(snap["rotation"])
         self.dest_mask.copy_(snap["dest_mask"])
         self.deposits = int(snap["deposits"])
+        if "dest_counts" in snap:
+            self.dest_counts.copy_(snap["dest_counts"])
         self.tick = int(snap["tick"])
         self.orbit_angle = float(snap["orbit_angle"])
         self.dest_xy = tuple(snap["dest_xy"])
         self.ep_deliveries = int(snap["ep_deliveries"])
 
     def step(self):
-        """One cargo tick. Returns rmsd after the step (episode fitness computed in worker)."""
-        self.auto_pick()
-        self.spawn_continuous()
-        deps_before = int(self.deposits)
-        self.update_cell_rotations()
+        """One field tick. Anode values are rewritten, then the field updates. No cargo move."""
+        self._write_anode_values()
         with torch.no_grad():
             field = self.cargo_cnn(
-                self.cargo, self.source_mask, self.dest_mask, self.hidden_channels, self.rotation_matrix,
+                self.anode_mask, self.anode_value, self.cathode_mask,
+                self.hidden_channels, self.rotation_matrix,
             )
-        # Continuous field is both memory (next tick input) and the gradient cargo climbs.
         self.hidden_channels = field.detach()
-        self.apply_gradient_handoff(field[0].detach())
-        # Drop on the landing tick (same timing as step_rl reward credit)
-        self.auto_drop()
-        # No 90° hop: deposit ends the episode — clear hidden and respawn for a new try.
-        if (
-            getattr(self, "reset_on_arrival", True)
-            and (not DEST_ADVANCE_ON_DEPOSIT)
-            and int(self.deposits) > deps_before
-        ):
-            pad = int(round(self.orbit_angle / max(1e-9, self.orbit_omega))) % max(1, int(DEST_ORBIT_PERIOD))
-            kept_deps = int(self.deposits)
-            if getattr(self, "dest_pinned", False):
-                # Viewer placed these dests. Reset cargo and the field, keep the dests.
-                self.begin_episode()
-                self.deposits = kept_deps
-            elif getattr(self, "freeze_orbit", False):
-                self.begin_episode(pad_index=pad)
-            else:
-                # Viewer walks the selected map's dests. Two-dest maps swap once, then
-                # the next episode starts on a random dest. Four-dest maps step 90°.
-                pads = list(getattr(self, "viewer_pads", None) or _fitness_pad_indices())
-                self.ep_deliveries = getattr(self, "ep_deliveries", 0) + 1
-                if len(pads) > 2:
-                    nxt = pads[(pads.index(pad) + 1) % len(pads)] if pad in pads else pads[0]
-                elif self.ep_deliveries == 1:
-                    nxt = pads[(pads.index(pad) + 1) % len(pads)] if pad in pads else pads[0]
-                else:
-                    self.ep_deliveries = 0
-                    nxt = random.choice(pads)
-                self.begin_episode(pad_index=nxt)
-            self.deposits = kept_deps  # cumulative for display; fitness worker breaks before this path
-        else:
-            self.auto_pick()
-        rmsd = self.cargo_rmsd()
         self.tick += 1
-        return rmsd
+        return 0.0
 
     def _hidden_beacon_aux(self, hidden_logits):
         """Train-only BCE: turn hidden ON at dest + Moore neighbors."""
@@ -1279,24 +1426,23 @@ class Simulation:
         })()
 
     def update_simulation(self):
-        rmsd = self.organism_manager.step()
+        self.organism_manager.step()
         self.logger.update_fps()
+        data = self.frame()
         if self.enable_debug and self.tick % DEBUG_PRINT_INTERVAL == 0:
-            n = float(self.organism_manager.cargo.sum().item())
             self.logger.log_tick(
                 self.tick, 0, self.logger.get_debug_info(), None, None,
-                n, float(self.organism_manager.deposits), n,
+                float(data['cathode']), float(data['target']), float(data['rmsd']),
             )
-        if self.enable_debug and self.tick % GPU_CACHE_CLEAR_INTERVAL == 0:
-            gpu_handler.clear_cache()
         self.tick += 1
-        return self.frame(rmsd)
+        return data
 
     def frame(self, rmsd=None):
         """Display dict for the current state, without stepping."""
-        if rmsd is None:
-            rmsd = self.organism_manager.cargo_rmsd()
-        deposits = self.organism_manager.deposits
+        drive = self.organism_manager.anode_drive
+        target = _adder_target(drive[0], drive[1])
+        cathode = self.organism_manager.read_cathode()
+        err = abs(cathode - target)
         return {
             'terrain': self.environment.terrain,
             'hazard': None,
@@ -1307,13 +1453,20 @@ class Simulation:
             'hidden_channels': self.organism_manager.hidden_channels,
             'pending_birth_energy': torch.zeros_like(self.organism_manager.topology_matrix),
             'destroyed_energy': 0.0,
-            'rmsd': rmsd,
-            'neg_rmsd': -rmsd,
-            'deposits': deposits,
+            'rmsd': err,
+            'neg_rmsd': -err,
+            'deposits': int(self.organism_manager.deposits),
+            'deposit_label': None,
+            'cathode': cathode,
+            'target': target,
+            'anode_a': float(drive[0]),
+            'anode_b': float(drive[1]),
             'tick': int(self.organism_manager.tick),
-            'fitness': -rmsd,  # tick proxy; episode fitness adds deposit bonus in worker
-            'source_mask': self.organism_manager.source_mask,
-            'dest_mask': self.organism_manager.dest_mask,
+            'fitness': 1.0 - err,
+            'source_mask': self.organism_manager.anode_mask,
+            'dest_mask': self.organism_manager.cathode_mask,
+            'anode_value': self.organism_manager.anode_value,
+            'cnn': self.organism_manager.cargo_cnn,
         }
 
     def reset_for_replay(self):
@@ -1334,14 +1487,17 @@ class Renderer:
         self.right_margin = 50
         self.debug_text_enabled = True
         self.hidden_view_enabled = True
+        self.h1_view_enabled = False
         self.disturbance_view_enabled = True
         self.gradient_view_enabled = True
+        self.flux_view_enabled = True
         self.last_image = None
         self.model_label = "random CNN"
         self.gene_label = "—"
         self._gen_sel = 0
         self._gen_scroll = 0
         self._gen_follow_sel = True
+        self._gen_jump_end = True
         self._gen_hits = []
         self._playing_path = None
         self._gene_cache = {}
@@ -1352,6 +1508,10 @@ class Renderer:
         self._scrub_to = None
         self._scrubbing = False
         self._scrub_rect = None
+        self._anode_sliders = []
+        self._dragging_anode = None
+        self._anode_drive = (0.5, -0.25)
+        self._drive_request = None
         self._frames = []
         self.trace = []
         self.trace_pos = 0
@@ -1373,9 +1533,12 @@ class Renderer:
         self._library_cache = None
         self._save_request = False
         self._train_request = False
+        self._new_job_request = False
         self._stop_request = False
         self._train_proc = None
         self._train_jobs = []
+        self._live_jobs_t = 0.0
+        self._live_jobs_cache = []
         self._job_status = None
         self._map_menu = False
         self._map_menu_path = None
@@ -1396,27 +1559,97 @@ class Renderer:
 
     def toggle_hidden_view(self):
         self.hidden_view_enabled = not self.hidden_view_enabled
-        print(f"Hidden channel colors: {'ON' if self.hidden_view_enabled else 'OFF'}")
+        self._hud_t = 0.0
+        print(f"Field h0: {'ON' if self.hidden_view_enabled else 'OFF'}")
+
+    def toggle_h1_view(self):
+        self.h1_view_enabled = not self.h1_view_enabled
+        self._hud_t = 0.0
+        print(f"Field h1: {'ON' if self.h1_view_enabled else 'OFF'}")
 
     def toggle_disturbance_view(self):
         self.disturbance_view_enabled = not self.disturbance_view_enabled
-        print(f"Disturbance: {'ON' if self.disturbance_view_enabled else 'OFF'}")
+        self._hud_t = 0.0
+        print(f"Activity |Δh|: {'ON' if self.disturbance_view_enabled else 'OFF'}")
 
     def toggle_gradient_view(self):
         self.gradient_view_enabled = not self.gradient_view_enabled
+        self._hud_t = 0.0
         print(f"Gradient highlight: {'ON' if self.gradient_view_enabled else 'OFF'}")
 
-    def _disturbance_map(self):
-        """Decaying trail of |Δh| up to the playhead.
+    def toggle_flux_view(self):
+        self.flux_view_enabled = not self.flux_view_enabled
+        self._hud_t = 0.0
+        print(f"Signal flux: {'ON' if self.flux_view_enabled else 'OFF'}")
 
-        A delivery resets the episode (tick drops, dest jumps). That jump is
-        not a traveling signal, so the trail stops there.
-        """
+    def _compute_flux(self, hidden_channels, cnn):
+        """Signed transport flux (Jx, Jy) induced by the learned 3×3 field kernel."""
+        if hidden_channels is None or cnn is None or HIDDEN_CHANNELS < 1:
+            return None
+        conv1 = getattr(cnn, "conv1", None)
+        conv2 = getattr(cnn, "conv2", None)
+        if conv1 is None or conv2 is None:
+            return None
+        w1 = conv1.weight
+        w2 = conv2.weight
+        if w1.ndim != 4 or w1.shape[1] <= 3 or w1.shape[2] != 3 or w1.shape[3] != 3:
+            return None
+        with torch.no_grad():
+            n_ch = min(int(hidden_channels.shape[0]), int(w1.shape[1]) - 3)
+            h0 = hidden_channels[0].detach()
+            dx = torch.tensor([[-1.0, 0.0, 1.0]], device=h0.device, dtype=h0.dtype)
+            dy = torch.tensor([[-1.0], [0.0], [1.0]], device=h0.device, dtype=h0.dtype)
+            jx = torch.zeros_like(h0)
+            jy = torch.zeros_like(h0)
+            for c in range(n_ch):
+                hc = hidden_channels[c].detach()
+                K = (w2[0, :, 0, 0].view(-1, 1, 1) * w1[:, 3 + c, :, :]).sum(dim=0).to(hc.device, hc.dtype)
+                kx = (-dx * K).unsqueeze(0).unsqueeze(0)
+                ky = (-dy * K).unsqueeze(0).unsqueeze(0)
+                h4 = hc.unsqueeze(0).unsqueeze(0)
+                jx = jx + torch.nn.functional.conv2d(h4, kx, padding=1)[0, 0]
+                jy = jy + torch.nn.functional.conv2d(h4, ky, padding=1)[0, 0]
+            return jx, jy
+
+    def _active_field_channels(self, n_ch):
+        """Field channel indices currently selected by Q (h0) and W (h1)."""
+        ch = []
+        if self.hidden_view_enabled and n_ch >= 1:
+            ch.append(0)
+        if self.h1_view_enabled and n_ch >= 2:
+            ch.append(1)
+        if not ch and n_ch >= 1:
+            ch.append(0)
+        return ch
+
+    def _note_disturbance(self, snap):
+        """Fold this frame into the per-channel live trail. Decay matches a 14-frame lookback."""
+        h = snap["hidden"].detach()
+        tick = int(snap["tick"])
+        dest = snap.get("dest_xy")
+        prev = getattr(self, "_dist_state", None)
+        if prev is None or tick < prev[0] or dest != prev[1] or prev[2].shape != h.shape:
+            self._dist_trail = None
+        else:
+            delta = (h - prev[2]).abs()
+            trail = getattr(self, "_dist_trail", None)
+            self._dist_trail = delta if trail is None else trail * 0.70 + delta
+        self._dist_state = (tick, dest, h)
+
+    def _disturbance_map(self):
+        """Decaying trail of |Δh| up to the playhead for the active field channel(s)."""
         frames = self._frames
         i = int(self.trace_pos)
         if i <= 0 or i >= len(frames):
             return None
+        if i == len(frames) - 1 and getattr(self, "_dist_trail", None) is not None:
+            trail_all = self._dist_trail
+            if trail_all.ndim == 3:
+                chs = self._active_field_channels(int(trail_all.shape[0]))
+                return trail_all[chs].amax(dim=0)
+            return trail_all
         h0 = frames[i]["hidden"]
+        chs = self._active_field_channels(int(h0.shape[0]))
         trail = torch.zeros(h0.shape[-2:], device=h0.device, dtype=h0.dtype)
         weight = 1.0
         decay = 0.70
@@ -1428,7 +1661,8 @@ class Renderer:
                 break
             if newer.get("dest_xy") != older.get("dest_xy"):
                 break
-            trail = trail + weight * (newer["hidden"][0] - older["hidden"][0]).abs()
+            diff = (newer["hidden"][chs] - older["hidden"][chs]).abs().amax(dim=0)
+            trail = trail + weight * diff
             weight *= decay
         return trail
 
@@ -1479,32 +1713,45 @@ class Renderer:
         """Structure vs noise in the hidden field.
 
         SNR: variance of a 3x3 low-pass over variance of the residual (dB).
-        Align: correlation of h with negative distance to dest (stimulus slope).
+        Align: correlation of h with negative distance to the nearest dest.
         AC: mean lag-1 autocorrelation (smooth structure vs speckle).
+
+        One host read for the whole set. The panel and the trace ask twice per tick.
         """
-        low = torch.nn.functional.avg_pool2d(h[None, None], 3, stride=1, padding=1)[0, 0]
-        resid = h - low
-        sig = float(low.var(unbiased=False).item())
-        noi = float(resid.var(unbiased=False).item())
-        snr = 10.0 * math.log10((sig + 1e-8) / (noi + 1e-8))
-        frac = sig / (sig + noi + 1e-8)
+        key = h.data_ptr()
+        if getattr(self, "_metric_key", None) == key:
+            return self._metric_val
 
         def _corr(a, b):
             a = a - a.mean()
             b = b - b.mean()
-            return float((a * b).sum() / (a.norm() * b.norm() + 1e-8))
+            return (a * b).sum() / (a.norm() * b.norm() + 1e-8)
 
+        low = torch.nn.functional.avg_pool2d(h[None, None], 3, stride=1, padding=1)[0, 0]
+        resid = h - low
+        sig = low.var(unbiased=False)
+        noi = resid.var(unbiased=False)
         ac = 0.5 * (_corr(h[:, :-1], h[:, 1:]) + _corr(h[:-1, :], h[1:, :]))
-        align = 0.0
-        if dest_mask is not None and float(dest_mask.sum().item()) > 0.5:
-            H, W = h.shape
-            ys, xs = torch.where(dest_mask > 0.5)
-            dy, dx = float(ys[0].item()), float(xs[0].item())
-            yy = torch.arange(H, device=h.device, dtype=h.dtype).view(H, 1).expand(H, W)
-            xx = torch.arange(W, device=h.device, dtype=h.dtype).view(1, W).expand(H, W)
-            stim = -torch.sqrt((yy - dy) ** 2 + (xx - dx) ** 2)
-            align = _corr(h, stim)
-        return snr, align, frac, ac
+        align = h.new_zeros(())
+        if dest_mask is not None and dest_mask.shape == h.shape:
+            height, width = int(h.shape[0]), int(h.shape[1])
+            yy = torch.arange(height, device=h.device, dtype=h.dtype)
+            xx = torch.arange(width, device=h.device, dtype=h.dtype)
+            gy = yy.view(height, 1).expand(height, width).reshape(-1)
+            gx = xx.view(1, width).expand(height, width).reshape(-1)
+            dist2 = (gy.view(-1, 1) - gy.view(1, -1)) ** 2 + (gx.view(-1, 1) - gx.view(1, -1)) ** 2
+            present = (dest_mask > 0.5).to(dtype=h.dtype).reshape(-1)
+            dist2 = dist2 + (1.0 - present).view(1, -1) * 1e6
+            stim = -torch.sqrt(dist2.min(dim=1).values.clamp(min=0).view(height, width))
+            align = torch.where(present.sum() > 0, _corr(h, stim), align)
+        sig_v, noi_v, ac_v, align_v = (
+            torch.stack([sig, noi, ac, align]).detach().float().cpu().tolist()
+        )
+        snr = 10.0 * math.log10((sig_v + 1e-8) / (noi_v + 1e-8))
+        frac = sig_v / (sig_v + noi_v + 1e-8)
+        self._metric_key = key
+        self._metric_val = (snr, align_v, frac, ac_v)
+        return self._metric_val
 
     def _sparkline(self, x, y, w, h, values, ymin, ymax, color, fill_bg=True, cursor=None):
         if fill_bg:
@@ -1555,14 +1802,19 @@ class Renderer:
         self._frames = [snap]
         self.trace = [self._sample_trace(sim.frame())]
         self.trace_pos = 0
+        self._dist_trail = None
+        self._dist_state = None
 
     def _sample_trace(self, data):
-        align, snr = 0.0, 0.0
-        hc = data.get("hidden_channels") if data else None
-        if hc is not None and hc.numel() > 0:
-            snr, align, _, _ = self._field_signal_metrics(hc[0].detach(), data.get("dest_mask"))
-        rmsd = float(data.get("rmsd", 0.0)) if data else 0.0
-        return (rmsd, align, snr)
+        """One viewer tick: (error, cathode, target, anode_a, anode_b)."""
+        if not data:
+            return (0.0, 0.0, 0.0, 0.0, 0.0)
+        err = float(data.get("rmsd", 0.0))
+        cathode = float(data.get("cathode", 0.0))
+        target = float(data.get("target", 0.0))
+        anode_a = float(data.get("anode_a", 0.0))
+        anode_b = float(data.get("anode_b", 0.0))
+        return (err, cathode, target, anode_a, anode_b)
 
     def _load_train_panel(self):
         """Read the same constants the canvas sync writes."""
@@ -1579,9 +1831,6 @@ class Renderer:
         job = getattr(self, "_job_status", None)
         if job and os.path.isfile(job):
             panel = self._panel_from_job(job)
-            proc = getattr(self, "_train_proc", None)
-            if proc is not None and proc.poll() is not None and panel["status"] in ("starting", "running"):
-                panel["status"] = "done"
             self._train_panel = panel
             return panel
         panel = {
@@ -1641,6 +1890,8 @@ class Renderer:
         for key in ("run", "status", "notes"):
             if data.get(key):
                 panel[key] = str(data[key])
+        if panel["status"] in ("starting", "running") and not _pid_alive(data.get("pid")):
+            panel["status"] = "stopped"
         for key in ("gen", "total"):
             if key in data:
                 panel[key] = int(data[key])
@@ -1662,7 +1913,9 @@ class Renderer:
             from es_hyperneat import gene_code_of_file
             rows = []
             if run_id and run_id != "—" and os.path.isdir("data"):
-                pat = re.compile(rf"^cnn_es_{re.escape(run_id)}_gen(\d+)_([-\d.]+)\.pt$")
+                pat = re.compile(
+                    rf"^cnn_(?:es|field)_{re.escape(run_id)}_gen(\d+)_([-\d.]+)\.pt$"
+                )
                 for name in os.listdir("data"):
                     m = pat.match(name)
                     if not m:
@@ -1748,6 +2001,7 @@ class Renderer:
         self._gen_scroll = 0
         self._gen_user_moved = False
         self._gen_follow_sel = True
+        self._gen_jump_end = True
         self.library_open = False
 
     def show_job(self, path):
@@ -1780,6 +2034,8 @@ class Renderer:
                         self._commit_lib_edit()
                 elif action == "stop":
                     self._stop_request = True
+                elif action == "newjob":
+                    self._new_job_request = True
                 elif action == "map":
                     self._map_choice = payload
                     self._map_menu = False
@@ -1790,7 +2046,10 @@ class Renderer:
                         self.view_map = None
                     else:
                         self.watching = not self.watching
-                        if not self.watching:
+                        if self.watching:
+                            self._gen_user_moved = False
+                            self._gen_follow_sel = True
+                        else:
                             self._watch_label = ""
                             self.view_map = None
                         self._watch_loaded = None
@@ -1928,6 +2187,31 @@ class Renderer:
             return self.scrub_at(x)
         return False
 
+    def anode_press(self, x, y):
+        for sx, sy, sw, sh, idx in getattr(self, "_anode_sliders", []):
+            if sx - 6 <= x <= sx + sw + 6 and sy - 10 <= y <= sy + sh + 10:
+                self._dragging_anode = idx
+                return self.anode_drag(x)
+        return False
+
+    def anode_drag(self, x):
+        idx = getattr(self, "_dragging_anode", None)
+        if idx is None:
+            return False
+        for sx, _sy, sw, _sh, s_idx in getattr(self, "_anode_sliders", []):
+            if s_idx == idx and sw > 1:
+                t = max(0.0, min(1.0, (x - sx) / float(sw)))
+                r = float(DRIVE_RANGE)
+                val = round((t * 2.0 - 1.0) * r, 2)
+                if abs(val) < 0.015:
+                    val = 0.0
+                a, b = getattr(self, "_anode_drive", (0.5, -0.25))
+                self._anode_drive = (val, b) if idx == 0 else (a, val)
+                self._drive_request = self._anode_drive
+                self._hud_t = 0.0
+                return True
+        return False
+
     def click_transport(self, x, y):
         for hx, hy, hw, hh, action in self._transport_hits:
             if hx <= x <= hx + hw and hy <= y <= hy + hh:
@@ -1987,7 +2271,8 @@ class Renderer:
             return
         self.cargo_per_frame = max(0.0, min(24.0, value))
 
-    def _render_transport(self, cargo_count=0):
+    def _render_transport(self, anode_a=0.5, anode_b=-0.25):
+        self._anode_drive = (float(anode_a), float(anode_b))
         panel = (0.05, 0.065, 0.095, 1.0)
         edge = (0.16, 0.22, 0.32, 1.0)
         panel_y = self.top_margin + self.render_size
@@ -2040,43 +2325,39 @@ class Renderer:
             self._draw_border(bx, sy, sw, sh, (0.28, 0.40, 0.52, 1.0))
             self._text(bx + 16, sy + 18, label, ink, max_chars=6)
             self._transport_hits.append((bx, sy, sw, sh, f"spd{rate}"))
-        cy = sy + sh + 8
-        cw_btn, ch_btn = 108, 32
-        row_w = cw_btn * 2 + 72 + gap * 2
-        cx = self.left_margin + max(0, (self.render_size - row_w) // 2)
-        self._draw_rect(cx, cy, cw_btn, ch_btn, (0.10, 0.14, 0.20, 1.0))
-        self._draw_border(cx, cy, cw_btn, ch_btn, (0.28, 0.40, 0.52, 1.0))
-        self._text(cx + 14, cy + 21, "- CARGO", (0.88, 0.93, 0.98, 1.0), max_chars=10)
-        self._transport_hits.append((cx, cy, cw_btn, ch_btn, "cminus"))
-        count_x = cx + cw_btn + gap
-        self._draw_rect(count_x, cy, 72, ch_btn, (0.08, 0.105, 0.155, 1.0))
-        self._draw_border(count_x, cy, 72, ch_btn, (0.28, 0.40, 0.52, 1.0))
-        self._text(count_x + 22, cy + 21, str(int(cargo_count)), (0.98, 0.86, 0.35, 1.0), max_chars=4, font=glut.GLUT_BITMAP_9_BY_15)
-        plus_x = count_x + 72 + gap
-        self._draw_rect(plus_x, cy, cw_btn, ch_btn, (0.10, 0.14, 0.20, 1.0))
-        self._draw_border(plus_x, cy, cw_btn, ch_btn, (0.28, 0.40, 0.52, 1.0))
-        self._text(plus_x + 14, cy + 21, "+ CARGO", (0.88, 0.93, 0.98, 1.0), max_chars=10)
-        self._transport_hits.append((plus_x, cy, cw_btn, ch_btn, "cplus"))
-        fy = cy + ch_btn + 8
-        self._draw_rect(cx, fy, 48, ch_btn, (0.10, 0.14, 0.20, 1.0))
-        self._draw_border(cx, fy, 48, ch_btn, (0.28, 0.40, 0.52, 1.0))
-        self._text(cx + 18, fy + 21, "-", (0.88, 0.93, 0.98, 1.0), max_chars=2)
-        self._transport_hits.append((cx, fy, 48, ch_btn, "rate-"))
-        rate_x = cx + 48 + gap
-        rate_w = row_w - 96 - gap * 2
-        editing = self._rate_edit is not None
-        self._draw_rect(rate_x, fy, rate_w, ch_btn, (0.12, 0.18, 0.26, 1.0) if editing else (0.08, 0.105, 0.155, 1.0))
-        self._draw_border(rate_x, fy, rate_w, ch_btn, (0.55, 0.88, 1.0, 1.0) if editing else (0.28, 0.40, 0.52, 1.0))
-        rate_label = (self._rate_edit + "_") if editing else f"{self.cargo_per_frame:.2f} / frame"
-        self._text(rate_x + 12, fy + 21, rate_label, (0.92, 0.97, 1.0, 1.0) if editing else (0.55, 0.88, 1.0, 1.0), max_chars=16)
-        self._transport_hits.append((rate_x, fy, rate_w, ch_btn, "rateedit"))
-        rate_plus_x = rate_x + rate_w + gap
-        self._draw_rect(rate_plus_x, fy, 48, ch_btn, (0.10, 0.14, 0.20, 1.0))
-        self._draw_border(rate_plus_x, fy, 48, ch_btn, (0.28, 0.40, 0.52, 1.0))
-        self._text(rate_plus_x + 18, fy + 21, "+", (0.88, 0.93, 0.98, 1.0), max_chars=2)
-        self._transport_hits.append((rate_plus_x, fy, 48, ch_btn, "rate+"))
-        ry = fy + ch_btn + 8
-        rw = row_w
+
+        # Anode A and Anode B sliders (-1.00 .. +1.00)
+        self._anode_sliders = []
+        ch_btn = 32
+        lbl_w = 72
+        val_w = 54
+        sl_x = track_x + lbl_w
+        sl_w = max(80, track_w - lbl_w - val_w)
+        sl_h = 8
+        cy = sy + sh + 12
+        for idx, (name, val, col) in enumerate((
+            ("ANODE A", float(anode_a), (0.35, 0.92, 0.96, 1.0)),
+            ("ANODE B", float(anode_b), (0.95, 0.55, 0.15, 1.0)),
+        )):
+            ry_row = cy + idx * (ch_btn + 6)
+            bar_y = ry_row + (ch_btn - sl_h) // 2
+            self._text(track_x, ry_row + 20, name, col, max_chars=10)
+            self._draw_rect(sl_x, bar_y, sl_w, sl_h, (0.12, 0.16, 0.22, 1.0))
+            mid_x = sl_x + sl_w * 0.5
+            self._draw_rect(mid_x - 1, bar_y - 3, 2, sl_h + 6, (0.32, 0.40, 0.50, 1.0))
+            r = max(1e-6, float(DRIVE_RANGE))
+            t = max(0.0, min(1.0, (val / r + 1.0) * 0.5))
+            pos_x = sl_x + sl_w * t
+            fill_x = min(mid_x, pos_x)
+            fill_w = max(2.0, abs(pos_x - mid_x))
+            self._draw_rect(fill_x, bar_y, fill_w, sl_h, col)
+            self._draw_rect(pos_x - 5, bar_y - 5, 10, sl_h + 10, (0.94, 0.96, 1.0, 1.0))
+            self._text(sl_x + sl_w + 10, ry_row + 20, f"{val:+.2f}", (0.92, 0.95, 1.0, 1.0), max_chars=7)
+            self._anode_sliders.append((sl_x, bar_y, sl_w, sl_h, idx))
+
+        ry = cy + 2 * (ch_btn + 6) + 6
+        rw = min(track_w, 308)
+        cx = self.left_margin + max(0, (self.render_size - rw) // 2)
         self._draw_rect(cx, ry, rw, ch_btn, (0.22, 0.14, 0.16, 1.0))
         self._draw_border(cx, ry, rw, ch_btn, (0.55, 0.32, 0.36, 1.0))
         self._text(cx + rw // 2 - 64, ry + 21, "RESTART EPISODE", (0.98, 0.78, 0.72, 1.0), max_chars=18)
@@ -2093,37 +2374,59 @@ class Renderer:
         cy_top = min(self.world_size - 1, int(py // scale))
         return (cx, self.world_size - 1 - cy_top)
 
-    def _live_jobs(self):
-        """Training processes this viewer still has running."""
+    def _reap_children(self):
+        """Reap finished subprocesses spawned by this viewer without coupling state."""
+        jobs = getattr(self, "_train_jobs", None)
+        if not jobs:
+            return
+        self._train_jobs = [
+            job for job in jobs
+            if job.get("proc") is not None and job["proc"].poll() is None
+        ]
+
+    def _live_jobs(self, force=False):
+        """Running training jobs discovered from data/jobs/*.json (decoupled from viewer)."""
+        self._reap_children()
+        now = time.time()
+        if not force and now - getattr(self, "_live_jobs_t", 0.0) < 0.5:
+            return list(getattr(self, "_live_jobs_cache", []))
+        folder = os.path.join("data", "jobs")
         live = []
-        for job in getattr(self, "_train_jobs", []):
-            proc = job.get("proc")
-            if proc is None or proc.poll() is not None:
-                continue
-            info = {
-                "run": "…",
-                "gen": 0,
-                "total": 0,
-                "source": job.get("source") or "model",
-                "map": job.get("map") or "",
-            }
-            path = job.get("status")
-            if path:
-                info["status_path"] = os.path.abspath(path)
-            if path and os.path.isfile(path):
+        if os.path.isdir(folder):
+            for name in os.listdir(folder):
+                if not name.endswith(".json"):
+                    continue
+                path = os.path.abspath(os.path.join(folder, name))
                 try:
                     with open(path, encoding="utf-8") as f:
                         data = json.load(f)
                 except (OSError, json.JSONDecodeError):
-                    data = None
-                if isinstance(data, dict):
-                    info["run"] = str(data.get("run") or "…")
-                    info["gen"] = int(data.get("gen") or 0)
-                    info["total"] = int(data.get("total") or 0)
-                    if data.get("map"):
-                        info["map"] = str(data.get("map"))
-            live.append(info)
-        return live
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                status = str(data.get("status") or "").lower()
+                pid = data.get("pid")
+                if status not in ("starting", "running") or not _pid_alive(pid):
+                    continue
+                try:
+                    mtime = os.path.getmtime(path)
+                except OSError:
+                    mtime = 0
+                live.append({
+                    "run": str(data.get("run") or "…"),
+                    "gen": int(data.get("gen") or 0),
+                    "total": int(data.get("total") or 0),
+                    "source": str(data.get("source") or status),
+                    "map": str(data.get("map") or ""),
+                    "best": float(data.get("best") or 0.0),
+                    "status_path": path,
+                    "pid": int(pid),
+                    "mtime": mtime,
+                })
+        live.sort(key=lambda job: job["mtime"])
+        self._live_jobs_cache = live
+        self._live_jobs_t = now
+        return list(live)
 
     def _panel_for_run(self, run_id):
         """Training panel for a finished run: its job file, else its checkpoints."""
@@ -2152,12 +2455,7 @@ class Renderer:
         folder = os.path.join("data", "jobs")
         if not os.path.isdir(folder):
             return []
-        live = set()
-        for job in getattr(self, "_train_jobs", []):
-            proc = job.get("proc")
-            path = job.get("status")
-            if proc is not None and proc.poll() is None and path:
-                live.add(os.path.abspath(path))
+        live = {job["status_path"] for job in self._live_jobs() if job.get("status_path")}
         found = []
         for name in os.listdir(folder):
             if not name.endswith(".json"):
@@ -2186,8 +2484,17 @@ class Renderer:
         return found
 
     def _watch_run(self):
-        """Run id of the newest training job that is still alive."""
-        for job in reversed(self._live_jobs()):
+        """Run id of the selected live job, else the newest live job."""
+        live = self._live_jobs()
+        selected = getattr(self, "_job_status", None)
+        if selected:
+            sel_abs = os.path.abspath(selected)
+            for job in live:
+                if job.get("status_path") == sel_abs:
+                    run = str(job.get("run") or "")
+                    if run not in ("", "…"):
+                        return run
+        for job in reversed(live):
             run = str(job.get("run") or "")
             if run not in ("", "…"):
                 return run
@@ -2344,20 +2651,23 @@ class Renderer:
         self._text(x0 + pad + 10, 44, f"run {panel['run']}", lbl, max_chars=40)
         btn_w, btn_h = 104, 20
         btn_x, btn_y = x0 + pw - pad - btn_w, 46
+        new_w = 84
+        new_x = btn_x - 8 - new_w
+        self._draw_rect(new_x, btn_y, new_w, btn_h, (0.12, 0.24, 0.20, 1.0))
+        self._draw_border(new_x, btn_y, new_w, btn_h, (0.30, 0.68, 0.50, 1.0))
+        self._text(new_x + 12, btn_y + 14, "NEW JOB", (0.58, 0.96, 0.76, 1.0), max_chars=10)
+        self._lib_hits.append((new_x, btn_y, new_w, btn_h, "newjob", None))
         watch_w = 88
-        training_live = any(
-            job.get("proc") is not None and job["proc"].poll() is None
-            for job in getattr(self, "_train_jobs", [])
-        )
+        training_live = bool(self._live_jobs())
         if training_live:
             stop_w = 64
-            stop_x = btn_x - 8 - stop_w
+            stop_x = new_x - 8 - stop_w
             self._draw_rect(stop_x, btn_y, stop_w, btn_h, (0.32, 0.12, 0.14, 1.0))
             self._draw_border(stop_x, btn_y, stop_w, btn_h, (0.90, 0.35, 0.38, 1.0))
             self._text(stop_x + 12, btn_y + 14, "STOP", (1.0, 0.62, 0.58, 1.0), max_chars=6)
             self._lib_hits.append((stop_x, btn_y, stop_w, btn_h, "stop", None))
         if training_live:
-            watch_x = btn_x - 8 - 64 - 8 - watch_w
+            watch_x = new_x - 8 - 64 - 8 - watch_w
             if self.watching:
                 self._draw_rect(watch_x, btn_y, watch_w, btn_h, (0.14, 0.22, 0.32, 1.0))
                 self._draw_border(watch_x, btn_y, watch_w, btn_h, (0.55, 0.82, 0.95, 1.0))
@@ -2400,23 +2710,31 @@ class Renderer:
         col2 = x0 + pad + cw // 2 + 4
         self._text(x0 + pad + 10, y + 18, "GENERATION", lbl, max_chars=14)
         self._text(x0 + pad + 10, y + 36, f"{panel['gen']}/{panel['total']}", val, max_chars=14, font=glut.GLUT_BITMAP_9_BY_15)
-        self._text(col2, y + 18, "BEST FITNESS", lbl, max_chars=16)
+        self._text(col2, y + 18, "BEST SCORE", lbl, max_chars=16)
         self._text(col2, y + 36, f"{panel['best']:.3f}", (0.30, 0.92, 0.60, 1.0), max_chars=14, font=glut.GLUT_BITMAP_9_BY_15)
-        self._text(x0 + pad + 10, y + 62, "BEST DEPS", lbl, max_chars=14)
-        self._text(x0 + pad + 10, y + 80, f"{panel['deps']:.2f}", val, max_chars=14)
-        self._text(col2, y + 62, "BEST RMSD", lbl, max_chars=14)
+        self._text(x0 + pad + 10, y + 62, "MSE", lbl, max_chars=14)
+        self._text(x0 + pad + 10, y + 80, f"{panel['deps']:.4f}", val, max_chars=14)
+        self._text(col2, y + 62, "ERROR", lbl, max_chars=14)
         self._text(col2, y + 80, f"{panel['rmsd']:.3f}", (0.98, 0.82, 0.35, 1.0), max_chars=14)
-        self._text(x0 + pad + 10, y + 100, f"pop {panel['pmin']:.2f} … {panel['pmax']:.2f}", lbl, max_chars=36)
+        self._text(x0 + pad + 10, y + 100, f"silent field {_silent_baseline_score():.3f}", lbl, max_chars=36)
 
         hist = panel["hist"]
         best_s = [h[1] for h in hist]
         deps_s = [h[2] for h in hist]
         rmsd_s = [h[3] for h in hist]
-        min_s = [h[4] for h in hist]
-        max_s = [h[5] for h in hist]
         rows_for_range = self._indexed_gens(panel["run"], hist)
         self._gen_rows = rows_for_range
-        if rows_for_range and self._playing_path:
+        if self.watching and rows_for_range and panel["run"] == self._watch_run():
+            self._gen_sel = len(rows_for_range) - 1
+            self._gen_follow_sel = True
+            self._gen_user_moved = False
+            self._gen_jump_end = False
+        elif rows_for_range and getattr(self, "_gen_jump_end", False):
+            self._gen_sel = len(rows_for_range) - 1
+            self._gen_scroll = max(0, len(rows_for_range) - 10)
+            self._gen_follow_sel = True
+            self._gen_jump_end = False
+        elif rows_for_range and self._playing_path:
             for i, row in enumerate(rows_for_range):
                 if row["path"] == self._playing_path:
                     if self._gen_sel != i and not getattr(self, "_gen_user_moved", False):
@@ -2449,18 +2767,21 @@ class Renderer:
         fit_h = 168
         self._draw_rect(x0 + pad, y, cw, fit_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(x0 + pad, y, cw, fit_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(x0 + pad + 10, y + 16, "BEST FITNESS", lbl, max_chars=16)
-        self._text(x0 + pad + 130, y + 16, "best", (0.20, 0.82, 0.95, 1.0), max_chars=6)
-        self._text(x0 + pad + 178, y + 16, "pop max", (0.30, 0.92, 0.60, 1.0), max_chars=8)
-        self._text(x0 + pad + 250, y + 16, "pop min", (0.55, 0.62, 0.74, 1.0), max_chars=8)
+        self._text(x0 + pad + 10, y + 16, "SCORE", lbl, max_chars=16)
+        self._text(x0 + pad + 130, y + 16, "score", (0.20, 0.82, 0.95, 1.0), max_chars=6)
+        self._text(x0 + pad + 200, y + 16, "silent", (0.98, 0.82, 0.35, 1.0), max_chars=8)
         gx, gy, gw, gh = x0 + pad + 10, y + 26, cw - 20, fit_h - 44
         if best_s:
-            lo = min(min_s + best_s + max_s)
-            hi = max(min_s + best_s + max_s)
+            # Score per generation against the do-nothing field (gold line).
+            # Above the gold line the field computes the difference; below it, it does not.
+            silent_ref = _silent_baseline_score()
+            lo = min(best_s + [silent_ref])
+            hi = max(best_s + [silent_ref])
             pad_y = 0.05 * (hi - lo + 1e-6)
-            self._sparkline(gx, gy, gw, gh, best_s, lo - pad_y, hi + pad_y, (0.20, 0.82, 0.95, 0.95))
-            self._sparkline(gx, gy, gw, gh, max_s, lo - pad_y, hi + pad_y, (0.30, 0.92, 0.60, 0.9), fill_bg=False)
-            self._sparkline(gx, gy, gw, gh, min_s, lo - pad_y, hi + pad_y, (0.55, 0.62, 0.74, 0.9), fill_bg=False)
+            self._sparkline(gx, gy, gw, gh, [silent_ref] * len(best_s), lo - pad_y, hi + pad_y,
+                            (0.98, 0.82, 0.35, 0.9))
+            self._sparkline(gx, gy, gw, gh, best_s, lo - pad_y, hi + pad_y,
+                            (0.20, 0.82, 0.95, 0.95), fill_bg=False)
             self._mark_hist_range(gx, gy, gw, gh, len(best_s), i0, i1)
 
         y += fit_h + 10
@@ -2468,18 +2789,20 @@ class Renderer:
         box_h = 110
         self._draw_rect(x0 + pad, y, half, box_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(x0 + pad, y, half, box_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(x0 + pad + 8, y + 16, "DEPS / PAD", lbl, max_chars=12)
+        self._text(x0 + pad + 8, y + 16, "MSE (LOSS)", lbl, max_chars=12)
         if deps_s:
             dx, dy, dw, dh = x0 + pad + 8, y + 24, half - 16, box_h - 42
-            self._sparkline(dx, dy, dw, dh, deps_s, 0.0, 1.0, (0.30, 0.92, 0.60, 0.95))
+            dmax = max(0.05, max(deps_s) * 1.1)
+            self._sparkline(dx, dy, dw, dh, deps_s, 0.0, dmax, (0.30, 0.92, 0.60, 0.95))
             self._mark_hist_range(dx, dy, dw, dh, len(deps_s), i0, i1)
         rx = x0 + pad + half + 8
         self._draw_rect(rx, y, half, box_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(rx, y, half, box_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(rx + 8, y + 16, "MEAN RMSD", lbl, max_chars=12)
+        self._text(rx + 8, y + 16, "MEAN ERROR", lbl, max_chars=12)
         if rmsd_s:
             mx, my, mw, mh = rx + 8, y + 24, half - 16, box_h - 42
-            self._sparkline(mx, my, mw, mh, rmsd_s, 0.0, max(8.0, max(rmsd_s)), (0.98, 0.82, 0.35, 0.95))
+            emax = max(0.05, max(rmsd_s) * 1.1)
+            self._sparkline(mx, my, mw, mh, rmsd_s, 0.0, emax, (0.98, 0.82, 0.35, 0.95))
             self._mark_hist_range(mx, my, mw, mh, len(rmsd_s), i0, i1)
 
         y += box_h + 10
@@ -2488,7 +2811,7 @@ class Renderer:
         table_h = 36 + 18 * vis
         self._draw_rect(x0 + pad, y, cw, table_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(x0 + pad, y, cw, table_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(x0 + pad + 10, y + 16, "BEST GENOME", lbl, max_chars=14)
+        self._text(x0 + pad + 10, y + 16, "CHECKPOINTS", lbl, max_chars=14)
         if rows:
             g0 = shown[0]["gen"] if shown else rows[0]["gen"]
             g1 = shown[-1]["gen"] if shown else rows[-1]["gen"]
@@ -2506,8 +2829,8 @@ class Renderer:
             mark = (0.30, 0.92, 0.60, 1.0) if playing else val
             self._text(x0 + pad + 10, yy, f"{row['gen']:>3}", mark, max_chars=4)
             self._text(x0 + pad + 48, yy, row["gene"], mark, max_chars=12)
-            self._text(x0 + pad + 168, yy, f"{row['fit']:.2f}", val, max_chars=8)
-            self._text(x0 + pad + 250, yy, f"d {row['deps']:.2f}", lbl, max_chars=8)
+            self._text(x0 + pad + 168, yy, f"{row['fit']:.3f}", val, max_chars=8)
+            self._text(x0 + pad + 250, yy, f"mse {row['deps']:.3f}", lbl, max_chars=10)
             self._text(x0 + pad + 330, yy, f"r {row['rmsd']:.2f}", (0.98, 0.82, 0.35, 1.0), max_chars=8)
         if len(rows) > vis:
             track_x = x0 + pad + cw - 10
@@ -2555,15 +2878,12 @@ class Renderer:
 
         # Header
         self._draw_rect(pad, 14, 3, 30, (0.18, 0.85, 0.95, 1.0))
-        self._text(pad + 10, 27, "CARGO LATTICE", (0.92, 0.96, 1.0, 1.0), max_chars=24, font=glut.GLUT_BITMAP_9_BY_15)
+        self._text(pad + 10, 27, "FIELD LATTICE", (0.92, 0.96, 1.0, 1.0), max_chars=24, font=glut.GLUT_BITMAP_9_BY_15)
         self._text(pad + 10, 44, f"GENE {self.gene_label}", (0.55, 0.95, 0.72, 1.0), max_chars=24, font=glut.GLUT_BITMAP_9_BY_15)
         self._text(pad + 10, 60, self.model_label, (0.50, 0.64, 0.80, 1.0), max_chars=32)
         save_x = pw - pad - 58
         train_x = save_x - 8 - 64
-        training = any(
-            job.get("proc") is not None and job["proc"].poll() is None
-            for job in getattr(self, "_train_jobs", [])
-        )
+        training = bool(self._live_jobs())
         if training:
             self._text(train_x, 40, "TRAINING", (0.55, 0.82, 1.0, 1.0), max_chars=10)
         else:
@@ -2580,19 +2900,16 @@ class Renderer:
         # Extract live telemetry
         fps = logger.get_fps() if logger else 0.0
         rmsd = float(simulation_data.get('rmsd', 0.0)) if simulation_data else 0.0
-        deps = int(simulation_data.get('deposits', 0)) if simulation_data else 0
+        cathode = float(simulation_data.get('cathode', 0.0)) if simulation_data else 0.0
+        target = float(simulation_data.get('target', 0.0)) if simulation_data else 0.0
+        anode_a = float(simulation_data.get('anode_a', 0.0)) if simulation_data else 0.0
+        anode_b = float(simulation_data.get('anode_b', 0.0)) if simulation_data else 0.0
         tick = int(simulation_data.get('tick', 0)) if simulation_data else 0
-        snr, align, struct_frac, ac = 0.0, 0.0, 0.0, 0.0
-        if simulation_data and simulation_data.get('hidden_channels') is not None:
-            hc = simulation_data['hidden_channels']
-            if hc.numel() > 0:
-                snr, align, struct_frac, ac = self._field_signal_metrics(
-                    hc[0].detach(), simulation_data.get('dest_mask'),
-                )
-
-        rmsd_vals = [t[0] for t in self.trace]
-        align_vals = [t[1] for t in self.trace]
-        snr_vals = [t[2] for t in self.trace]
+        err_vals = [t[0] for t in self.trace]
+        cathode_vals = [t[1] for t in self.trace]
+        target_vals = [t[2] for t in self.trace]
+        anode_a_vals = [t[3] if len(t) > 3 else 0.0 for t in self.trace]
+        anode_b_vals = [t[4] if len(t) > 4 else 0.0 for t in self.trace]
         cursor = self.trace_pos
 
         # Telemetry card (2x2 metric grid)
@@ -2603,12 +2920,13 @@ class Renderer:
         col2 = pad + cw // 2 + 4
         lbl_col = (0.48, 0.58, 0.72, 1.0)
         val_col = (0.92, 0.95, 1.0, 1.0)
-        dep_col = (0.30, 0.92, 0.60, 1.0) if deps > 0 else (0.70, 0.76, 0.84, 1.0)
+        match = abs(cathode - target) < 0.05
+        dep_col = (0.30, 0.92, 0.60, 1.0) if match else (0.98, 0.82, 0.35, 1.0)
 
-        self._text(pad + 10, y + 18, "DEPOSITS", lbl_col, max_chars=14)
-        self._text(pad + 10, y + 36, f"{deps}", dep_col, max_chars=14, font=glut.GLUT_BITMAP_9_BY_15)
-        self._text(col2, y + 18, "RMSD", lbl_col, max_chars=14)
-        self._text(col2, y + 36, f"{rmsd:.2f}", (0.98, 0.82, 0.35, 1.0), max_chars=14, font=glut.GLUT_BITMAP_9_BY_15)
+        self._text(pad + 10, y + 18, "CATHODE", lbl_col, max_chars=14)
+        self._text(pad + 10, y + 36, f"{cathode:+.3f}", dep_col, max_chars=14, font=glut.GLUT_BITMAP_9_BY_15)
+        self._text(col2, y + 18, "TARGET", lbl_col, max_chars=14)
+        self._text(col2, y + 36, f"{target:+.3f}", (0.98, 0.82, 0.35, 1.0), max_chars=14, font=glut.GLUT_BITMAP_9_BY_15)
 
         self._text(pad + 10, y + 60, "EP TICK", lbl_col, max_chars=14)
         self._text(pad + 10, y + 77, f"{tick}", val_col, max_chars=14)
@@ -2620,53 +2938,62 @@ class Renderer:
         spark_h = 150
         self._draw_rect(pad, y, cw, spark_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(pad, y, cw, spark_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(pad + 10, y + 16, "RMSD TRACE", lbl_col, max_chars=16)
-        n_frames = len(rmsd_vals)
-        self._text(pad + cw - 92, y + 16, f"frame {cursor + 1}/{max(1, n_frames)}", (0.42, 0.52, 0.66, 1.0), max_chars=16)
+        self._text(pad + 10, y + 16, "ERROR TRACE", lbl_col, max_chars=16)
+        n_frames = len(err_vals)
+        self._text(pad + cw - 92, y + 16, f"tick {cursor + 1}/{max(1, n_frames)}", (0.42, 0.52, 0.66, 1.0), max_chars=16)
         gx, gy, gw, gh = pad + 10, y + 24, cw - 20, spark_h - 32
-        ymax = max(8.0, max(rmsd_vals) if rmsd_vals else 8.0)
-        self._sparkline(gx, gy, gw, gh, rmsd_vals, 0.0, ymax, (0.20, 0.82, 0.95, 0.95), cursor=cursor)
+        ymax = max(0.25, max(err_vals) if err_vals else 0.25)
+        self._sparkline(gx, gy, gw, gh, err_vals, 0.0, ymax, (0.98, 0.45, 0.40, 0.95), cursor=cursor)
 
-        # Field structure vs noise (replaces the peak-h bar).
+        # Anode drives, cathode readout, and target, tick by tick.
         y += spark_h + 10
         fld_h = 250
         self._draw_rect(pad, y, cw, fld_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(pad, y, cw, fld_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(pad + 10, y + 18, "FIELD STRUCTURE", lbl_col, max_chars=18)
-        snr_col = (0.30, 0.92, 0.60, 1.0) if snr > 0.0 else (0.95, 0.55, 0.40, 1.0)
-        self._text(pad + cw - 78, y + 18, f"{snr:+.1f} dB", snr_col, max_chars=10)
-        self._text(pad + 10, y + 38, f"align {align:+.2f}", val_col, max_chars=14)
-        self._text(col2, y + 38, f"ac1 {ac:+.2f}", val_col, max_chars=14)
-        bx, by, bw, bh = pad + 10, y + 50, cw - 20, 12
-        self._draw_rect(bx, by, bw, bh, (0.55, 0.22, 0.28, 1.0))
-        self._draw_rect(bx, by, bw * max(0.0, min(1.0, struct_frac)), bh, (0.20, 0.78, 0.86, 1.0))
-        self._text(pad + 10, y + 76, "smooth", (0.20, 0.78, 0.86, 1.0), max_chars=8)
-        self._text(pad + cw - 52, y + 76, "speckle", (0.85, 0.45, 0.48, 1.0), max_chars=8)
-        self._text(pad + 10, y + 96, "ALIGN", lbl_col, max_chars=8)
-        self._sparkline(pad + 64, y + 84, cw - 74, 64, align_vals, -1.0, 1.0, (0.95, 0.78, 0.28, 0.95), cursor=cursor)
-        self._text(pad + 10, y + 168, "SNR", lbl_col, max_chars=8)
-        self._sparkline(pad + 64, y + 156, cw - 74, 64, snr_vals, -20.0, 20.0, (0.30, 0.90, 0.62, 0.95), cursor=cursor)
-        self._text(pad + 10, y + 234, "align = corr(h, -dist to dest)    ac1 = neighbor correlation", (0.42, 0.52, 0.66, 1.0), max_chars=58)
+        self._text(pad + 10, y + 18, "ANODES & CATHODE", lbl_col, max_chars=18)
+        self._text(pad + cw - 92, y + 18, f"err {abs(cathode - target):.3f}", val_col, max_chars=12)
+        q_w = (cw - 20) // 4
+        self._text(pad + 10, y + 38, f"A {anode_a:+.2f}", (0.35, 0.92, 0.96, 1.0), max_chars=10)
+        self._text(pad + 10 + q_w, y + 38, f"B {anode_b:+.2f}", (0.95, 0.55, 0.15, 1.0), max_chars=10)
+        self._text(pad + 10 + 2 * q_w, y + 38, f"C {cathode:+.2f}", (0.98, 0.35, 0.78, 1.0), max_chars=10)
+        self._text(pad + 10 + 3 * q_w, y + 38, f"T {target:+.2f}", (0.98, 0.82, 0.35, 1.0), max_chars=10)
+        ax, ay, aw, ah = pad + 10, y + 48, cw - 20, fld_h - 68
+        self._draw_rect(ax, ay, aw, ah, (0.045, 0.06, 0.09, 1.0))
+        self._sparkline(ax, ay, aw, ah, [0.0, 0.0], -1.0, 1.0, (0.20, 0.25, 0.32, 0.9), fill_bg=False)
+        self._sparkline(ax, ay, aw, ah, anode_a_vals, -1.0, 1.0, (0.35, 0.92, 0.96, 0.90), fill_bg=False, cursor=cursor)
+        self._sparkline(ax, ay, aw, ah, anode_b_vals, -1.0, 1.0, (0.95, 0.55, 0.15, 0.90), fill_bg=False, cursor=cursor)
+        self._sparkline(ax, ay, aw, ah, target_vals, -1.0, 1.0, (0.98, 0.82, 0.35, 0.90), fill_bg=False, cursor=cursor)
+        self._sparkline(ax, ay, aw, ah, cathode_vals, -1.0, 1.0, (0.98, 0.35, 0.78, 0.98), fill_bg=False, cursor=cursor)
+        self._text(pad + 10, y + fld_h - 12, "-1 .. +1 (zero line in gray)", (0.42, 0.52, 0.66, 1.0), max_chars=30)
 
-        # Legend card with colored swatches
+        # Legend card with colored swatches (2 columns)
         y += fld_h + 8
-        leg_h = 112
+        leg_h = 98
         self._draw_rect(pad, y, cw, leg_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(pad, y, cw, leg_h, (0.16, 0.22, 0.32, 1.0))
         self._text(pad + 10, y + 16, "LEGEND", lbl_col, max_chars=14)
         legend_items = [
-            ((0.98, 0.78, 0.18, 1.0), "Cargo"),
-            ((0.35, 0.92, 0.96, 1.0), "Source"),
-            ((0.98, 0.35, 0.78, 1.0), "Dest"),
-            ((0.96, 0.40, 0.36, 1.0), "Field h > 0"),
-            ((0.42, 0.52, 0.98, 1.0), "Field h < 0"),
-            ((1.0, 0.86, 0.20, 1.0), "Disturbance"),
-            ((0.15, 0.95, 0.55, 1.0), "Gradient"),
+            ((0.35, 0.92, 0.96, 1.0), "Anode +", True),
+            ((0.95, 0.55, 0.15, 1.0), "Anode -", True),
+            ((0.98, 0.35, 0.78, 1.0), "Cathode", True),
+            ((0.96, 0.40, 0.36, 1.0), "Field h0 > 0", self.hidden_view_enabled),
+            ((0.42, 0.52, 0.98, 1.0), "Field h0 < 0", self.hidden_view_enabled),
+            ((0.22, 0.92, 0.58, 1.0), "Field h1 > 0", self.h1_view_enabled),
+            ((0.95, 0.68, 0.20, 1.0), "Field h1 < 0", self.h1_view_enabled),
+            ((1.0, 0.86, 0.20, 1.0), "Activity |dh|", self.disturbance_view_enabled),
+            ((0.15, 0.95, 0.55, 1.0), "Gradient", self.gradient_view_enabled),
+            ((0.72, 0.48, 1.00, 1.0), "Flux", self.flux_view_enabled),
         ]
-        for idx, (col, name) in enumerate(legend_items):
-            row_y = y + 22 + idx * 12
-            self._draw_rect(pad + 12, row_y, 9, 9, col)
-            self._text(pad + 28, row_y + 9, name, (0.82, 0.87, 0.94, 1.0), max_chars=26)
+        half_n = (len(legend_items) + 1) // 2
+        for idx, (col, name, enabled) in enumerate(legend_items):
+            col_i = idx // half_n
+            row_i = idx % half_n
+            rx = pad + 12 + col_i * (cw // 2)
+            row_y = y + 24 + row_i * 14
+            swatch = col if enabled else (0.28, 0.32, 0.38, 1.0)
+            ink = (0.82, 0.87, 0.94, 1.0) if enabled else (0.36, 0.42, 0.50, 1.0)
+            self._draw_rect(rx, row_y, 9, 9, swatch)
+            self._text(rx + 14, row_y + 9, name, ink, max_chars=16)
 
         self._render_train_panel(window_width, window_height)
         if self.watching and self._watch_label:
@@ -2674,17 +3001,14 @@ class Renderer:
             ly = self.top_margin + 4
             self._draw_rect(lx, ly, 8 * len(self._watch_label) + 16, 18, (0.05, 0.065, 0.095, 0.82))
             self._text(lx + 8, ly + 13, self._watch_label, (0.92, 0.96, 1.0, 1.0), max_chars=32)
-        cargo_n = 0
-        if simulation_data and simulation_data.get("cargo") is not None:
-            cargo_n = int((simulation_data["cargo"] > 0.5).sum().item())
-        self._render_transport(cargo_n)
+        self._render_transport(anode_a, anode_b)
 
         # Controls footer
         y += leg_h + 14
         if y + 56 <= window_height:
-            self._text(pad + 4, y + 10, "Q  Field     D  Disturbance", (0.48, 0.56, 0.68, 1.0), max_chars=32)
-            self._text(pad + 4, y + 25, "G  Gradient    +/- cargo", (0.48, 0.56, 0.68, 1.0), max_chars=32)
-            self._text(pad + 4, y + 40, "R  Reset     ESC Quit", (0.48, 0.56, 0.68, 1.0), max_chars=32)
+            self._text(pad + 4, y + 10, "Q  h0        W  h1", (0.48, 0.56, 0.68, 1.0), max_chars=32)
+            self._text(pad + 4, y + 25, "D  Activity  G  Gradient", (0.48, 0.56, 0.68, 1.0), max_chars=32)
+            self._text(pad + 4, y + 40, "F  Flux      R  Reset  ESC Quit", (0.48, 0.56, 0.68, 1.0), max_chars=32)
 
         glMatrixMode(GL_PROJECTION)
         glPopMatrix()
@@ -2692,8 +3016,8 @@ class Renderer:
         glPopMatrix()
         glPopAttrib()
 
-    def render(self, terrain, topology, cargo, hidden_channels=None, source_mask=None, dest_mask=None):
-        """RGBA: dim lattice, yellow cargo, cyan source, magenta dest; optional hidden tint."""
+    def render(self, terrain, topology, cargo, hidden_channels=None, source_mask=None, dest_mask=None, anode_value=None, cnn=None):
+        """RGBA: field tint, anode drive on the anode cells. Rings are drawn by the viewer."""
         image = torch.zeros((4, self.world_size, self.world_size), device=device, dtype=torch.float32)
         # Dim background for live lattice
         image[0] = 0.08 * topology
@@ -2701,15 +3025,8 @@ class Renderer:
         image[2] = 0.10 * topology
         image[3] = 1.0
 
-        # Source and dest stay a dark cell. Rings are drawn on top in the viewer.
+        # The cathode cell shows the field. The anode cells show the driven value.
         landmark = torch.zeros((self.world_size, self.world_size), dtype=torch.bool, device=device)
-        if source_mask is not None:
-            landmark = landmark | (source_mask > 0.5)
-        if dest_mask is not None:
-            landmark = landmark | (dest_mask > 0.5)
-        if bool(landmark.any().item()):
-            for channel, value in enumerate((0.035, 0.04, 0.055)):
-                image[channel] = torch.where(landmark, torch.full_like(image[channel], value), image[channel])
 
         if hidden_channels is not None and self.hidden_view_enabled and HIDDEN_CHANNELS >= 1:
             # Coral where h > 0, periwinkle where h < 0. Sqrt lifts shallow slopes off black.
@@ -2725,21 +3042,60 @@ class Renderer:
                 mixed = (image[channel] * keep + src * strength).clamp(0.0, 1.0)
                 image[channel] = torch.where(open_cell, mixed, image[channel])
 
+        if hidden_channels is not None and self.h1_view_enabled and hidden_channels.shape[0] >= 2:
+            # Mint where h1 > 0, amber where h1 < 0. Softer blend when overlaid on h0.
+            h1 = hidden_channels[1]
+            mag = torch.sqrt(torch.clamp(h1.abs(), 0.0, 1.0))
+            gain = 0.55 if self.hidden_view_enabled else 0.88
+            strength = (gain * mag).clamp(0.0, 1.0)
+            red = torch.where(h1 >= 0, torch.full_like(h1, 0.22), torch.full_like(h1, 0.95))
+            green = torch.where(h1 >= 0, torch.full_like(h1, 0.92), torch.full_like(h1, 0.68))
+            blue = torch.where(h1 >= 0, torch.full_like(h1, 0.58), torch.full_like(h1, 0.20))
+            keep = 1.0 - strength
+            open_cell = ~landmark
+            for channel, src in enumerate((red, green, blue)):
+                mixed = (image[channel] * keep + src * strength).clamp(0.0, 1.0)
+                image[channel] = torch.where(open_cell, mixed, image[channel])
+
+        if source_mask is not None:
+            on_anode = source_mask > 0.5
+            drive = anode_value if anode_value is not None else torch.zeros_like(source_mask)
+            mag = drive.abs().clamp(0.0, 1.0)
+            pos = drive >= 0
+            red = torch.where(pos, torch.full_like(drive, 0.20), torch.full_like(drive, 0.95))
+            green = torch.where(pos, torch.full_like(drive, 0.90), torch.full_like(drive, 0.55))
+            blue = torch.where(pos, torch.full_like(drive, 0.96), torch.full_like(drive, 0.15))
+            strength = (0.45 + 0.50 * mag).clamp(0.0, 1.0)
+            keep = 1.0 - strength
+            for channel, src in enumerate((red, green, blue)):
+                mixed = (image[channel] * keep + src * strength).clamp(0.0, 1.0)
+                image[channel] = torch.where(on_anode, mixed, image[channel])
+
         open_cell = torch.ones((self.world_size, self.world_size), dtype=torch.bool, device=device)
         if cargo is not None:
             open_cell = open_cell & (cargo <= 0.5)
         if source_mask is not None:
             open_cell = open_cell & (source_mask <= 0.5)
-        if dest_mask is not None:
-            open_cell = open_cell & (dest_mask <= 0.5)
 
         if self.gradient_view_enabled and hidden_channels is not None and HIDDEN_CHANNELS >= 1:
-            h = hidden_channels[0]
-            padded = torch.nn.functional.pad(h, (1, 1, 1, 1))
-            gx = (padded[1:-1, 2:] - padded[1:-1, :-2]) * 0.5
-            gy = (padded[2:, 1:-1] - padded[:-2, 1:-1]) * 0.5
-            sloped = open_cell & ((gx * gx + gy * gy) > 1e-8)
-            self._tint_cells(image, sloped, (0.15, 0.95, 0.55), 0.40)
+            sloped = torch.zeros((self.world_size, self.world_size), dtype=torch.bool, device=device)
+            for c in self._active_field_channels(int(hidden_channels.shape[0])):
+                h = hidden_channels[c]
+                padded = torch.nn.functional.pad(h, (1, 1, 1, 1))
+                gx = (padded[1:-1, 2:] - padded[1:-1, :-2]) * 0.5
+                gy = (padded[2:, 1:-1] - padded[:-2, 1:-1]) * 0.5
+                sloped = sloped | ((gx * gx + gy * gy) > 1e-8)
+            self._tint_cells(image, open_cell & sloped, (0.15, 0.95, 0.55), 0.40)
+
+        if self.flux_view_enabled and hidden_channels is not None and cnn is not None:
+            flux = self._compute_flux(hidden_channels, cnn)
+            if flux is not None:
+                jx, jy = flux
+                mag = torch.sqrt(jx * jx + jy * jy)
+                peak = float(mag.max().item())
+                if peak > 1e-6:
+                    active = open_cell & (mag > 0.15 * peak)
+                    self._tint_cells(image, active, (0.72, 0.48, 1.0), 0.35)
 
         if self.disturbance_view_enabled:
             trail = self._disturbance_map()
@@ -2758,7 +3114,7 @@ class Renderer:
 
     def _tint_cells(self, image, mask, rgb, alpha):
         """Blend a solid color over masked cells so the field stays visible."""
-        if mask is None or not bool(mask.any().item()):
+        if mask is None:
             return
         keep = 1.0 - float(alpha)
         for channel, value in enumerate(rgb):
@@ -2768,8 +3124,8 @@ class Renderer:
     def _setup_opengl(self):
         self.texture_id = glGenTextures(1)
         glBindTexture(GL_TEXTURE_2D, self.texture_id)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
 
@@ -2779,61 +3135,104 @@ class Renderer:
         from config import DEVICE_TYPE
         if image_tensor.device.type != 'cuda' and image_tensor.device.type != DEVICE_TYPE:
             image_tensor = image_tensor.to(device)
-        if PIXEL_SCALE_FACTOR > 1:
-            image_tensor = image_tensor.repeat_interleave(PIXEL_SCALE_FACTOR, dim=1).repeat_interleave(PIXEL_SCALE_FACTOR, dim=2)
-        image_np = (image_tensor.clamp(0, 1) * PIXEL_SCALE).permute(1, 2, 0).byte().cpu().numpy()
+        # The viewport magnifies the lattice. Uploading a PIXEL_SCALE_FACTOR copy
+        # just to stretch it was a full GPU flush of a 20× larger image.
+        image_np = (image_tensor.clamp(0, 1) * PIXEL_SCALE).permute(1, 2, 0).contiguous().byte().cpu().numpy()
+        height, width = int(image_np.shape[0]), int(image_np.shape[1])
         glBindTexture(GL_TEXTURE_2D, self.texture_id)
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, self.render_size, self.render_size, 0, GL_RGBA, GL_UNSIGNED_BYTE, image_np)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image_np)
+
+    def _draw_vector_arrows(self, dx_grid, dy_grid, width, height, min_mag, scale_mag, rgb):
+        mag = np.sqrt(dx_grid * dx_grid + dy_grid * dy_grid)
+        sel = mag >= min_mag
+        if not np.any(sel):
+            return
+        dx = dx_grid[sel]
+        dy = dy_grid[sel]
+        mag = mag[sel]
+        amp = np.minimum(1.0, mag / max(1e-6, scale_mag))
+        ux = dx / mag
+        uy = dy / mag
+        cell = 2.0 / float(width)
+        length = (0.42 * cell) * (0.28 + 0.72 * amp)
+        ys, xs = np.nonzero(sel)
+        cx = (xs + 0.5) / float(width) * 2.0 - 1.0
+        cy = (ys + 0.5) / float(height) * 2.0 - 1.0
+        x1 = cx + ux * length
+        y1 = cy + uy * length
+        head = length * 0.38
+        wing = length * 0.32
+        bx = x1 - ux * head
+        by = y1 - uy * head
+        px = uy * wing
+        py = ux * wing
+        verts = np.empty((dx.shape[0], 6, 2), dtype=np.float32)
+        verts[:, 0, 0] = cx - ux * length * 0.25
+        verts[:, 0, 1] = cy - uy * length * 0.25
+        verts[:, 1, 0] = x1
+        verts[:, 1, 1] = y1
+        verts[:, 2, 0] = x1
+        verts[:, 2, 1] = y1
+        verts[:, 3, 0] = bx - px
+        verts[:, 3, 1] = by + py
+        verts[:, 4, 0] = x1
+        verts[:, 4, 1] = y1
+        verts[:, 5, 0] = bx + px
+        verts[:, 5, 1] = by - py
+        colors = np.empty((dx.shape[0], 6, 4), dtype=np.float32)
+        colors[..., 0] = rgb[0]
+        colors[..., 1] = rgb[1]
+        colors[..., 2] = rgb[2]
+        colors[..., 3] = (0.35 + 0.55 * amp)[:, None]
+        glDisable(GL_TEXTURE_2D)
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glLineWidth(1.5)
+        glEnableClientState(GL_VERTEX_ARRAY)
+        glEnableClientState(GL_COLOR_ARRAY)
+        glVertexPointer(2, GL_FLOAT, 0, verts)
+        glColorPointer(4, GL_FLOAT, 0, colors)
+        glDrawArrays(GL_LINES, 0, int(verts.shape[0] * 6))
+        glDisableClientState(GL_COLOR_ARRAY)
+        glDisableClientState(GL_VERTEX_ARRAY)
+        glLineWidth(1.0)
+        glColor4f(1.0, 1.0, 1.0, 1.0)
 
     def _render_gradient_arrows(self, simulation_data):
-        """Arrows along ∇h, pointing uphill. Length and brightness follow the slope."""
+        """Arrows along ∇h for the active field channel(s) (Q=h0, W=h1)."""
         if not self.gradient_view_enabled or not simulation_data:
             return
         hc = simulation_data.get("hidden_channels")
         if hc is None or hc.numel() == 0:
             return
-        h = hc[0].detach()
-        height, width = int(h.shape[0]), int(h.shape[1])
+        palette = ((0.55, 1.0, 0.72), (0.95, 0.85, 0.35))
+        for c in self._active_field_channels(int(hc.shape[0])):
+            h = hc[c].detach()
+            height, width = int(h.shape[0]), int(h.shape[1])
+            if height < 2 or width < 2:
+                continue
+            padded = torch.nn.functional.pad(h, (1, 1, 1, 1))
+            gx = ((padded[1:-1, 2:] - padded[1:-1, :-2]) * 0.5).cpu().numpy()
+            gy = ((padded[2:, 1:-1] - padded[:-2, 1:-1]) * 0.5).cpu().numpy()
+            self._draw_vector_arrows(gx, gy, width, height, 0.008, 0.08, palette[c % len(palette)])
+
+    def _render_flux_arrows(self, simulation_data):
+        """Arrows along the learned kernel's signal flux (Jx, Jy)."""
+        if not self.flux_view_enabled or not simulation_data:
+            return
+        flux = self._compute_flux(simulation_data.get("hidden_channels"), simulation_data.get("cnn"))
+        if flux is None:
+            return
+        jx, jy = flux
+        height, width = int(jx.shape[0]), int(jx.shape[1])
         if height < 2 or width < 2:
             return
-        padded = torch.nn.functional.pad(h, (1, 1, 1, 1))
-        gx = ((padded[1:-1, 2:] - padded[1:-1, :-2]) * 0.5).cpu().numpy()
-        gy = ((padded[2:, 1:-1] - padded[:-2, 1:-1]) * 0.5).cpu().numpy()
-        cell = 2.0 / float(width)
-        reach = 0.42 * cell
-        glDisable(GL_TEXTURE_2D)
-        glEnable(GL_BLEND)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-        glLineWidth(1.5)
-        glBegin(GL_LINES)
-        for y in range(height):
-            for x in range(width):
-                dx = float(gx[y, x])
-                dy = float(gy[y, x])
-                mag = (dx * dx + dy * dy) ** 0.5
-                if mag < 0.008:
-                    continue
-                amp = min(1.0, mag / 0.08)
-                inv = 1.0 / mag
-                ux, uy = dx * inv, dy * inv
-                length = reach * (0.28 + 0.72 * amp)
-                cx = (x + 0.5) / width * 2.0 - 1.0
-                cy = (y + 0.5) / height * 2.0 - 1.0
-                x0, y0 = cx - ux * length * 0.25, cy - uy * length * 0.25
-                x1, y1 = cx + ux * length, cy + uy * length
-                glColor4f(0.55, 1.0, 0.72, 0.35 + 0.55 * amp)
-                glVertex2f(x0, y0)
-                glVertex2f(x1, y1)
-                head = length * 0.38
-                wing = length * 0.32
-                bx, by = x1 - ux * head, y1 - uy * head
-                glVertex2f(x1, y1)
-                glVertex2f(bx - uy * wing, by + ux * wing)
-                glVertex2f(x1, y1)
-                glVertex2f(bx + uy * wing, by - ux * wing)
-        glEnd()
-        glLineWidth(1.0)
-        glColor4f(1.0, 1.0, 1.0, 1.0)
+        jx_np = jx.cpu().numpy()
+        jy_np = jy.cpu().numpy()
+        peak = float(np.sqrt(jx_np * jx_np + jy_np * jy_np).max())
+        if peak < 1e-6:
+            return
+        self._draw_vector_arrows(jx_np, jy_np, width, height, 0.08 * peak, 0.75 * peak, (0.78, 0.56, 1.0))
 
     def _cell_outline(self, cx, cy, half, rgb):
         glColor4f(rgb[0], rgb[1], rgb[2], 1.0)
@@ -2852,7 +3251,7 @@ class Renderer:
         return list(zip(xs.detach().cpu().tolist(), ys.detach().cpu().tolist()))
 
     def _render_markers(self, simulation_data):
-        """Square outline around each source and dest. The cell interior stays dark."""
+        """Square outline around each anode (cyan) and the cathode (magenta)."""
         if not simulation_data:
             return
         source = simulation_data.get("source_mask")
@@ -2899,9 +3298,30 @@ class Renderer:
         glTexCoord2f(0.0, 1.0); glVertex2f(-1.0, 1.0)
         glEnd()
         self._render_gradient_arrows(simulation_data)
+        self._render_flux_arrows(simulation_data)
         self._render_markers(simulation_data)
-        self.render_debug_info(simulation_data, env_coupling_on, replay_mode, current_best_cnn, logger)
+        self._draw_hud(simulation_data, env_coupling_on, replay_mode, current_best_cnn, logger)
         glutSwapBuffers()
+
+    def _draw_hud(self, simulation_data, env_coupling_on, replay_mode, current_best_cnn, logger):
+        """Redraw the side panels about ten times a second.
+
+        The panels are immediate-mode text. Rebuilding them on every tick was most of
+        the frame. The lattice itself still updates every tick.
+        """
+        now = time.time()
+        stale = now - getattr(self, "_hud_t", 0.0) >= 0.1
+        hud = getattr(self, "_hud_list", None)
+        if hud is None or stale:
+            if hud:
+                glDeleteLists(hud, 1)
+            hud = glGenLists(1)
+            glNewList(hud, GL_COMPILE)
+            self.render_debug_info(simulation_data, env_coupling_on, replay_mode, current_best_cnn, logger)
+            glEndList()
+            self._hud_list = hud
+            self._hud_t = now
+        glCallList(hud)
 
 
 def clear_saved_networks():
@@ -3049,6 +3469,35 @@ def rename_library_entry(entry_id, name):
     return clean
 
 
+def _load_matching_state(cnn, state):
+    """Load tensors that exist and match shape. Skip the rest so old checkpoints open."""
+    own = cnn.state_dict()
+    incoming = state.get("conv1.weight")
+    if (
+        torch.is_tensor(incoming)
+        and "conv1.weight" in own
+        and tuple(incoming.shape) != tuple(own["conv1.weight"].shape)
+    ):
+        print("Checkpoint input width doesn't match this network; leaving it randomly initialized")
+        cnn._weights_loaded = False
+        return 1
+    matched = {}
+    skipped = 0
+    for key, value in state.items():
+        if not torch.is_tensor(value) or key not in own:
+            continue
+        if tuple(value.shape) != tuple(own[key].shape):
+            skipped += 1
+            continue
+        matched[key] = value
+    if matched:
+        cnn.load_state_dict(matched, strict=False)
+        cnn._weights_loaded = True
+    if skipped:
+        print(f"Skipped {skipped} checkpoint tensors with a different shape")
+    return skipped
+
+
 def load_cnn_checkpoint(path):
     """Load ES-HyperNEAT genome, RL/HyperNEAT state_dict, or GA CPPN genome."""
     if str(path).endswith(".pkl"):
@@ -3070,16 +3519,19 @@ def load_cnn_checkpoint(path):
         for k in state_dict
     )
     if has_conv:
-        # Drop non-tensor extras (genome, fitness flags) before load_state_dict.
+        # Drop non-tensor extras and any tensor whose shape no longer matches
+        # (cargo/dest checkpoints have a different input width).
         tensor_state = {
             k: v for k, v in state_dict.items()
             if torch.is_tensor(v) and (k.startswith("conv1.") or k.startswith("conv2.") or k.startswith("cppn."))
         }
-        cnn.load_state_dict(tensor_state, strict=False)
+        _load_matching_state(cnn, tensor_state)
         return cnn
     # Genome-only / CPPN state
     tensor_state = {k: v for k, v in state_dict.items() if torch.is_tensor(v)}
-    cnn.load_genome(tensor_state if tensor_state else state_dict)
+    _load_matching_state(cnn, tensor_state if tensor_state else {})
+    if not tensor_state:
+        cnn.load_genome(state_dict)
     return cnn
 
 
@@ -3122,11 +3574,30 @@ def load_latest_cnn():
         return None
 
 
+def _pid_alive(pid):
+    """True when a POSIX process with this pid still exists."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
 def write_job_status(update, path=None):
     """Merge a training-job snapshot for the viewer. No-op outside a TRAIN job."""
+    explicit_path = path is not None
     path = path or os.environ.get("CARGO_JOB_STATUS")
     if not path:
         return
+    update = dict(update)
     data = {}
     if os.path.isfile(path):
         try:
@@ -3142,6 +3613,8 @@ def write_job_status(update, path=None):
         hist.append(row)
         hist.sort(key=lambda h: h[0])
         data["hist"] = hist
+    if not explicit_path and "pid" not in update and update.get("status") not in ("done", "stopped"):
+        data["pid"] = os.getpid()
     data.update(update)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -3291,16 +3764,399 @@ def _local_dest_dir(cy: int, cx: int, dest_xy, require_visible: bool = True) -> 
     return None
 
 
+def _place_split_dests(om, near, far):
+    """East dest at `near`, west dest at `far`. Both marks stay on.
+
+    The nearer dest is strictly closer, so a fixed hill from the source feeds only that one.
+    Arrival does not clear the field and does not change either mark.
+    """
+    H = om.world_size
+    sx, sy = int(om.source_xy[0]), int(om.source_xy[1])
+
+    def clamp_x(x, away):
+        x = int(max(0, min(H - 1, round(x))))
+        if x == sx:
+            x = min(H - 1, sx + 1) if away > 0 else max(0, sx - 1)
+        return x
+
+    nx = clamp_x(sx + abs(float(near)), 1)
+    fx = clamp_x(sx - abs(float(far)), -1)
+    if fx == nx:
+        fx = max(0, sx - 1) if nx > sx else min(H - 1, sx + 1)
+    om.dest_mask.zero_()
+    om.dest_mask[sy, nx] = 1.0
+    om.dest_mask[sy, fx] = 1.0
+    om.dest_xy = (nx, sy)
+    om.dest_pinned = True
+    om.reset_on_arrival = False
+    om.split_counts = True
+    om.dest_counts.zero_()
+
+
+def _split_balance(om):
+    """Score is the destination that received fewer pieces."""
+    ys, xs = torch.where(om.dest_mask > 0.5)
+    if ys.numel() == 0:
+        return 0.0
+    return float(om.dest_counts[ys, xs].min().item())
+
+
+def _split_count_label(om):
+    """Nearer dest's count, then the farther, for the viewer."""
+    ys, xs = torch.where(om.dest_mask > 0.5)
+    if ys.numel() < 2:
+        return None
+    sx, sy = int(om.source_xy[0]), int(om.source_xy[1])
+    rows = []
+    for i in range(int(ys.numel())):
+        y, x = int(ys[i].item()), int(xs[i].item())
+        dist = abs(x - sx) + abs(y - sy)
+        rows.append((dist, int(om.dest_counts[y, x].item())))
+    rows.sort()
+    return "/".join(str(count) for _dist, count in rows)
+
+
+def _run_split_episode(cnn, world_size, map_spec, collect_tick_data):
+    """One source, both dests on, field kept. Fitness is the smaller dest count."""
+    sim = Simulation(enable_debug=False, world_size=world_size)
+    om = sim.organism_manager
+    if hasattr(cnn, "reset"):
+        cnn.reset()
+    om.cargo_cnn = cnn
+    om.freeze_orbit = True
+    _place_split_dests(om, map_spec["near"], map_spec["far"])
+    om.begin_episode()
+    om.reset_on_arrival = False
+    om.dest_pinned = True
+    budget = int(map_spec.get("ticks") or 0) or 48
+    rmsd_sum = 0.0
+    tick_data = []
+    for t in range(budget):
+        data = sim.update_simulation()
+        rmsd = float(data["rmsd"])
+        rmsd_sum += rmsd
+        if collect_tick_data and t % 10 == 0:
+            n_cargo = float(om.cargo.sum().item())
+            tick_data.append((t, rmsd, n_cargo, float(om.deposits), 0.0, n_cargo))
+    score = _split_balance(om)
+    mean_rmsd = rmsd_sum / max(1, budget)
+    total = int(om.deposits)
+    del sim
+    return score, total, mean_rmsd, tick_data
+
+
+def _eval_banner(world_size, max_time):
+    return (
+        f"Eval: world={world_size} pairs={len(ADDER_PAIRS)} "
+        f"ticks≤{_adder_ticks(world_size)} score=1-|cathode-(a-b)/2| "
+        f"layouts={CNN_FITNESS_LAYOUTS} fixed_seed={CNN_FITNESS_LAYOUT_SEED}"
+    )
+
+
+def _calm_field_init(cnn, scale=0.10):
+    """Field training ignores the CPPN and starts from a zero-bias random residual convolution."""
+    cnn.init_conv_without_cppn(scale)
+
+
+def train_field_difference(seed_path=None, steps=None, world_size=None, lr=3e-3, save_dir="data", curriculum=False, sens_only_steps=None):
+    """Fit the conv rule by backprop through the rollout.
+
+    Loss is the squared cathode error at the last tick only, so a weight is
+    credited for moving the signal on the way there. The target is (a−b)/2.
+    """
+    steps = int(CNN_TRAINING_EPOCHS if steps is None else steps)
+    sens_only = int(SENS_ONLY_STEPS if sens_only_steps is None else sens_only_steps)
+    world_size = int(TRAIN_WORLD_SIZE if world_size is None else world_size)
+    ticks = _adder_ticks(world_size)
+    baseline = _diffusion_baseline_score()
+    silent = _silent_baseline_score()
+    run_id = uuid.uuid4().hex[:4]
+    print(
+        f"Field training {run_id}: world={world_size} ticks={ticks} steps={steps} "
+        f"target=(a-b)/2  loss=PID({PID_KP:g},{PID_KI:g},{PID_KD:g}) over ticks + {TRAIN_SENS_WEIGHT:g} x sensitivity, "
+        f"{TRAIN_SENS_BASES} random base pairs x 3 per step"
+    )
+    print(
+        f"Held-out test: {HELDOUT_PAIR_COUNT} fixed random pairs (seed {HELDOUT_PAIR_SEED}). "
+        f"Average scores {baseline:.3f}. A silent field scores {silent:.3f} on the test set."
+    )
+    cnn = CargoCNN(device)
+    if seed_path and os.path.isfile(seed_path):
+        loaded = load_cnn_checkpoint(seed_path)
+        if getattr(loaded, "_weights_loaded", False):
+            cnn = loaded
+            print(f"Warm-started conv weights from {seed_path}")
+        else:
+            print(f"Seed {seed_path} does not match; starting from a random field network")
+            _calm_field_init(cnn)
+    else:
+        _calm_field_init(cnn)
+    cnn.train()
+    params = list(cnn.conv1.parameters()) + list(cnn.conv2.parameters())
+    opt = torch.optim.Adam(params, lr=float(lr))
+    om = CargoManager(world_size)
+    om.place_adder_ports()
+    train_rng = random.Random()
+    test_pairs = _heldout_pairs()
+    # Pool of persistent (a, b, field, age_ticks) states for long-horizon stability.
+    state_pool = []
+    best_score = -1.0
+    best_path = None
+    full_gap = int(om.adder_gap)
+    full_start, full_end = _adder_window(world_size, full_gap)
+    # Curriculum: the cathode starts next to the anodes, where the signal has
+    # only a few cells to cross, and moves out once the stage is solved.
+    stages = list(range(1, full_gap + 1)) if curriculum else [full_gap]
+    stage_i = 0
+    stage_steps = 0
+    print(
+        f"Curriculum gaps {stages} (full gap {full_gap}, window ticks {full_start}..{full_end}); "
+        f"a stage advances at score ≥ {CURRICULUM_ADVANCE:.2f}"
+    )
+    write_job_status({
+        "run": run_id,
+        "status": "running",
+        "gen": 0,
+        "total": steps,
+        "notes": f"target (a-b)/2, ticks {full_start}..{full_end}",
+    })
+    try:
+        for step in range(1, steps + 1):
+            gap = stages[stage_i]
+            om.place_adder_ports(gap)
+            stage_start, stage_end = _adder_window(world_size, gap)
+            opt.zero_grad(set_to_none=True)
+            losses = []
+            abs_err = []
+            sens_a_terms = []
+            sens_b_terms = []
+            d_a, d_b = [], []
+            # Each base pair is rolled out with a and with b nudged. All three are
+            # ordinary training pairs, and the differences between them are the
+            # sensitivity the cathode must show: d/da = +0.5, d/db = -0.5.
+            # After warmup, slot 1 resumes a pooled state to train long-horizon holding
+            # and live anode transitions; fresh slots keep populating the pool.
+            r = float(DRIVE_RANGE)
+            for b_idx in range(int(TRAIN_SENS_BASES)):
+                use_pool = (b_idx == 1 and step > sens_only and len(state_pool) > 0)
+                if use_pool:
+                    p_idx = train_rng.randrange(len(state_pool))
+                    a, b, init_field, age = state_pool[p_idx]
+                    da = SENS_DELTA if a <= r - SENS_DELTA else -SENS_DELTA
+                    db = SENS_DELTA if b <= r - SENS_DELTA else -SENS_DELTA
+                    n_t = int(POOL_ROLLOUT_TICKS)
+                    f0, next_field = _cathode_window(
+                        cnn, om, a, b, 1, n_t, init_field=init_field, return_field=True
+                    )
+                    nudge_start = int(gap + 2)
+                    nudge_end = nudge_start + n_t - 1
+                    fa = _cathode_window(cnn, om, a + da, b, nudge_start, nudge_end, init_field=init_field)
+                    fb = _cathode_window(cnn, om, a, b + db, nudge_start, nudge_end, init_field=init_field)
+                    new_age = age + n_t
+                    if new_age >= int(POOL_MAX_AGE) or not torch.isfinite(next_field).all():
+                        state_pool.pop(p_idx)
+                    else:
+                        state_pool[p_idx] = (a, b, next_field, new_age)
+                else:
+                    a = train_rng.uniform(-r, r)
+                    b = train_rng.uniform(-r, r)
+                    da = SENS_DELTA if a <= r - SENS_DELTA else -SENS_DELTA
+                    db = SENS_DELTA if b <= r - SENS_DELTA else -SENS_DELTA
+                    f0, next_field = _cathode_window(
+                        cnn, om, a, b, stage_start, stage_end, return_field=True
+                    )
+                    fa = _cathode_window(cnn, om, a + da, b, stage_start, stage_end)
+                    fb = _cathode_window(cnn, om, a, b + db, stage_start, stage_end)
+                    if step > sens_only and torch.isfinite(next_field).all():
+                        entry = (a, b, next_field, int(stage_end))
+                        if len(state_pool) < int(STATE_POOL_SIZE):
+                            state_pool.append(entry)
+                        else:
+                            state_pool[train_rng.randrange(len(state_pool))] = entry
+                for (pa, pb), preds in (((a, b), f0), ((a + da, b), fa), ((a, b + db), fb)):
+                    target = preds.new_tensor(_adder_target(pa, pb))
+                    losses.append(_pid_cathode_loss(preds, target))
+                    abs_err.append((preds - target).abs().mean())
+                sens_a_terms.append((((fa - f0) - 0.5 * da) ** 2).mean())
+                sens_b_terms.append((((fb - f0) + 0.5 * db) ** 2).mean())
+                d_a.append(float(((fa - f0) / da).mean().detach()))
+                d_b.append(float(((fb - f0) / db).mean().detach()))
+            pid_loss = torch.stack(losses).mean()
+            loss_a = torch.stack(sens_a_terms).mean()
+            loss_b = torch.stack(sens_b_terms).mean()
+            err = torch.stack(abs_err).mean()
+            # Balance gradients across Anode A, Anode B, and PID so a solved anode's
+            # large gradient can never drown out a lagging anode's tiny gradient.
+            objectives = [
+                (loss_a, float(TRAIN_SENS_WEIGHT)),
+                (loss_b, float(TRAIN_SENS_WEIGHT)),
+            ]
+            if step > sens_only:
+                objectives.append((pid_loss, 1.0))
+            combined = [torch.zeros_like(p) for p in params]
+            for idx_obj, (obj, weight) in enumerate(objectives):
+                rms = float(obj.detach().clamp(min=0.0).sqrt().item())
+                if rms < 1e-6:
+                    continue
+                grads = torch.autograd.grad(
+                    obj, params, retain_graph=(idx_obj < len(objectives) - 1), allow_unused=True
+                )
+                norm_sq = sum(
+                    float((g.detach() ** 2).sum().item()) for g in grads if g is not None
+                )
+                norm = norm_sq ** 0.5
+                if norm > 1e-12:
+                    scale = (weight * rms) / norm
+                    for acc, g in zip(combined, grads):
+                        if g is not None:
+                            acc.add_(g.detach(), alpha=scale)
+            for p, g in zip(params, combined):
+                p.grad = g
+            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            opt.step()
+            stage_score = 1.0 - float(err.detach())
+            stage_steps += 1
+            sens_a = sum(d_a) / len(d_a)
+            sens_b = sum(d_b) / len(d_b)
+
+            # The task is the full gap. Score and save on the held-out random set.
+            om.place_adder_ports(full_gap)
+            with torch.no_grad():
+                full_errs, full_sq = [], []
+                for a, b in test_pairs:
+                    preds = _cathode_window(cnn, om, a, b, full_start, full_end)
+                    t = _adder_target(a, b)
+                    full_errs.append(float((preds - t).abs().mean().item()))
+                    full_sq.append(float(((preds - t) ** 2).mean().item()))
+            score = 1.0 - sum(full_errs) / len(full_errs)
+            mse = sum(full_sq) / len(full_sq)
+            full_err = sum(full_errs) / len(full_errs)
+
+            max_age = max((entry[3] for entry in state_pool), default=0)
+            print(
+                f"Step {step}/{steps}  gap={gap} stage={stage_score:.4f}  "
+                f"full score={score:.4f}  mse={mse:.4f}  silent={silent:.3f}  "
+                f"dC/dA={sens_a:+.3f}(+0.5)  dC/dB={sens_b:+.3f}(-0.5)  "
+                f"pool={len(state_pool)} maxT={max_age}"
+            )
+            write_job_status({
+                "run": run_id,
+                "status": "running",
+                "gen": step,
+                "total": steps,
+                "best": score,
+                "deps": mse,
+                "rmsd": full_err,
+                "pmin": score,
+                "pmax": score,
+                "hist_row": [step, score, mse, full_err, score, score],
+                "notes": f"field {run_id} gap {gap}",
+            })
+
+            stage_ready = (
+                stage_score >= CURRICULUM_ADVANCE
+                or (stage_score >= 0.85 and sens_a > 0.3 and sens_b < -0.3)
+            )
+            if stage_i < len(stages) - 1 and (
+                stage_ready or stage_steps >= CURRICULUM_STAGE_STEPS
+            ):
+                stage_i += 1
+                stage_steps = 0
+                print(f"Advancing to gap {stages[stage_i]}")
+            # Save every generation so the viewer can scrub the whole run.
+            # Files are about 5 KB each. "best" is only the one we report.
+            os.makedirs(save_dir, exist_ok=True)
+            path = os.path.join(save_dir, f"cnn_field_{run_id}_gen{step}_{score:.6f}.pt")
+            blob = {
+                k: v.detach().cpu()
+                for k, v in cnn.state_dict().items()
+                if not k.startswith("cppn.")
+            }
+            from es_hyperneat import weight_code
+            blob["gene_code"] = weight_code(blob)
+            torch.save(blob, path)
+            if score > best_score:
+                best_score = score
+                best_path = path
+    finally:
+        write_job_status({"status": "done", "best": best_score, "notes": f"field {run_id}"})
+    print(f"Best score {best_score:.4f}  silent {silent:.3f}  average {baseline:.3f}  saved {best_path}")
+    return cnn
+
+
+def _spawn_field_train(renderer, seed_path=None):
+    """Start the difference trainer as a detached process and point the viewer at its job file."""
+    os.makedirs(os.path.join("data", "jobs"), exist_ok=True)
+    job_id = uuid.uuid4().hex[:8]
+    status_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.json"))
+    log_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.log"))
+    source_label = os.path.basename(seed_path) if (seed_path and os.path.isfile(seed_path)) else "random field"
+    with open(status_path, "w", encoding="utf-8") as f:
+        json.dump({
+            "run": "…",
+            "status": "starting",
+            "gen": 0,
+            "total": int(CNN_TRAINING_EPOCHS),
+            "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
+            "hist": [],
+            "source": source_label,
+            "map": "difference",
+            "notes": "target (a-b)/2",
+        }, f)
+    env = os.environ.copy()
+    env["CARGO_JOB_STATUS"] = status_path
+    env.pop("CARGO_TRAIN_MAP", None)
+    cmd = [sys.executable, "-u", os.path.abspath(__file__), "--train"]
+    if seed_path and os.path.isfile(seed_path):
+        cmd.extend(["--model", seed_path])
+    with open(log_path, "w", encoding="utf-8") as logf:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=logf,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    write_job_status({"pid": proc.pid}, path=status_path)
+    renderer._job_status = status_path
+    renderer._view_run = None
+    renderer._train_panel_t = 0.0
+    renderer._live_jobs_t = 0.0
+    renderer._train_jobs.append({"proc": proc, "status": status_path})
+    renderer._train_proc = proc
+    renderer.watching = True
+    renderer._gen_user_moved = False
+    renderer._gen_follow_sel = True
+    renderer._watch_poll_t = 0.0
+    print(f"Training job {job_id} started (pid {proc.pid})")
+    print(f"Log: {log_path}")
+    return proc
+
+
 def train_map_specs():
-    """East/west dest pairs used when a training job is started from the viewer."""
+    """Maps a training job or the viewer can select."""
     world = int(TRAIN_WORLD_SIZE)
     near = float(_default_train_orbit_radius(world))
     center = int(round((WORLD_SIZE // 2) * (world - 1) / max(1, WORLD_SIZE - 1)))
     far = float(max(near + 1.0, min(center - 2, world / 2 - 2)))
+    # Enough ticks for several trips out to the far dest and back to the source.
+    split_ticks = int(max(48, round(8 * (far + 4.0))))
     return (
         {"id": "near", "name": "East / West", "pads": (0, 2), "radius": near},
         {"id": "far", "name": "East / West far", "pads": (0, 2), "radius": far},
         {"id": "far4", "name": "Four dests far", "pads": (0, 1, 2, 3), "radius": far},
+        {
+            "id": "split",
+            "name": "Near / far split",
+            "mode": "split",
+            "pads": (),
+            "near": near,
+            "far": far,
+            "ticks": split_ticks,
+        },
     )
 
 
@@ -3316,11 +4172,16 @@ def _current_train_map():
 
 
 def place_viewer_map(om, map_id):
-    """Place the viewer's dests. Does not change a running training job."""
+    """Reset the field and keep the adder ports. Map keys no longer move dests."""
     spec = train_map_by_id(map_id) or train_map_specs()[0]
-    om.orbit_radius = float(spec["radius"])
-    om.viewer_pads = tuple(int(p) for p in spec["pads"])
-    om.begin_episode(pad_index=random.choice(om.viewer_pads))
+    om.split_counts = False
+    om.place_adder_ports()
+    om.begin_episode()
+    om.reset_on_arrival = False
+    om.dest_pinned = True
+    rend = globals().get("current_renderer")
+    if rend is not None:
+        rend.reset_on_arrival = False
     return spec
 
 
@@ -3647,7 +4508,7 @@ def start_cnn_rl(load_latest=False):
 
 def main():
     parser = argparse.ArgumentParser(description='Cargo lattice: route cargo source → dest (minimize RMSD)')
-    parser.add_argument('--train', action='store_true', help='Run GA CNN training (no OpenGL)')
+    parser.add_argument('--train', action='store_true', help='Train the field rule: cathode should read (a-b)/2')
     parser.add_argument('--train-rl', action='store_true', help='RL: train conv kernels as send policy')
     parser.add_argument('--graph', action='store_true', help='Show matplotlib graphs during --train')
     parser.add_argument('--load', action='store_true', help='Load latest saved model')
@@ -3660,14 +4521,8 @@ def main():
         start_cnn_rl(load_latest=args.load)
         return
 
-    if args.train:
-        if not args.model and not args.load:
-            clear_saved_networks()
-        use_graph = (not TRAIN_HEADLESS) or args.graph
-        if TRAIN_HEADLESS and not args.graph:
-            print('Headless training mode (no matplotlib graphs)')
-        grapher = Grapher() if use_graph else None
-        start_cnn_evolution(grapher, load_latest=args.load, seed_path=args.model)
+    if args.train and os.environ.get("CARGO_JOB_STATUS"):
+        train_field_difference(seed_path=args.model)
         return
 
     glut.glutInit()
@@ -3692,8 +4547,8 @@ def main():
     glLoadIdentity()
 
     simulation = Simulation(world_size=VIEWER_WORLD_SIZE)
-    # Viewer episode starts on a random one of the two dests (E or W).
-    simulation.organism_manager.begin_episode(pad_index=random.choice(list(_fitness_pad_indices())))
+    simulation.organism_manager.place_adder_ports()
+    simulation.organism_manager.begin_episode()
     model_label = "random CNN"
     if args.load:
         if args.model:
@@ -3711,7 +4566,11 @@ def main():
                 model_label = "latest checkpoint"
         if loaded_cnn is not None:
             simulation.organism_manager.cargo_cnn = loaded_cnn
-            print("Using loaded model in simulation")
+            if getattr(loaded_cnn, "_weights_loaded", False):
+                print("Using loaded model in simulation")
+            else:
+                print("Viewer is running a random field network")
+                model_label = "random CNN"
         else:
             print("WARNING: --load failed; viewer is running a random CNN")
 
@@ -3774,10 +4633,14 @@ def main():
             print(f"Episode reset on dest arrival: {state}")
         elif key == b'q':
             current_renderer.toggle_hidden_view()
+        elif key == b'w':
+            current_renderer.toggle_h1_view()
         elif key == b'd':
             current_renderer.toggle_disturbance_view()
         elif key == b'g':
             current_renderer.toggle_gradient_view()
+        elif key == b'f':
+            current_renderer.toggle_flux_view()
         elif key in (b'+', b'='):
             current_renderer._cargo_delta += 1
             current_renderer.paused = True
@@ -3824,6 +4687,7 @@ def main():
             snap = current_simulation.organism_manager.snapshot_state()
             snap["sim_tick"] = int(current_simulation.tick)
             r._frames.append(snap)
+            r._note_disturbance(snap)
             r.trace.append(r._sample_trace(data))
             if len(r._frames) > 200:
                 del r._frames[0]
@@ -3864,10 +4728,18 @@ def main():
 
             delta = current_renderer._cargo_delta
             current_renderer._cargo_delta = 0
+            drive_req = current_renderer._drive_request
+            current_renderer._drive_request = None
             cell = current_renderer._dest_cell
             current_renderer._dest_cell = None
             restart = current_renderer._restart
             current_renderer._restart = False
+            if drive_req is not None:
+                current_simulation.organism_manager.set_drive(drive_req[0], drive_req[1])
+                if not restart:
+                    last_sim_data = commit_live_frame()
+                rendering_frame_counter = rendering_frequency
+                step = 0
             if delta:
                 om = current_simulation.organism_manager
                 changed = False
@@ -3921,31 +4793,43 @@ def main():
                                 print(f"Couldn't watch {latest.get('path')}: {e}")
             if current_renderer._stop_request:
                 current_renderer._stop_request = False
+                live = current_renderer._live_jobs(force=True)
+                sel = getattr(current_renderer, "_job_status", None)
+                sel_abs = os.path.abspath(sel) if sel else None
+                targets = [j for j in live if j.get("status_path") == sel_abs] or live
                 stopped = 0
-                for job in current_renderer._train_jobs:
-                    proc = job.get("proc")
-                    if proc is None or proc.poll() is not None:
-                        continue
-                    try:
-                        os.killpg(proc.pid, signal.SIGTERM)
-                    except OSError:
-                        proc.terminate()
-                    write_job_status({"status": "stopped", "notes": "stopped"}, path=job.get("status"))
+                for job in targets:
+                    pid = job.get("pid")
+                    if pid and _pid_alive(pid):
+                        try:
+                            os.killpg(pid, signal.SIGTERM)
+                        except OSError:
+                            try:
+                                os.kill(pid, signal.SIGTERM)
+                            except OSError:
+                                pass
+                    write_job_status({"status": "stopped", "notes": "stopped"}, path=job.get("status_path"))
                     stopped += 1
                 if stopped:
                     print(f"Stopped {stopped} training job{'s' if stopped != 1 else ''}")
+                current_renderer._live_jobs_t = 0.0
                 current_renderer._train_panel_t = 0.0
                 rendering_frame_counter = rendering_frequency
                 step = 0
             if current_renderer._train_request:
                 current_renderer._train_request = False
                 path = current_renderer._playing_path
-                if not path or not os.path.isfile(path):
-                    print("No checkpoint to train from")
-                else:
-                    current_renderer._map_menu = True
-                    current_renderer._map_menu_path = path
-                    current_renderer.library_open = False
+                seed = path if path and os.path.isfile(path) else None
+                _spawn_field_train(current_renderer, seed_path=seed)
+                current_renderer.library_open = False
+                current_renderer._map_menu = False
+                rendering_frame_counter = rendering_frequency
+                step = 0
+            if current_renderer._new_job_request:
+                current_renderer._new_job_request = False
+                _spawn_field_train(current_renderer, seed_path=None)
+                current_renderer.library_open = False
+                current_renderer._map_menu = False
                 rendering_frame_counter = rendering_frequency
                 step = 0
             map_id = current_renderer._map_choice
@@ -4061,6 +4945,8 @@ def main():
                 last_sim_data.get('hidden_channels'),
                 last_sim_data.get('source_mask'),
                 last_sim_data.get('dest_mask'),
+                last_sim_data.get('anode_value'),
+                last_sim_data.get('cnn'),
             )
             current_renderer.last_image = image_tensor
             glut.glutPostRedisplay()
@@ -4098,14 +4984,19 @@ def main():
                 current_renderer._dest_cell = cell
             elif current_renderer.scrub_press(x, y):
                 current_renderer._scrubbing = True
+            elif current_renderer.anode_press(x, y):
+                pass
             else:
                 current_renderer.click_library(x, y) or current_renderer.click_range(x, y) or current_renderer.click_transport(x, y) or current_renderer.click_train(x, y)
             glut.glutPostRedisplay()
         else:
             current_renderer._scrubbing = False
+            current_renderer._dragging_anode = None
 
     def motion(x, y):
         if current_renderer._scrubbing and current_renderer.scrub_at(x):
+            glut.glutPostRedisplay()
+        elif current_renderer._dragging_anode is not None and current_renderer.anode_drag(x):
             glut.glutPostRedisplay()
 
     current_renderer.on_play = on_play
@@ -4115,6 +5006,8 @@ def main():
     glut.glutMouseFunc(mouse)
     glut.glutMotionFunc(motion)
     glut.glutIdleFunc(idle)
+    if args.train:
+        _spawn_field_train(current_renderer, seed_path=args.model)
     try:
         glut.glutMainLoop()
     except KeyboardInterrupt:

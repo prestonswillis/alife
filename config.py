@@ -15,8 +15,16 @@ DEST_ADVANCE_ON_DEPOSIT = False
 CNN_END_EPISODE_ON_DEPOSIT = True  # fitness/eval: stop ticks after first delivery
 
 # Hidden NCA state (single channel)
-HIDDEN_CHANNELS = 1
-CONV1_ACTIVATION = "gaussian"  # GA baseline; RL used relu + DEST_INPUT_GAIN=5
+HIDDEN_CHANNELS = 2
+CONV1_ACTIVATION = "linear"  # relu drops the negative half of a signed anode difference
+# Field training curriculum: a gap stage advances at this stage score, or after this many steps.
+CURRICULUM_ADVANCE = 0.9
+CURRICULUM_STAGE_STEPS = 100
+# PID trajectory loss weights on the post-arrival cathode window:
+# P = per-tick MSE, I = steady-state bias (mean signed error)^2, D = oscillation (c_t - c_{t-1})^2.
+PID_KP = 1.0
+PID_KI = 0.5
+PID_KD = 1.0
 DEST_INPUT_GAIN = 1.0
 
 # Rendering Configuration
@@ -42,9 +50,12 @@ TRAIN_ENGINE = "es_hyperneat"
 CNN_POPULATION_SIZE = 25  # legacy GA pop; ES uses ES_POPULATION_SIZE
 CNN_MUTATION_RATE = 0.003  # legacy GA
 CNN_MUTATION_MAGNITUDE = 0.3  # legacy GA continuous mut
-CNN_TRAINING_EPOCHS = 100
+CNN_TRAINING_EPOCHS = 200
 CNN_TRAINING_MAX_TIME = 20
 
+# The CPPN class stays for the evolutionary engine. Field training does not
+# copy it into the convolution or save it; that run learns the conv weights.
+CPPN_ENABLED = False
 # HyperNEAT / ES-HyperNEAT (NEAT evolves CPPN).
 # False (default): classic HyperNEAT — CPPN patterns CargoCNN kernels (GPU eval).
 # True: PUREPLES ES-HyperNEAT QuadTree substrate phenotype (CPU-bound).

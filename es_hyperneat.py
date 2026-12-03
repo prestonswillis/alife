@@ -51,15 +51,36 @@ def gene_code(genome) -> str:
     return f"G{int(getattr(genome, 'key', 0)):03d}-{digest}"
 
 
+def weight_code(state: dict) -> str:
+    """Short id of the conv weights. Field training has no NEAT genome to name."""
+    digest = hashlib.sha1()
+    keys = [
+        k for k in state
+        if isinstance(k, str) and (k.startswith("conv1.") or k.startswith("conv2."))
+    ]
+    wrote = False
+    for key in sorted(keys):
+        value = state[key]
+        if not torch.is_tensor(value):
+            continue
+        digest.update(key.encode())
+        digest.update(value.detach().cpu().contiguous().numpy().tobytes())
+        wrote = True
+    if not wrote:
+        return "--------"
+    return "W-" + digest.hexdigest()[:6].upper()
+
+
 def gene_code_of_file(path: str) -> str:
     """Gene code stored beside a checkpoint, or computed from its genome sidecar."""
     side = path[:-3] + ".genome.pkl" if path.endswith(".pt") else path
     target = side if os.path.isfile(side) else path
+    blob = None
     try:
         with open(target, "rb") as f:
             blob = pickle.load(f)
     except Exception:
-        return "--------"
+        blob = None
     if isinstance(blob, dict):
         cached = blob.get("gene_code")
         if isinstance(cached, str) and cached:
@@ -67,6 +88,20 @@ def gene_code_of_file(path: str) -> str:
         genome = blob.get("genome")
         if genome is not None:
             return gene_code(genome)
+        coded = weight_code(blob)
+        if coded != "--------":
+            return coded
+    try:
+        state = torch.load(path, map_location="cpu", weights_only=False)
+    except TypeError:
+        state = torch.load(path, map_location="cpu")
+    except Exception:
+        return "--------"
+    if isinstance(state, dict):
+        cached = state.get("gene_code")
+        if isinstance(cached, str) and cached:
+            return cached
+        return weight_code(state)
     return "--------"
 
 

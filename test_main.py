@@ -103,12 +103,13 @@ class TestCargoCNN(unittest.TestCase):
     def test_io_shapes(self):
         cnn = CargoCNN(device)
         H = SMALL
-        cargo = torch.zeros(H, H, device=device)
-        source = torch.zeros(H, H, device=device)
-        dest = torch.zeros(H, H, device=device)
+        self.assertEqual(cnn.IN_CHANNELS, 3 + HIDDEN_CHANNELS)
+        anode_mask = torch.zeros(H, H, device=device)
+        anode_value = torch.zeros(H, H, device=device)
+        cathode_mask = torch.zeros(H, H, device=device)
         hidden = torch.zeros(HIDDEN_CHANNELS, H, H, device=device)
         rot = torch.zeros(H, H, device=device)
-        field = cnn(cargo, source, dest, hidden, rot)
+        field = cnn(anode_mask, anode_value, cathode_mask, hidden, rot)
         self.assertEqual(field.shape, (HIDDEN_CHANNELS, H, H))
         self.assertTrue(float(field.abs().max()) <= 1.0)  # tanh-bounded
 
@@ -217,6 +218,142 @@ class TestCargoHandoff(unittest.TestCase):
         self.assertEqual(om.cargo[0, 0].item(), 1.0)
         self.assertEqual(om.cargo[0, 1].item(), 1.0)
         self.assertTrue(torch.all(om.receive_dir < 0))
+
+
+class TestAdder(unittest.TestCase):
+    def test_ports_masks_and_rewritten_drive(self):
+        om = make_manager()
+        self.assertEqual(int(om.anode_mask.sum().item()), 2)
+        self.assertEqual(int(om.cathode_mask.sum().item()), 1)
+        a1, a2 = om.anode_xy
+        cat = om.cathode_xy
+        self.assertNotEqual(a1, a2)
+        self.assertNotIn(cat, (a1, a2))
+        self.assertGreater(cat[0], a1[0])
+        self.assertGreater(a2[0], cat[0])
+        om.set_drive(0.0, 0.5)
+        om.step()
+        self.assertEqual(float(om.anode_mask[a1[1], a1[0]].item()), 1.0)
+        self.assertEqual(float(om.anode_value[a1[1], a1[0]].item()), 0.0)
+        self.assertEqual(float(om.anode_value[a2[1], a2[0]].item()), 0.5)
+        om.anode_value.zero_()
+        om.set_drive(-0.4, 0.8)
+        om.anode_value.zero_()
+        om.step()
+        self.assertAlmostEqual(float(om.anode_value[a1[1], a1[0]].item()), -0.4, places=5)
+        self.assertAlmostEqual(float(om.anode_value[a2[1], a2[0]].item()), 0.8, places=5)
+
+    def test_cathode_reads_field_and_sees_both_masks(self):
+        om = make_manager()
+
+        def copy_cathode(anode_mask, anode_value, cathode_mask, field, rot):
+            out = torch.zeros_like(field)
+            out[0] = cathode_mask
+            return out
+
+        om.cargo_cnn = copy_cathode
+        om.begin_episode()
+        om.step()
+        self.assertAlmostEqual(om.read_cathode(), 1.0, places=5)
+
+        def mean_drive(anode_mask, anode_value, cathode_mask, field, rot):
+            total = (anode_value * anode_mask).sum() / anode_mask.sum().clamp(min=1.0)
+            out = torch.zeros_like(field)
+            out[0] = total
+            return out
+
+        om.cargo_cnn = mean_drive
+        om.set_drive(0.4, -0.2)
+        om.begin_episode()
+        om.step()
+        self.assertAlmostEqual(om.read_cathode(), 0.1, places=5)
+        om.set_drive(1.0, 1.0)
+        om.step()
+        self.assertAlmostEqual(om.read_cathode(), 1.0, places=5)
+
+    def test_worker_scores_closeness(self):
+        from main import _evaluate_cnn_worker
+
+        cnn = CargoCNN(device)
+        state = {
+            k: v.detach().cpu()
+            for k, v in cnn.state_dict().items()
+            if k.startswith("conv1.") or k.startswith("conv2.")
+        }
+        prev = main_module._worker_device
+        main_module._worker_device = device
+        try:
+            fitness, _ticks, err, _rmsd = _evaluate_cnn_worker((
+                state, 12, 4, 0, False, [1],
+            ))
+        finally:
+            main_module._worker_device = prev
+        self.assertGreaterEqual(fitness, -1.0)
+        self.assertLessEqual(fitness, 1.0)
+        self.assertGreaterEqual(err, 0.0)
+        self.assertAlmostEqual(fitness + err, 1.0, places=5)
+
+    def test_target_is_difference_and_loss_reaches_weights(self):
+        from main import (
+            _adder_target, _cathode_prediction, _calm_field_init,
+            _diffusion_baseline_score, _silent_baseline_score, train_field_difference,
+        )
+
+        self.assertAlmostEqual(_adder_target(1.0, -1.0), 1.0)
+        self.assertAlmostEqual(_adder_target(0.4, -0.2), 0.3)
+        self.assertAlmostEqual(abs(0.5 * (1.0 + -1.0) - _adder_target(1.0, -1.0)), 1.0)
+        self.assertLess(_diffusion_baseline_score(), _silent_baseline_score())
+
+        cnn = CargoCNN(device)
+        _calm_field_init(cnn)
+        om = make_manager()
+        pred = _cathode_prediction(cnn, om, 1.0, -1.0, 4)
+        loss = (pred - _adder_target(1.0, -1.0)) ** 2
+        loss.backward()
+        grads = [
+            p.grad for p in list(cnn.conv1.parameters()) + list(cnn.conv2.parameters())
+            if p.grad is not None
+        ]
+        self.assertTrue(grads)
+        self.assertGreater(sum(float(g.abs().sum()) for g in grads), 0.0)
+
+        import glob
+        import os
+        import tempfile
+        import torch
+        with tempfile.TemporaryDirectory() as td:
+            trained = train_field_difference(steps=2, world_size=SMALL, lr=1e-3, save_dir=td)
+            saved = torch.load(glob.glob(os.path.join(td, "*.pt"))[0], map_location="cpu", weights_only=False)
+        self.assertTrue(any(p.requires_grad for p in trained.conv1.parameters()))
+        self.assertTrue(hasattr(trained, "cppn"))
+        self.assertFalse(any(p.requires_grad for p in trained.cppn.parameters()))
+        self.assertFalse(any(k.startswith("cppn.") for k in saved))
+
+    def test_field_checkpoint_has_weight_id(self):
+        import os
+        import tempfile
+        from es_hyperneat import gene_code_of_file, weight_code
+
+        cnn = CargoCNN(device)
+        state = {k: v.detach().cpu() for k, v in cnn.state_dict().items()}
+        code = weight_code(state)
+        self.assertTrue(code.startswith("W-"))
+        self.assertNotEqual(code, "--------")
+        state["conv1.weight"] = state["conv1.weight"] + 0.1
+        self.assertNotEqual(weight_code(state), code)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "cnn_field_test_gen1_0.100000.pt")
+            torch.save(state, path)
+            self.assertEqual(gene_code_of_file(path), weight_code(state))
+
+    def test_old_checkpoint_shape_is_skipped(self):
+        from main import _load_matching_state
+
+        cnn = CargoCNN(device)
+        bad = {"conv1.weight": torch.zeros(32, 2, 3, 3)}
+        skipped = _load_matching_state(cnn, bad)
+        self.assertEqual(skipped, 1)
+        self.assertEqual(tuple(cnn.conv1.weight.shape)[1], cnn.IN_CHANNELS)
 
 
 class TestCargoRMSD(unittest.TestCase):
@@ -352,8 +489,11 @@ class TestSimulationAndEval(unittest.TestCase):
         sim = Simulation(enable_debug=False, world_size=SMALL)
         data = sim.update_simulation()
         self.assertIn('fitness', data)
-        self.assertIn('deposits', data)
+        self.assertIn('cathode', data)
+        self.assertIn('target', data)
+        self.assertIn('anode_value', data)
         self.assertIn('rmsd', data)
+        self.assertAlmostEqual(data['target'], 0.5 * (0.5 - -0.25), places=5)
 
     def test_organism_manager_alias(self):
         self.assertIs(OrganismManager, CargoManager)
@@ -450,10 +590,10 @@ class TestESHyperNEAT(unittest.TestCase):
         source = torch.zeros(H, H, device=device)
         dest = torch.zeros(H, H, device=device)
         dest[4, 6] = 1.0
-        hidden = torch.zeros(1, H, H, device=device)
+        hidden = torch.zeros(HIDDEN_CHANNELS, H, H, device=device)
         rot = torch.zeros(H, H, device=device)
         field = cnn(cargo, source, dest, hidden, rot)
-        self.assertEqual(tuple(field.shape), (1, H, H))
+        self.assertEqual(tuple(field.shape), (HIDDEN_CHANNELS, H, H))
 
     def test_tell_and_step_breeds(self):
         from es_hyperneat import ESHyperNEATPopulation
