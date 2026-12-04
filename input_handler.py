@@ -1,5 +1,5 @@
 class InputHandler:
-    """Handles keyboard input and controls for OpenGL display"""
+    """Handles keyboard input documentation for the OpenGL viewer."""
 
     def __init__(self, renderer):
         self.renderer = renderer
@@ -9,26 +9,19 @@ class InputHandler:
         return not self.quit_requested
 
     def print_controls(self):
-        print(" Cargo Lattice - OpenGL GPU Accelerated Rendering")
+        print("Learned CA with Excitable-Media Interfaces (V1.0) — OpenGL Viewer")
         print("Controls:")
         print("  ESC - Quit")
-        print("  'q' - Toggle field h0 colors")
-        print("  'w' - Toggle field h1 overlay")
-        print("  'd' - Toggle activity |Δh| trail")
-        print("  'g' - Toggle gradient highlight")
-        print("  'f' - Toggle signal flux")
-        print("  '+' / '-' - Add or remove one cargo")
-        print("  Cargo/frame - Click the number and type a value, Enter")
-        print("  Click a lattice cell - Add a dest, or remove one")
-        print("  Restart - Reset cargo and the field, keep dests")
-        print("  'r' - Reload simulation")
-        print("  Tab - Episode reset on dest arrival")
-        print("  1, 2, … - Viewer map (does not change a training job)")
-        print("  SAVE - Store the viewer model in the library")
-        print("  TRAIN - Pick a map, then start a job from the viewed model")
-        print("  STOP - Stop the training job on the training panel")
-        print("  WATCH - Follow the best of each generation while a job is running")
-        print("  All runs - Click a job or session to show it on the training panel")
-        print("  Ctrl+C - Force quit")
-        print("  Click on the window to focus for keyboard input")
-        print("  Cyan ring=anode  Magenta ring=cathode  Field is the signal")
+        print("  'q' - Toggle input wave (A=cyan, B=orange)")
+        print("  'w' - Toggle Output Y (magenta)")
+        print("  'g' - Toggle Hidden CA activity ||h||")
+        print("  'n' - Randomize A, B, and P and restart the episode")
+        print("  'r' - Restart the episode")
+        print("  Click lattice - Move A (left click) or B (right click)")
+        print("  Input A / B toggles - Pulse that bit at the start of the episode")
+        print("  White outline - P, the cell where Y is scored")
+        print("  LOAD RANDOM - Initialize a random Hidden CA")
+        print("  TRAIN / NEW JOB - Launch V1.0 XOR BPTT training job")
+        print("  WATCH - Follow live best checkpoints while training")
+        print("  SAVE - Store current model in library")
+        print("  Up/Down + Enter - Browse and load checkpoints")
