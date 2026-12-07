@@ -1,39 +1,46 @@
-"""Learned Cellular Automata with Excitable-Media Interfaces (V1.0).
+"""Waveguide OR Router on Excitable Media.
 
 Modular components:
   - InputEncoder: arbitrary spatial pulse injection on periodic 2D lattices.
-  - ExcitableMediaSimulator: fixed-rule excitable dynamics for input & output media.
-  - HiddenCA: homogeneous local 3x3 Moore NCA with shared parameters.
-  - PropagationFieldGenerator: learned local directional conductances & thresholds.
-  - OutputExcitationGenerator: learned local output excitation drive.
-  - OutputDecoder: position-invariant channel-wide differentiable readout.
-  - LearnedCAExcitableSystem: full coupled simulation system.
+  - ExcitableMediaSimulator: fixed-rule excitable dynamics with directional conductances.
+  - HiddenCA: homogeneous local 3x3 Sobel NCA with shared bias-free parameters.
+  - PropagationFieldGenerator: learned local directional conductances g(L,R,U,D) & thresholds theta.
+  - OutputDecoder: position-invariant, grid-size-invariant differentiable readout.
+  - WaveguideRouter: one neural CA shaping A's channel live; P reads A's wave.
 """
 
 from .media import ExcitableMediaSimulator, InputEncoder
 from .model import (
     HiddenCA,
-    LearnedCAExcitableSystem,
     OutputDecoder,
-    OutputExcitationGenerator,
     PropagationFieldGenerator,
+    crop_port,
 )
-from .training import (
+from .routing import (
     HELDOUT_N,
     HELDOUT_SEED,
-    XOR_INPUT_NAMES,
-    XOR_OUTPUT_NAMES,
-    blob_from_model,
-    compatible,
-    evaluate_grid_generalization,
-    evaluate_xor,
+    LOGIC_TARGETS,
+    SINK_TARGET,
+    TASK,
+    WaveguideRouter,
+    balanced_accuracy,
+    arrival_slack,
+    CoverageMultiplier,
     checkpoint_id_of_file,
+    evaluate_routing,
+    fixed_sink,
+    fixed_sites,
+    split_ports,
     gene_code,
     gene_code_of_file,
-    model_from_blob,
-    sample_xor_batch,
-    train_xor_job,
-    xor_loss,
+    routing_blob_from_model,
+    routing_loss,
+    routing_model_from_blob,
+    layout_solvable,
+    sample_layouts,
+    torus_manhattan,
+    sample_routing_batch,
+    train_routing_job,
 )
 
 __all__ = [
@@ -41,22 +48,30 @@ __all__ = [
     "ExcitableMediaSimulator",
     "HiddenCA",
     "PropagationFieldGenerator",
-    "OutputExcitationGenerator",
     "OutputDecoder",
-    "LearnedCAExcitableSystem",
-    "XOR_INPUT_NAMES",
-    "XOR_OUTPUT_NAMES",
+    "crop_port",
     "HELDOUT_SEED",
     "HELDOUT_N",
-    "sample_xor_batch",
-    "xor_loss",
-    "evaluate_xor",
-    "evaluate_grid_generalization",
-    "checkpoint_id_of_file",
+    "LOGIC_TARGETS",
+    "SINK_TARGET",
+    "WaveguideRouter",
+    "layout_solvable",
+    "sample_layouts",
+    "torus_manhattan",
+    "sample_routing_batch",
+    "routing_loss",
+    "balanced_accuracy",
+    "arrival_slack",
+    "CoverageMultiplier",
+    "TASK",
+    "evaluate_routing",
+    "fixed_sites",
+    "fixed_sink",
+    "split_ports",
     "gene_code",
     "gene_code_of_file",
-    "blob_from_model",
-    "model_from_blob",
-    "compatible",
-    "train_xor_job",
+    "checkpoint_id_of_file",
+    "routing_blob_from_model",
+    "routing_model_from_blob",
+    "train_routing_job",
 ]

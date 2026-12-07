@@ -1,8 +1,9 @@
-"""Learned Cellular Automata with Excitable-Media Interfaces (V1.0) — Interactive OpenGL Viewer & Trainer."""
+"""Wave switch on a learned excitable medium — Interactive OpenGL Viewer & Trainer."""
 
 from __future__ import annotations
 
 import argparse
+import bisect
 import glob
 import json
 import os
@@ -19,14 +20,24 @@ import numpy as np
 import torch
 
 from config import (
+    ARRIVAL_OFF,
+    ARRIVAL_ON,
     BATCH_SIZE,
+    COV_LAMBDA_DOWN,
+    COV_LAMBDA_MAX,
+    COV_LAMBDA_UP,
+    COVERAGE_TARGET,
+    DRIVE_MARGIN,
+    CA_RESIDUAL_SCALE,
     DEBUG_PRINT_INTERVAL,
     DEVICE_TYPE,
     EVAL_EVERY,
     GRID_SIZE,
     HELDOUT_N,
     HIDDEN_DIM,
+    LAYOUT,
     LEARNING_RATE,
+    LR_WARMUP_STEPS,
     MLP_DIM,
     OPENGL_CLEAR_COLOR_A,
     OPENGL_CLEAR_COLOR_B,
@@ -36,20 +47,27 @@ from config import (
     PULSE_RADIUS,
     RENDERING_BASE_FPS,
     RENDERING_FPS,
+    ROUTE_STEPS,
+    SURROGATE_BETA,
+    SURROGATE_HEIGHT,
     SAVE_EVERY,
-    TRAINING_EPISODES,
-    UNROLL_STEPS,
+    TRAINING_STEPS,
     VIEWER_WORLD_SIZE,
+    WARMUP_STEPS,
 )
-from excitable_ca.media import InputEncoder
 from excitable_ca import (
-    LearnedCAExcitableSystem,
-    XOR_INPUT_NAMES,
-    XOR_OUTPUT_NAMES,
-    blob_from_model,
+    LOGIC_TARGETS,
+    SINK_TARGET,
+    TASK,
+    WaveguideRouter,
     checkpoint_id_of_file,
-    model_from_blob,
-    train_xor_job,
+    fixed_sink,
+    fixed_sites,
+    layout_solvable,
+    sample_layouts,
+    routing_blob_from_model,
+    routing_model_from_blob,
+    train_routing_job,
 )
 from gpu_handler import GPUHandler
 from input_handler import InputHandler
@@ -63,29 +81,97 @@ from OpenGL.GLUT import *  # noqa: F401,F403
 gpu_handler = GPUHandler()
 device = gpu_handler.get_device()
 
-XOR_CASES = (("00", "silent"), ("10", "fire"), ("01", "fire"), ("11", "silent"))
+def route_cases(logic=TASK):
+    """(case, expected) labels for the 00/10/01/11 chips: where A's signal should arrive
+    (A = signal, B = control; "->P" output, "->S" sink, "none" neither)."""
+    fn = LOGIC_TARGETS.get(str(logic).lower(), LOGIC_TARGETS[TASK])
+    out = []
+    for name in ("00", "10", "01", "11"):
+        a, b = (torch.tensor(float(c)) for c in name)
+        to_p, to_s = float(fn(a, b)) > 0.5, float(SINK_TARGET(a, b)) > 0.5
+        out.append((name, "->P" if to_p else ("->S" if to_s else "none")))
+    return tuple(out)
 
 
-def xor_verdict(quad):
-    """One plain-language line for per-case accuracy (q00, q10, q01, q11), each 0..1."""
+def _job_logic(data):
+    """Logic of a training job from its status file (older files: infer from notes)."""
+    logic = str(data.get("logic") or "").lower()
+    return logic if logic in LOGIC_TARGETS else TASK
+
+# Matches waveguide router checkpoints: route_<run>_gen<step>_<acc>[_cov<cov>].pt
+CHECKPOINT_NAME_PATTERN = re.compile(r"^route_([a-f0-9]+)_gen(\d+)_([-\d.]+)(?:_cov[-\d.]+)?\.pt$")
+
+
+
+def hist_position(hist_gens, gen) -> float:
+    """Fractional index of training step `gen` along the history (steps sorted ascending):
+    exact matches land on their point, steps between two evaluations are interpolated, and
+    steps outside the range are clamped to the ends."""
+    n = len(hist_gens)
+    if n == 0:
+        return 0.0
+    if gen <= hist_gens[0]:
+        return 0.0
+    if gen >= hist_gens[-1]:
+        return float(n - 1)
+    j = bisect.bisect_left(hist_gens, gen)
+    if hist_gens[j] == gen:
+        return float(j)
+    g0, g1 = hist_gens[j - 1], hist_gens[j]
+    return (j - 1) + (gen - g0) / float(max(1, g1 - g0))
+
+
+def route_verdict(quad, coverage=None, logic=TASK):
+    """One plain-language line for per-case accuracy (q00, q10, q01, q11), with coverage if given."""
     if not quad:
         return "waiting for first step", (0.55, 0.62, 0.74, 1.0)
-    q00, q10, q01, q11 = (float(v) for v in quad)
     good, warn, bad = (0.30, 0.92, 0.60, 1.0), (0.98, 0.82, 0.35, 1.0), (0.95, 0.45, 0.42, 1.0)
-    if min(quad) >= 0.99:
-        return "XOR solved", good
-    if q10 < 0.5 and q01 < 0.5:
-        return "Y never fires on 1 input", bad
-    if q10 < 0.9 or q01 < 0.9:
-        return "single inputs unreliable", warn
-    if q00 < 0.9:
-        return "fires with no input", bad
-    if q11 < 0.5:
-        return "OR: 11 still fires", warn
-    return "11 partly silenced", warn
+    solved = sum(1 for v in quad if float(v) >= 0.99)
+    if solved < 4:
+        return f"SWITCH {solved}/4 cases solved", bad if solved < 3 else warn
+    if coverage is None:
+        return "SWITCH solved (A->P, B diverts to S)", good
+    return f"SWITCH solved (cov {coverage:.2f})", good
 
 
-def _xor_score_color(v):
+# Readout glow colours (W overlay, HUD graph): P = output (magenta), S = sink (violet).
+P_GLOW = (0.98, 0.30, 0.78, 1.0)
+S_GLOW = (0.62, 0.48, 1.00, 1.0)
+
+# Port markers on the grid and in the HUD legend: (outline colour, label).
+PORT_LEGEND = (
+    ((0.20, 0.92, 0.98, 1.0), "A signal"),
+    ((0.98, 0.55, 0.18, 1.0), "B control"),
+    ((0.96, 0.96, 0.86, 1.0), "P out"),
+    ((0.72, 0.52, 1.0, 1.0), "S sink"),
+)
+
+# (theta_min, default, theta_max) of the learned threshold, for the T overlay's fixed scale.
+THETA_RANGE = (0.35, 0.50, 0.90)
+
+
+def conduction_map(g: torch.Tensor, theta: torch.Tensor):
+    """Where a wave can actually go, given the effective conductances and thresholds.
+
+    g: (4, H, W) effective conductance from the (left, right, up, down) neighbour (gate applied).
+    theta: (H, W) threshold. A cell at rest fires from one excited neighbour in direction d iff
+    g[d] > theta; from two excited neighbours (a diagonal or wide front) iff g[a] + g[b] > theta.
+
+    Returns (single (4, H, W) bool, pair_only (H, W) bool, flow_x (H, W), flow_y (H, W)):
+    single[d] = one neighbour in direction d can fire the cell; pair_only = only two-neighbour
+    input can; flow = sum of the travel directions a wave can enter the cell with (left
+    neighbour -> moving right = +x, up neighbour -> moving down = +y).
+    """
+    single = g > theta.unsqueeze(0)
+    pairs = torch.stack([g[a] + g[b] for a, b in ((0, 2), (0, 3), (1, 2), (1, 3), (0, 1), (2, 3))])
+    pair_only = (~single.any(dim=0)) & (pairs > theta.unsqueeze(0)).any(dim=0)
+    s = single.to(g.dtype)
+    flow_x = s[0] - s[1]
+    flow_y = s[2] - s[3]
+    return single, pair_only, flow_x, flow_y
+
+
+def _score_color(v):
     if v >= 0.99:
         return (0.30, 0.92, 0.60, 1.0)
     if v >= 0.5:
@@ -97,43 +183,65 @@ def _xor_score_color(v):
 
 
 class ExcitableCASimulationManager:
-    """Live single-episode manager for the V1.0 Learned CA + Excitable-Media system."""
+    """Live single-episode manager for the wave switch."""
 
-    def __init__(self, world_size: int = VIEWER_WORLD_SIZE, model: LearnedCAExcitableSystem | None = None):
+    def __init__(self, world_size: int = VIEWER_WORLD_SIZE, model: WaveguideRouter | None = None):
         self.world_size = int(world_size)
-        self._model = model if model is not None else LearnedCAExcitableSystem(
-            input_names=XOR_INPUT_NAMES,
-            output_names=XOR_OUTPUT_NAMES,
+        self._model = model if model is not None else WaveguideRouter(
             hidden_dim=HIDDEN_DIM,
             mlp_dim=MLP_DIM,
-            unroll_steps=UNROLL_STEPS,
+            warmup_steps=WARMUP_STEPS,
+            route_steps=ROUTE_STEPS,
             pulse_radius=PULSE_RADIUS,
+            ca_residual_scale=CA_RESIDUAL_SCALE,
         ).to(device)
         self._model.eval()
 
         self.input_bits = [1, 0]  # logical {0, 1} for (A, B)
-        self.input_positions = [
-            (self.world_size // 3, self.world_size // 3),
-            ((2 * self.world_size) // 3, (2 * self.world_size) // 3),
-        ]
-        self.port_position = (self.world_size // 2, self.world_size // 5)
+        a_pos, b_pos, p_pos = fixed_sites(self.world_size)
+        self.input_positions = [a_pos, b_pos]
+        self.port_position = p_pos
+        self.sink_position = fixed_sink(self.world_size)
         self._pulse_pending = [True, False]
-        self.state = self._model.init_state(1, self.world_size, device=device)
-        self.fields = self._default_fields()
+        self.state = self._new_episode_state()
+        self.baseline = self._clone_state(self.state)
         self.tick = 0
         self.episode_peak_y = 0.0
+        self.episode_peak_s = 0.0
 
-    def _default_fields(self):
-        with torch.no_grad():
-            e_out = self._model.out_gen(self.state["h"])
-        return {"e_out": e_out}
+    @staticmethod
+    def _clone_state(state):
+        return {k: v.detach().clone() for k, v in state.items()}
+
+    def _ports(self):
+        """(1, 2, 2) = [P, S] for the model."""
+        return torch.tensor([[self.port_position, self.sink_position]], dtype=torch.long, device=device)
+
+    def _new_episode_state(self):
+        port = self._ports()
+        inputs = torch.tensor([self.input_positions], dtype=torch.long, device=device)
+        return self._model.init_state(1, self.world_size, device=device, port_positions=port, input_positions=inputs)
+
+    def use_fixed_layout(self):
+        """Back to the default layout (fixed_sites + fixed_sink)."""
+        a_pos, b_pos, p_pos = fixed_sites(self.world_size)
+        self.input_positions = [a_pos, b_pos]
+        self.port_position = p_pos
+        self.sink_position = fixed_sink(self.world_size)
+
+    def use_random_layout(self):
+        """Draw a new random layout of the kind used in training (sample_layouts)."""
+        pos, port = sample_layouts(1, self.world_size, route_steps=self._model.route_steps)
+        self.input_positions = [tuple(int(v) for v in pos[0, 0]), tuple(int(v) for v in pos[0, 1])]
+        self.port_position = tuple(int(v) for v in port[0, 0])
+        self.sink_position = tuple(int(v) for v in port[0, 1])
 
     @property
-    def model(self) -> LearnedCAExcitableSystem:
+    def model(self) -> WaveguideRouter:
         return self._model
 
     @model.setter
-    def model(self, new_model: LearnedCAExcitableSystem):
+    def model(self, new_model: WaveguideRouter):
         self._model = new_model.to(device)
         self._model.eval()
         self.begin_episode()
@@ -154,86 +262,95 @@ class ExcitableCASimulationManager:
             bits[idx] = 0 if bits[idx] else 1
             self.set_inputs(bits[0], bits[1])
 
-    def set_input_position(self, idx: int, y: int, x: int):
-        idx = int(idx)
-        if idx in (0, 1):
-            H = self.world_size
-            self.input_positions[idx] = (int(y) % H, int(x) % H)
+    def mod_delta(self) -> torch.Tensor:
+        """(H, W) modulation caused by the A/B waves vs. the no-input baseline:
+        current z minus baseline z (< 0 where the waves closed conductance, > 0 where they opened it)."""
+        return self.state["mod"][0, 0] - self.baseline["mod"][0, 0]
 
-    def randomize_positions(self, seed: int | None = None):
-        rng = random.Random(seed) if seed is not None else random
+    def port_peak(self, where=None) -> float:
+        """Peak of A's wave in the 3x3 window at P (or at `where`, e.g. the sink S)."""
+        y, x = self.port_position if where is None else where
         H = self.world_size
-        self.input_positions = [
-            (rng.randrange(H), rng.randrange(H)),
-            (rng.randrange(H), rng.randrange(H)),
-        ]
-        self.port_position = (rng.randrange(H), rng.randrange(H))
-
-    def port_peak(self) -> float:
-        y, x = self.port_position
-        H = self.world_size
-        field = self.state["u_out"][0, 0]
+        field = self.state["u"][0, 0]
         peak = 0.0
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
                 peak = max(peak, float(field[(y + dy) % H, (x + dx) % H]))
         return peak
 
-    def begin_episode(self, randomize_pos: bool = False):
-        if randomize_pos:
-            self.randomize_positions()
-        self.state = self._model.init_state(1, self.world_size, device=device)
-        self.fields = self._default_fields()
+    def begin_episode(self):
+        # Keeps the current layout (fixed by default; 'n' draws a random one, 'f' restores fixed).
+        self.state = self._new_episode_state()
+        # Same episode with no A/B input, stepped in lockstep: what the waves changed.
+        self.baseline = self._clone_state(self.state)
         self._pulse_pending = [bool(self.input_bits[0]), bool(self.input_bits[1])]
         self.tick = 0
         self.episode_peak_y = 0.0
+        self.episode_peak_s = 0.0
 
-    def target_xor(self) -> float:
-        return 1.0 if (self.input_bits[0] ^ self.input_bits[1]) == 1 else 0.0
+    def target_sink(self) -> float:
+        """Expected arrival at the sink S: A AND B (B diverts A's signal)."""
+        a, b = (torch.tensor(float(v)) for v in self.input_bits)
+        return float(SINK_TARGET(a, b))
+
+    def target_or(self) -> float:
+        """Expected arrival at P: A (signal) AND NOT B (gate)."""
+        a, b = (torch.tensor(float(v)) for v in self.input_bits)
+        return float(LOGIC_TARGETS[TASK](a, b))
 
     def step(self):
         pulse = None
-        if any(self._pulse_pending):
+        base_pulse = None
+        pos = torch.tensor([self.input_positions], dtype=torch.long, device=device)
+        # P's marker fires once at the start of every run (in the no-input baseline too).
+        port = self._ports() if self.tick == 0 else None
+        if any(self._pulse_pending) or port is not None:
             bits = torch.tensor(
                 [[1.0 if flag else 0.0 for flag in self._pulse_pending]],
                 dtype=torch.float32,
                 device=device,
             )
-            pos = torch.tensor([self.input_positions], dtype=torch.long, device=device)
-            pulse = InputEncoder(self._model.pulse_radius).encode_batch(bits, pos, self.world_size)
+            pulse = self._model.encode_inputs(bits, pos, self.world_size, device, port_positions=port)
             self._pulse_pending = [False, False]
+        if port is not None:
+            base_pulse = self._model.encode_inputs(torch.zeros((1, 2), device=device), pos, self.world_size, device,
+                                                   port_positions=port)
         with torch.no_grad():
-            self.state, self.fields = self._model.step_state(self.state, pulse=pulse)
+            self.state = self._model.step_state(self.state, pulse=pulse)
+            self.baseline = self._model.step_state(self.baseline, pulse=base_pulse)
         self.tick += 1
         cur_y = self.port_peak()
-        score_from = int(round(self._model.eval_start_frac * max(1, self._model.unroll_steps)))
-        if self.tick > score_from:
-            self.episode_peak_y = max(self.episode_peak_y, cur_y)
+        self.episode_peak_y = max(self.episode_peak_y, cur_y)
+        self.episode_peak_s = max(self.episode_peak_s, self.port_peak(self.sink_position))
         return cur_y
 
     def snapshot_state(self):
         return {
             "state": {k: v.detach().clone() for k, v in self.state.items()},
-            "fields": {k: v.detach().clone() for k, v in self.fields.items()},
+            "baseline": {k: v.detach().clone() for k, v in self.baseline.items()},
             "input_bits": list(self.input_bits),
             "input_positions": [tuple(p) for p in self.input_positions],
             "port_position": tuple(self.port_position),
+            "sink_position": tuple(self.sink_position),
             "pulse_pending": list(self._pulse_pending),
             "tick": int(self.tick),
             "episode_peak_y": float(self.episode_peak_y),
+            "episode_peak_s": float(self.episode_peak_s),
         }
 
     def restore_state(self, snap):
         for k, v in snap["state"].items():
             self.state[k].copy_(v)
-        for k, v in snap["fields"].items():
-            self.fields[k].copy_(v)
+        for k, v in snap.get("baseline", {}).items():
+            self.baseline[k].copy_(v)
         self.input_bits = list(snap["input_bits"])
         self.input_positions = [tuple(p) for p in snap["input_positions"]]
         self.port_position = tuple(snap.get("port_position", self.port_position))
+        self.sink_position = tuple(snap.get("sink_position", self.sink_position))
         self._pulse_pending = list(snap["pulse_pending"])
         self.tick = int(snap["tick"])
         self.episode_peak_y = float(snap["episode_peak_y"])
+        self.episode_peak_s = float(snap.get("episode_peak_s", 0.0))
 
 
 class Simulation:
@@ -257,31 +374,41 @@ class Simulation:
         return data
 
     def frame(self):
-        u_in = self.manager.state["u_in"][0]      # (2, H, W) input wave
-        h = self.manager.state["h"][0]            # (16, H, W)
-        u_out = self.manager.state["u_out"][0]    # (1, H, W)
-        e_out = self.manager.fields["e_out"][0]   # (1, H, W)
+        u = self.manager.state["u"][0, 0]          # (H, W) A's wave (read at P)
+        u_b = self.manager.state["u"][0, 1]        # (H, W) B's control wave
+        h = self.manager.state["h"][0]             # (C, H, W) run CA state
+        g = self.manager.state["g"][0, 0]          # (4, H, W) directional (L, R, U, D)
+        theta = self.manager.state["theta"][0, 0]  # (H, W) local threshold
 
-        peak_a = float(u_in[0].max().item())
-        peak_b = float(u_in[1].max().item())
+        peak_u = float(u.max().item())
         peak_y = self.manager.port_peak()
-        target = self.manager.target_xor()
-        err = abs(self.manager.episode_peak_y - target)
+        peak_s = self.manager.port_peak(self.manager.sink_position)
+        target = self.manager.target_or()
+        target_s = self.manager.target_sink()
+        # Episode error: the worse of the two outputs (P and S).
+        err = max(abs(self.manager.episode_peak_y - target), abs(self.manager.episode_peak_s - target_s))
         return {
-            "u_in": u_in,
+            "u": u,
+            "u_b": u_b,
             "h": h,
-            "u_out": u_out,
-            "e_out": e_out,
+            "g": g,
+            "theta": theta,
             "input_bits": tuple(self.manager.input_bits),
             "input_positions": tuple(self.manager.input_positions),
             "port_position": tuple(self.manager.port_position),
-            "peak_a": peak_a,
-            "peak_b": peak_b,
+            "sink_position": tuple(self.manager.sink_position),
+            "peak_a": peak_u,
+            "peak_b": 0.0,
             "output_y": peak_y,
+            "output_s": peak_s,
             "episode_peak_y": float(self.manager.episode_peak_y),
+            "episode_peak_s": float(self.manager.episode_peak_s),
+            "target_s": self.manager.target_sink(),
             "target": target,
             "err": err,
             "tick": int(self.manager.tick),
+            "logic": TASK,
+            "mod_delta": self.manager.mod_delta(),
         }
 
 
@@ -303,10 +430,12 @@ class Renderer:
         # Layer toggles
         self.input_view_enabled = True       # Q: input wave A (cyan) and B (orange)
         self.output_view_enabled = True      # W: Output Y (magenta)
-        self.hidden_view_enabled = False     # G: Hidden CA norm ||h||
+        self.theta_view_enabled = False      # T: per-cell threshold theta
+        self.delta_view_enabled = False      # H: modulation caused by the waves (orange close, blue open)
+        self.conduction_view_enabled = False # C: where a wave can actually go (g vs theta)
 
         self.last_image = None
-        self.model_label = "random V1.0 CA"
+        self.model_label = "fresh waveguide router"
         self.ckpt_id = "—"
         self._gen_rows = []
         self._gen_hits = []
@@ -331,12 +460,11 @@ class Renderer:
         self._scrubbing = False
         self._transport_hits = []
         self._restart = False
-        self._randomize_pos_req = False
+        self._randomize_request = False  # RANDOMIZE button: new random layout + restart
         self._toggle_input_req = None
-        self._move_input_req = None
         self._next_step_at = 0.0
         self._range_tracks = []
-        self._hist_to_row = []
+        self._hist_gens = []
         self._train_hit = None
         self._train_request = False
         self._train_proc = None
@@ -379,9 +507,17 @@ class Renderer:
         self.output_view_enabled = not self.output_view_enabled
         print(f"Output Medium (Y): {'ON' if self.output_view_enabled else 'OFF'}")
 
-    def toggle_hidden_view(self):
-        self.hidden_view_enabled = not self.hidden_view_enabled
-        print(f"Hidden CA ||h||: {'ON' if self.hidden_view_enabled else 'OFF'}")
+    def toggle_conduction_view(self):
+        self.conduction_view_enabled = not self.conduction_view_enabled
+        print(f"Conduction (g vs theta): {'ON' if self.conduction_view_enabled else 'OFF'}")
+
+    def toggle_delta_view(self):
+        self.delta_view_enabled = not self.delta_view_enabled
+        print(f"Modulation vs no-input episode: {'ON' if self.delta_view_enabled else 'OFF'}")
+
+    def toggle_theta_view(self):
+        self.theta_view_enabled = not self.theta_view_enabled
+        print(f"Threshold theta: {'ON' if self.theta_view_enabled else 'OFF'}")
 
     @staticmethod
     def _draw_rect(x, y, w, h, color):
@@ -441,12 +577,18 @@ class Renderer:
             glEnd()
 
     def _mark_hist_range(self, x, y, w, h, n, i0, i1):
-        if n < 2:
+        """Shade the part of a chart (n points across width w) that the checkpoint list shows.
+        i0, i1 are fractional chart positions (0 .. n-1), so checkpoints that fall between two
+        evaluation points are placed proportionally."""
+        if n < 1:
             return
-        i0 = max(0, min(n - 1, int(i0)))
-        i1 = max(i0, min(n - 1, int(i1)))
-        a = x + (i0 / (n - 1)) * w
-        b = x + (i1 / (n - 1)) * w
+        if n == 1:
+            a, b = x, x + w
+        else:
+            i0 = max(0.0, min(n - 1.0, float(i0)))
+            i1 = max(i0, min(n - 1.0, float(i1)))
+            a = x + (i0 / (n - 1)) * w
+            b = x + (i1 / (n - 1)) * w
         span = max(3.0, b - a)
         self._draw_rect(a, y, span, h, (0.55, 0.82, 0.95, 0.14))
         ty = y + h + 5
@@ -463,13 +605,15 @@ class Renderer:
 
     def _sample_trace(self, data):
         if not data:
-            return (0.0, 0.0, 0.0, 0.0, 0.0)
+            return (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
         return (
             float(data.get("err", 0.0)),
             float(data.get("output_y", 0.0)),
             float(data.get("target", 0.0)),
             float(data.get("peak_a", 0.0)),
             float(data.get("peak_b", 0.0)),
+            float(data.get("output_s", 0.0)),
+            float(data.get("target_s", 0.0)),
         )
 
     def _load_train_panel(self):
@@ -484,6 +628,11 @@ class Renderer:
             self._train_panel = panel
             return panel
         job = getattr(self, "_job_status", None)
+        if not (job and os.path.isfile(job)):
+            live = self._live_jobs()
+            if live:
+                job = live[0]["path"]
+                self._job_status = job
         if job and os.path.isfile(job):
             panel = self._panel_from_job(job)
             self._train_panel = panel
@@ -491,8 +640,8 @@ class Renderer:
         panel = {
             "run": "—", "status": "idle", "gen": 0, "total": 0,
             "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
-            "hist": [], "notes": "Click TRAIN or NEW JOB to start V1.0 XOR training",
-            "kind": "xor", "quad": [],
+            "hist": [], "notes": "Click TRAIN or NEW JOB to start waveguide routing",
+            "kind": "route", "quad": [],
         }
         self._train_panel = panel
         return panel
@@ -501,7 +650,7 @@ class Renderer:
         panel = {
             "run": "—", "status": "starting", "gen": 0, "total": 0,
             "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
-            "hist": [], "notes": "", "kind": "xor", "quad": [],
+            "hist": [], "notes": "", "kind": "route", "quad": [],
         }
         try:
             with open(path, encoding="utf-8") as f:
@@ -510,9 +659,10 @@ class Renderer:
             return panel
         if not isinstance(data, dict):
             return panel
-        for key in ("run", "status", "notes"):
+        for key in ("run", "status", "notes", "kind"):
             if data.get(key):
                 panel[key] = str(data[key])
+        panel["logic"] = _job_logic(data)
         if panel["status"] in ("starting", "running") and not _pid_alive(data.get("pid")):
             panel["status"] = "stopped"
         for key in ("gen", "total"):
@@ -538,9 +688,8 @@ class Renderer:
             self._gen_index_cache = {}
             by_run = {}
             if os.path.isdir("data"):
-                pat = re.compile(r"^cnn_field_([a-f0-9]+)_gen(\d+)_([-\d.]+)\.pt$")
                 for name in os.listdir("data"):
-                    m = pat.match(name)
+                    m = CHECKPOINT_NAME_PATTERN.match(name)
                     if not m:
                         continue
                     r, g, fit = m.group(1), int(m.group(2)), float(m.group(3))
@@ -599,6 +748,8 @@ class Renderer:
             print(f"Loaded step {row['gen']} ({row['id']}) from {path}")
         except Exception as e:
             print(f"Couldn't load {path}: {e}")
+            self.model_label = load_error_label(path, e)
+            self._hud_t = 0.0
 
     def click_train(self, x, y):
         for hx, hy, hw, hh, idx in self._gen_hits:
@@ -752,10 +903,22 @@ class Renderer:
         for tx, ty, tw, th, n in self._range_tracks:
             if tx <= x <= tx + tw and ty <= y <= ty + th and n > 1 and self._gen_rows:
                 frac = max(0.0, min(1.0, (x - tx) / max(1.0, float(tw))))
-                hist_i = int(round(frac * (n - 1)))
-                idx = self._hist_to_row[hist_i] if 0 <= hist_i < len(self._hist_to_row) else 0
-                max_scroll = max(0, len(self._gen_rows) - 10)
-                self._gen_scroll = max(0, min(max_scroll, idx - 5))
+                # Clicked chart position -> training step (interpolated between evaluations) ->
+                # the nearest saved checkpoint, centred in the list.
+                gens = self._hist_gens
+                pos = frac * (n - 1)
+                if len(gens) >= 2:
+                    j = min(len(gens) - 2, int(pos))
+                    step = gens[j] + (pos - j) * (gens[j + 1] - gens[j])
+                else:
+                    step = gens[0] if gens else 0
+                row_gens = [r["gen"] for r in self._gen_rows]
+                k = bisect.bisect_left(row_gens, step)
+                if k >= len(row_gens) or (k > 0 and step - row_gens[k - 1] <= row_gens[k] - step):
+                    k = max(0, k - 1)
+                vis = max(1, int(getattr(self, "_gen_vis", 10)))
+                max_scroll = max(0, len(self._gen_rows) - vis)
+                self._gen_scroll = max(0, min(max_scroll, k - vis // 2))
                 self._gen_follow_sel = False
                 self._hud_t = 0.0
                 return True
@@ -802,10 +965,10 @@ class Renderer:
                     self._toggle_input_req = 0
                 elif action == "toggle_b":
                     self._toggle_input_req = 1
-                elif action == "randpos":
-                    self._randomize_pos_req = True
                 elif action == "restart":
                     self._restart = True
+                elif action == "randomize":
+                    self._randomize_request = True
                 self._hud_t = 0.0
                 return True
         return False
@@ -882,20 +1045,20 @@ class Renderer:
             self._text(bx + 10, iy + 30, f"pos ({pos[0]}, {pos[1]})", (0.55, 0.65, 0.78, 1.0), max_chars=20)
             self._transport_hits.append((bx, iy, iw, ih, action))
 
-        # Randomize positions + Restart episode buttons
         ry = iy + ih + 10
-        rw = (track_w - 10) // 2
         rh = 32
-        self._draw_rect(track_x, ry, rw, rh, (0.12, 0.20, 0.28, 1.0))
-        self._draw_border(track_x, ry, rw, rh, (0.35, 0.68, 0.88, 1.0))
-        self._text(track_x + 18, ry + 20, "RANDOMIZE POS [N]", (0.78, 0.92, 1.0, 1.0), max_chars=20)
-        self._transport_hits.append((track_x, ry, rw, rh, "randpos"))
-
-        rx2 = track_x + rw + 10
-        self._draw_rect(rx2, ry, rw, rh, (0.22, 0.14, 0.16, 1.0))
-        self._draw_border(rx2, ry, rw, rh, (0.55, 0.32, 0.36, 1.0))
-        self._text(rx2 + 24, ry + 20, "RESTART EPISODE", (0.98, 0.78, 0.72, 1.0), max_chars=18)
-        self._transport_hits.append((rx2, ry, rw, rh, "restart"))
+        # RESTART EPISODE (same layout) and RANDOMIZE (new random layout, then restart) share a row.
+        rand_w = max(90, track_w // 3)
+        rest_w = track_w - rand_w - 10
+        self._draw_rect(track_x, ry, rest_w, rh, (0.22, 0.14, 0.16, 1.0))
+        self._draw_border(track_x, ry, rest_w, rh, (0.55, 0.32, 0.36, 1.0))
+        self._text(track_x + max(8, (rest_w - 8 * 15) // 2), ry + 20, "RESTART EPISODE", (0.98, 0.78, 0.72, 1.0), max_chars=18, right=track_x + rest_w - 4)
+        self._transport_hits.append((track_x, ry, rest_w, rh, "restart"))
+        rx = track_x + rest_w + 10
+        self._draw_rect(rx, ry, rand_w, rh, (0.12, 0.20, 0.16, 1.0))
+        self._draw_border(rx, ry, rand_w, rh, (0.36, 0.62, 0.46, 1.0))
+        self._text(rx + max(8, (rand_w - 8 * 9) // 2), ry + 20, "RANDOMIZE", (0.62, 0.95, 0.72, 1.0), max_chars=9, right=rx + rand_w - 4)
+        self._transport_hits.append((rx, ry, rand_w, rh, "randomize"))
 
         ly = ry + rh + 8
         self._draw_rect(track_x, ly, track_w, rh, (0.20, 0.16, 0.30, 1.0))
@@ -943,6 +1106,8 @@ class Renderer:
                     continue
                 if not isinstance(data, dict):
                     continue
+                if data.get("kind") != "route":
+                    continue
                 if str(data.get("status", "")) not in ("starting", "running"):
                     continue
                 pid = data.get("pid")
@@ -969,7 +1134,7 @@ class Renderer:
                     continue
                 path = os.path.join(jobs_dir, name)
                 panel = self._panel_from_job(path)
-                if panel["run"] == run_id:
+                if panel["run"] == run_id and panel.get("kind") == "route":
                     return panel
         rows = self._indexed_gens(run_id, [])
         best = max((r["fit"] for r in rows), default=0.0)
@@ -977,10 +1142,10 @@ class Renderer:
             "run": run_id, "status": "done",
             "gen": rows[-1]["gen"] if rows else 0,
             "total": rows[-1]["gen"] if rows else 0,
-            "best": best, "deps": 0.0, "rmsd": 1.0 - best,
+            "best": best, "deps": 0.0, "rmsd": 0.0,
             "pmin": best, "pmax": best,
-            "hist": [(r["gen"], r["fit"], 0.0, 1.0 - r["fit"], r["fit"], r["fit"]) for r in rows],
-            "notes": f"xor {run_id}", "kind": "xor", "quad": [],
+            "hist": [(r["gen"], r["fit"], 0.0, 0.0, r["fit"], r["fit"]) for r in rows],
+            "notes": f"route {run_id}", "kind": "route", "quad": [],
         }
 
     def _past_jobs(self):
@@ -996,6 +1161,8 @@ class Renderer:
                     continue
                 path = os.path.abspath(os.path.join(jobs_dir, name))
                 panel = self._panel_from_job(path)
+                if panel.get("kind") != "route":
+                    continue
                 if panel["status"] in ("starting", "running"):
                     continue
                 try:
@@ -1003,7 +1170,8 @@ class Renderer:
                 except OSError:
                     mtime = 0.0
                 jobs.append({
-                    "path": path, "run": panel["run"], "status": panel["status"],
+                    "path": path, "run": panel["run"],
+                    "status": panel["status"],
                     "gen": panel["gen"], "total": panel["total"], "best": panel["best"],
                     "mtime": mtime,
                 })
@@ -1076,9 +1244,9 @@ class Renderer:
             elif kind in ("live", "past"):
                 self._draw_rect(x0 + pad, y, cw, row_h - 4, (0.08, 0.105, 0.155, 1.0))
                 self._draw_border(x0 + pad, y, cw, row_h - 4, (0.16, 0.22, 0.32, 1.0))
-                tag = f"{item['run']}  step {item['gen']}/{item['total']}"
+                tag = f"run {item['run']}  step {item['gen']}/{item['total']}"
                 if kind == "past":
-                    tag += f"  acc {item['best']:.3f}"
+                    tag += f"  cases {item['best']:.3f}"
                 self._text(x0 + pad + 8, y + 15, tag, val, max_chars=80, right=right_edge)
                 self._lib_hits.append((x0 + pad, y, cw, row_h - 4, "viewjob", item["path"]))
             elif kind == "lib":
@@ -1094,14 +1262,14 @@ class Renderer:
                 self._lib_hits.append((x0 + pad, y, cw - load_w - 8, row_h - 4, "rename", item["id"]))
             y += row_h
 
-    def _render_xor_charts(self, x0, pad, cw, y, hist, quads, acc_s, loss_s, i0, i1, lbl):
+    def _render_route_charts(self, x0, pad, cw, y, hist, quads, acc_s, loss_s, cov_s, i0, i1, lbl):
         card = (0.08, 0.105, 0.155, 1.0)
         edge = (0.16, 0.22, 0.32, 1.0)
         fit_h = 120
         self._draw_rect(x0 + pad, y, cw, fit_h, card)
         self._draw_border(x0 + pad, y, cw, fit_h, edge)
         cyan, orange, gold, green = (0.20, 0.82, 0.95, 1.0), (0.98, 0.55, 0.25, 1.0), (0.70, 0.62, 0.30, 1.0), (0.30, 0.92, 0.60, 1.0)
-        legend = (("ACCURACY", lbl, 10), ("acc", cyan, 4), ("XOR 1.0", green, 8), ("OR 0.75", orange, 8), ("silent 0.5", gold, 10))
+        legend = (("CASES / COV", lbl, 11), ("cases", cyan, 5), ("cov", orange, 4), ("100%", green, 4))
         legend_w = sum(8 * n + 16 for _, _, n in legend)
         gap = 16 if legend_w <= cw - 16 else max(6, (cw - 16 - sum(8 * n for _, _, n in legend)) // max(1, len(legend) - 1))
         lx = x0 + pad + 8
@@ -1110,11 +1278,11 @@ class Renderer:
             self._text(lx, y + 16, label, col, max_chars=n, right=right_edge)
             lx += 8 * min(n, len(label)) + gap
         gx, gy, gw, gh = x0 + pad + 10, y + 24, cw - 20, fit_h - 40
-        lo, hi = 0.4, 1.05
+        lo, hi = 0.0, 1.05
         n = max(2, len(acc_s))
         self._sparkline(gx, gy, gw, gh, [1.0] * n, lo, hi, (green[0], green[1], green[2], 0.55))
-        self._sparkline(gx, gy, gw, gh, [0.75] * n, lo, hi, (orange[0], orange[1], orange[2], 0.60), fill_bg=False)
-        self._sparkline(gx, gy, gw, gh, [0.5] * n, lo, hi, (gold[0], gold[1], gold[2], 0.60), fill_bg=False)
+        if cov_s:
+            self._sparkline(gx, gy, gw, gh, cov_s, lo, hi, orange, fill_bg=False)
         if acc_s:
             self._sparkline(gx, gy, gw, gh, acc_s, lo, hi, cyan, fill_bg=False)
             self._mark_hist_range(gx, gy, gw, gh, len(acc_s), i0, i1)
@@ -1132,7 +1300,13 @@ class Renderer:
         dx, dy, dw, dh = x0 + pad + 8, y + 24, half - 16, box_h - 42
         self._draw_rect(dx, dy, dw, dh, (0.045, 0.06, 0.09, 1.0))
         for k, name in enumerate(("00", "10", "01", "11")):
-            series = [q[k] for q in quads if q]
+            # One value per history row (carry the last known value over rows without case data),
+            # so this chart's x-axis lines up with the others and with the shaded window.
+            series, last = [], None
+            for q in quads:
+                if q:
+                    last = q[k]
+                series.append(last if last is not None else 0.0)
             if len(series) >= 2:
                 self._sparkline(dx, dy, dw, dh, series, -0.03, 1.05, cols[name], fill_bg=False)
         self._mark_hist_range(dx, dy, dw, dh, max(1, len(hist)), i0, i1)
@@ -1163,7 +1337,7 @@ class Renderer:
         self._draw_rect(x0, 0, 1, window_height, (0.16, 0.22, 0.32, 1.0))
         self._lib_hits = []
         self._draw_rect(x0 + pad, 14, 3, 30, (0.45, 0.78, 0.45, 1.0))
-        self._text(x0 + pad + 10, 27, "XOR TRAINING", val, max_chars=16, font=glut.GLUT_BITMAP_9_BY_15, right=right_edge)
+        self._text(x0 + pad + 10, 27, "ROUTE TRAINING", val, max_chars=16, font=glut.GLUT_BITMAP_9_BY_15, right=right_edge)
         status = str(panel["status"]).upper()
         status_col = (0.30, 0.92, 0.60, 1.0) if status == "DONE" else ((0.95, 0.45, 0.42, 1.0) if status == "STOPPED" else (0.45, 0.75, 0.95, 1.0))
         status_w = 8 * len(status)
@@ -1229,21 +1403,22 @@ class Renderer:
         c1, c2, c3 = x0 + pad + 10, x0 + pad + 10 + third, x0 + pad + 10 + 2 * third
         self._text(c1, y + 16, "STEP", lbl, max_chars=10, right=c2 - 4)
         self._text(c1, y + 33, f"{panel['gen']}/{panel['total']}", val, max_chars=12, font=glut.GLUT_BITMAP_9_BY_15, right=c2 - 4)
-        self._text(c2, y + 16, "ACCURACY", lbl, max_chars=10, right=c3 - 4)
-        self._text(c2, y + 33, f"{panel['best']:.3f}", _xor_score_color(panel["best"]), max_chars=10, font=glut.GLUT_BITMAP_9_BY_15, right=c3 - 4)
-        self._text(c3, y + 16, "LOSS", lbl, max_chars=10, right=right_edge)
+        self._text(c2, y + 16, "CASES", lbl, max_chars=10, right=c3 - 4)
+        self._text(c2, y + 33, f"{panel['best']:.3f}", _score_color(panel["best"]), max_chars=10, font=glut.GLUT_BITMAP_9_BY_15, right=c3 - 4)
+        self._text(c3, y + 16, "COVER", lbl, max_chars=10, right=right_edge)
         self._text(c3, y + 33, f"{panel['deps']:.3f}", val, max_chars=10, font=glut.GLUT_BITMAP_9_BY_15, right=right_edge)
-        verdict, vcol = xor_verdict(quad_now)
-        scale_hint = "0.50 silent  0.75 OR  1 XOR"
+        panel_logic = panel.get("logic", TASK)
+        verdict, vcol = route_verdict(quad_now, coverage=panel["deps"], logic=panel_logic)
+        scale_hint = "held-out, sharp"
         hint_px = 8 * len(scale_hint)
         hint_x = right_edge - hint_px
-        self._text(x0 + pad + 10, y + 52, verdict, vcol, max_chars=28, right=hint_x - 8)
+        self._text(x0 + pad + 10, y + 52, verdict, vcol, max_chars=36, right=hint_x - 8)
         self._text(hint_x, y + 52, scale_hint, lbl, max_chars=len(scale_hint), right=right_edge)
         chip_w = (cw - 20 - 3 * 6) // 4
-        for k, (name, want) in enumerate(XOR_CASES):
+        for k, (name, want) in enumerate(route_cases(panel_logic)):
                 cx = x0 + pad + 10 + k * (chip_w + 6)
                 v = quad_now[k] if quad_now else None
-                col = _xor_score_color(v) if v is not None else (0.40, 0.46, 0.56, 1.0)
+                col = _score_color(v) if v is not None else (0.40, 0.46, 0.56, 1.0)
                 self._draw_rect(cx, y + 60, chip_w, 36, (col[0] * 0.22, col[1] * 0.22, col[2] * 0.22, 1.0))
                 self._draw_border(cx, y + 60, chip_w, 36, (col[0] * 0.7, col[1] * 0.7, col[2] * 0.7, 1.0))
                 self._text(cx + 6, y + 74, f"{name} {want}", lbl, max_chars=12, right=cx + chip_w - 4)
@@ -1252,22 +1427,24 @@ class Renderer:
         hist = panel["hist"]
         best_s = [h[1] for h in hist]
         deps_s = [h[2] for h in hist]
+        cov_s = [h[3] for h in hist]
         rows = self._indexed_gens(panel["run"], hist)
         self._gen_rows = rows
-        if self.watching and rows and panel["run"] == self._watch_run():
+        # Stay on the newest checkpoint until the user scrolls or picks a row.
+        pin_latest = rows and self._gen_follow_sel and (
+            self._gen_jump_end
+            or not self._gen_user_moved
+            or (self.watching and panel["run"] == self._watch_run())
+        )
+        if pin_latest:
             self._gen_sel = len(rows) - 1
-            self._gen_follow_sel = True
-        elif rows and self._gen_jump_end:
-            self._gen_sel = len(rows) - 1
-            self._gen_scroll = max(0, len(rows) - 10)
-            self._gen_follow_sel = True
             self._gen_jump_end = False
         if rows:
             self._gen_sel = max(0, min(len(rows) - 1, self._gen_sel))
-        gen_to_row = {row["gen"]: i for i, row in enumerate(rows)}
-        self._hist_to_row = [gen_to_row.get(h[0], 0) for h in hist]
+        self._hist_gens = [h[0] for h in hist]
         table_top = 76 + card_h + 10 + 120 + 10 + 92 + 10
         vis = max(3, min(10, (window_height - table_top - 44) // 18))
+        self._gen_vis = vis
         max_scroll = max(0, len(rows) - vis)
         if self._gen_follow_sel and rows:
             if self._gen_sel < self._gen_scroll:
@@ -1276,17 +1453,17 @@ class Renderer:
                 self._gen_scroll = self._gen_sel - vis + 1
         self._gen_scroll = max(0, min(max_scroll, int(self._gen_scroll)))
         shown = rows[self._gen_scroll:self._gen_scroll + vis]
-        hist_index = {h[0]: i for i, h in enumerate(hist)}
         if shown and hist:
-            i0 = hist_index.get(shown[0]["gen"], 0)
-            i1 = hist_index.get(shown[-1]["gen"], len(hist) - 1)
+            i0 = hist_position([h[0] for h in hist], shown[0]["gen"])
+            i1 = hist_position([h[0] for h in hist], shown[-1]["gen"])
         else:
-            i0, i1 = 0, max(0, len(hist) - 1)
+            i0, i1 = 0.0, float(max(0, len(hist) - 1))
         self._range_tracks = []
-        self._render_xor_charts(x0, pad, cw, 76 + card_h + 10, hist, quads, best_s, deps_s, i0, i1, lbl)
+        self._render_route_charts(
+            x0, pad, cw, 76 + card_h + 10, hist, quads, best_s, deps_s, cov_s, i0, i1, lbl,
+        )
 
         y = table_top
-        quad_by_gen = {h[0]: q for h, q in zip(hist, quads) if q}
         table_h = 36 + 18 * vis
         self._draw_rect(x0 + pad, y, cw, table_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(x0 + pad, y, cw, table_h, (0.16, 0.22, 0.32, 1.0))
@@ -1308,11 +1485,9 @@ class Renderer:
             q_x = gen_x + int(col_w * 0.80)
             self._text(gen_x, yy, f"{row['gen']:>4}", mark, max_chars=5, right=id_x - 4)
             self._text(id_x, yy, row["id"], mark, max_chars=16, right=acc_x - 4)
-            self._text(acc_x, yy, f"acc {row['fit']:.3f}", val, max_chars=10, right=loss_x - 4)
-            self._text(loss_x, yy, f"loss {row['deps']:.3f}", lbl, max_chars=12, right=q_x - 4)
-            gq = quad_by_gen.get(row["gen"])
-            if gq:
-                self._text(q_x, yy, f"11 {gq[3]:.2f}", _xor_score_color(gq[3]), max_chars=8, right=right_edge)
+            self._text(acc_x, yy, f"cases {row['fit']:.2f}", val, max_chars=11, right=loss_x - 4)
+            self._text(loss_x, yy, f"cov {row['rmsd']:.3f}", lbl, max_chars=12, right=q_x - 4)
+            self._text(q_x, yy, f"loss {row['deps']:.3f}", val, max_chars=12, right=right_edge)
 
         y += table_h + 12
         if panel["notes"] and y + 20 <= window_height:
@@ -1349,7 +1524,7 @@ class Renderer:
 
         save_x = pw - pad - 58
         train_x = save_x - 8 - 64
-        self._text(pad + 10, 27, "EXCITABLE CA V1.0", (0.92, 0.96, 1.0, 1.0), max_chars=22, font=glut.GLUT_BITMAP_9_BY_15, right=train_x - 8)
+        self._text(pad + 10, 27, "WAVEGUIDE ROUTER", (0.92, 0.96, 1.0, 1.0), max_chars=22, font=glut.GLUT_BITMAP_9_BY_15, right=train_x - 8)
         self._text(pad + 10, 44, f"ID {self.ckpt_id}", (0.55, 0.95, 0.72, 1.0), max_chars=24, font=glut.GLUT_BITMAP_9_BY_15, right=train_x - 8)
         self._text(pad + 10, 60, self.model_label, (0.50, 0.64, 0.80, 1.0), max_chars=48, right=train_x - 8)
 
@@ -1377,6 +1552,8 @@ class Renderer:
         tgt_vals = [t[2] for t in self.trace]
         a_vals = [t[3] for t in self.trace]
         b_vals = [t[4] for t in self.trace]
+        s_vals = [t[5] if len(t) > 5 else 0.0 for t in self.trace]
+        tgt_s_vals = [t[6] if len(t) > 6 else 0.0 for t in self.trace]
         cursor = self.trace_pos
 
         y = 76
@@ -1390,13 +1567,17 @@ class Renderer:
         tgt_on = target >= 0.5
         out_col = (0.30, 0.92, 0.60, 1.0) if (pred_on == tgt_on) else (0.98, 0.82, 0.35, 1.0)
 
-        self._text(pad + 10, y + 18, "Y AT P (NOW / PEAK)", lbl_col, max_chars=24)
-        self._text(pad + 10, y + 36, f"{out_y:.2f} / {ep_y:.2f}", out_col, max_chars=16, font=glut.GLUT_BITMAP_9_BY_15)
+        ep_s = float(simulation_data.get("episode_peak_s", 0.0)) if simulation_data else 0.0
+        target_s = float(simulation_data.get("target_s", 0.0)) if simulation_data else 0.0
+        ok_both = (pred_on == tgt_on) and ((ep_s >= 0.5) == (target_s >= 0.5))
+        out_col = (0.30, 0.92, 0.60, 1.0) if ok_both else (0.98, 0.82, 0.35, 1.0)
+        self._text(pad + 10, y + 18, "PEAK AT P / S", lbl_col, max_chars=24)
+        self._text(pad + 10, y + 36, f"{ep_y:.2f} / {ep_s:.2f}", out_col, max_chars=16, font=glut.GLUT_BITMAP_9_BY_15)
         card_right = pad + cw - 8
-        self._text(col2, y + 18, "TARGET (A XOR B)", lbl_col, max_chars=20, right=card_right)
-        self._text(col2, y + 36, f"{int(target)}  ({'FIRE' if tgt_on else 'SILENT'})", (0.98, 0.82, 0.35, 1.0), max_chars=16, font=glut.GLUT_BITMAP_9_BY_15, right=card_right)
+        self._text(col2, y + 18, "TARGET P / S", lbl_col, max_chars=20, right=card_right)
+        self._text(col2, y + 36, f"{int(target)} / {int(target_s)}", (0.98, 0.82, 0.35, 1.0), max_chars=16, font=glut.GLUT_BITMAP_9_BY_15, right=card_right)
         self._text(pad + 10, y + 60, "EP TICK", lbl_col, max_chars=14)
-        self._text(pad + 10, y + 77, f"{tick} / {UNROLL_STEPS}", val_col, max_chars=16)
+        self._text(pad + 10, y + 77, f"{tick} / {ROUTE_STEPS}", val_col, max_chars=16)
         self._text(col2, y + 60, "FPS / GRID", lbl_col, max_chars=14, right=card_right)
         self._text(col2, y + 77, f"{fps:.1f}  ({self.world_size}x{self.world_size})", val_col, max_chars=20, right=card_right)
 
@@ -1404,7 +1585,7 @@ class Renderer:
         spark_h = 130
         self._draw_rect(pad, y, cw, spark_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(pad, y, cw, spark_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(pad + 10, y + 16, "EPISODE ERROR", lbl_col, max_chars=16)
+        self._text(pad + 10, y + 16, "EPISODE ERROR (worse of P, S)", lbl_col, max_chars=30)
         self._text(pad + cw - 92, y + 16, f"tick {cursor + 1}/{max(1, len(err_vals))}", (0.42, 0.52, 0.66, 1.0), max_chars=16, right=pad + cw - 8)
         self._sparkline(pad + 10, y + 24, cw - 20, spark_h - 32, err_vals, 0.0, 1.05, (0.98, 0.45, 0.40, 0.95), cursor=cursor)
 
@@ -1412,27 +1593,35 @@ class Renderer:
         fld_h = 210
         self._draw_rect(pad, y, cw, fld_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(pad, y, cw, fld_h, (0.16, 0.22, 0.32, 1.0))
-        self._text(pad + 10, y + 18, "CHANNEL PEAKS (A, B, Y)", lbl_col, max_chars=26)
+        out_s = float(simulation_data.get("output_s", 0.0)) if simulation_data else 0.0
+        self._text(pad + 10, y + 18, "CHANNEL PEAKS (A, B; A's wave at P and S)", lbl_col, max_chars=44)
         self._text(pad + 10, y + 36, f"A={bits[0]}", (0.20, 0.90, 0.98, 1.0), max_chars=6)
-        self._text(pad + 70, y + 36, f"B={bits[1]}", (0.98, 0.55, 0.18, 1.0), max_chars=6)
-        self._text(pad + 130, y + 36, f"Y={out_y:.2f}", (0.98, 0.30, 0.78, 1.0), max_chars=10)
-        self._text(pad + 220, y + 36, f"T={int(target)}", (0.98, 0.82, 0.35, 1.0), max_chars=6)
+        self._text(pad + 62, y + 36, f"B={bits[1]}", (0.98, 0.55, 0.18, 1.0), max_chars=6)
+        self._text(pad + 114, y + 36, f"P={out_y:.2f}", P_GLOW, max_chars=7)
+        self._text(pad + 186, y + 36, f"S={out_s:.2f}", S_GLOW, max_chars=7)
+        self._text(pad + 258, y + 36, f"target P/S={int(target)}/{int(target_s)}", (0.98, 0.82, 0.35, 1.0), max_chars=16)
         gx, gy, gw, gh = pad + 10, y + 46, cw - 20, fld_h - 56
-        self._sparkline(gx, gy, gw, gh, tgt_vals, -0.05, 1.05, (0.98, 0.82, 0.35, 0.65), fill_bg=True)
+        # Targets: dim lines in each output's colour.
+        self._sparkline(gx, gy, gw, gh, tgt_vals, -0.05, 1.05, (P_GLOW[0], P_GLOW[1], P_GLOW[2], 0.35), fill_bg=True)
+        self._sparkline(gx, gy, gw, gh, tgt_s_vals, -0.05, 1.05, (S_GLOW[0], S_GLOW[1], S_GLOW[2], 0.35), fill_bg=False)
         self._sparkline(gx, gy, gw, gh, a_vals, -0.05, 1.05, (0.20, 0.90, 0.98, 0.85), fill_bg=False)
         self._sparkline(gx, gy, gw, gh, b_vals, -0.05, 1.05, (0.98, 0.55, 0.18, 0.85), fill_bg=False)
-        self._sparkline(gx, gy, gw, gh, y_vals, -0.05, 1.05, (0.98, 0.30, 0.78, 0.95), fill_bg=False, cursor=cursor)
+        self._sparkline(gx, gy, gw, gh, s_vals, -0.05, 1.05, S_GLOW, fill_bg=False)
+        self._sparkline(gx, gy, gw, gh, y_vals, -0.05, 1.05, P_GLOW, fill_bg=False, cursor=cursor)
 
         # Legend
         y += fld_h + 10
-        leg_h = 84
+        leg_h = 134
         self._draw_rect(pad, y, cw, leg_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(pad, y, cw, leg_h, (0.16, 0.22, 0.32, 1.0))
         self._text(pad + 10, y + 16, "LAYERS", lbl_col, max_chars=12)
         legend_items = [
-            ((0.20, 0.90, 0.98, 1.0), "Wave A/B [Q]", self.input_view_enabled),
-            ((0.98, 0.30, 0.78, 1.0), "Output Y [W]", self.output_view_enabled),
-            ((0.25, 0.92, 0.55, 1.0), "Hidden h [G]", self.hidden_view_enabled),
+            ((0.20, 0.90, 0.98, 1.0), "waves A/B [Q]", self.input_view_enabled),
+            (P_GLOW, "P glow [W]", self.output_view_enabled),
+            (S_GLOW, "S glow [W]", self.output_view_enabled),
+            ((0.95, 0.40, 0.35, 1.0), "threshold [T]", self.theta_view_enabled),
+            ((1.00, 0.55, 0.15, 1.0), "modulation [H]", self.delta_view_enabled),
+            ((0.85, 0.85, 0.90, 1.0), "conducts [C]", self.conduction_view_enabled),
         ]
         for idx, (col, name, enabled) in enumerate(legend_items):
             col_i = idx // 3
@@ -1443,6 +1632,22 @@ class Renderer:
             ink = (0.82, 0.87, 0.94, 1.0) if enabled else (0.36, 0.42, 0.50, 1.0)
             self._draw_rect(rx, row_y, 9, 9, swatch)
             self._text(rx + 14, row_y + 9, name, ink, max_chars=18, right=pad + cw - 6)
+        # Ports: same outline colours as the markers drawn on the grid.
+        port_y = y + 84
+        self._text(pad + 10, port_y, "PORTS", lbl_col, max_chars=6)
+        px = pad + 62
+        for col, name in PORT_LEGEND:
+            self._draw_border(px, port_y - 9, 9, 9, col)
+            self._text(px + 13, port_y, name, (0.82, 0.87, 0.94, 1.0), max_chars=12, right=pad + cw - 6)
+            px += 13 + 8 * len(name) + 12
+        # Current auto-scale ranges for the T and H overlays.
+        range_lines = []
+        if self.theta_view_enabled and getattr(self, "_theta_range_txt", ""):
+            range_lines.append(self._theta_range_txt)
+        if self.delta_view_enabled and getattr(self, "_mod_range_txt", ""):
+            range_lines.append(self._mod_range_txt)
+        for k, line in enumerate(range_lines[:2]):
+            self._text(pad + 12, y + 104 + 14 * k, line, (0.62, 0.70, 0.80, 1.0), max_chars=44, right=pad + cw - 6)
 
         self._render_train_panel(window_width, window_height)
         if self.watching and self._watch_label:
@@ -1451,7 +1656,7 @@ class Renderer:
             self._draw_rect(lx, ly, 8 * len(self._watch_label) + 16, 18, (0.05, 0.065, 0.095, 0.82))
             self._text(lx + 8, ly + 13, self._watch_label, (0.92, 0.96, 1.0, 1.0), max_chars=32)
 
-        tag = f"V1.0 WAVE A/B · {self.world_size}x{self.world_size} · h={HIDDEN_DIM}"
+        tag = f"WAVE SWITCH · {self.world_size}x{self.world_size} · h={HIDDEN_DIM}"
         lx = self.left_margin + 8
         ly = self.top_margin + 4 + (22 if self.watching and self._watch_label else 0)
         self._draw_rect(lx, ly, 8 * len(tag) + 16, 18, (0.05, 0.065, 0.095, 0.82))
@@ -1461,10 +1666,10 @@ class Renderer:
 
         y += leg_h + 12
         if y + 60 <= window_height:
-            self._text(pad + 4, y + 12, "Q Wave A/B   W Output Y   G Hidden", (0.48, 0.56, 0.68, 1.0), max_chars=40)
-            self._text(pad + 4, y + 28, "N RandPos   R Restart episode", (0.48, 0.56, 0.68, 1.0), max_chars=40)
+            self._text(pad + 4, y + 12, "Q Wave  W Port  C Conducts  T Threshold", (0.48, 0.56, 0.68, 1.0), max_chars=40)
+            self._text(pad + 4, y + 28, "R Restart episode", (0.48, 0.56, 0.68, 1.0), max_chars=40)
             port_pos = simulation_data.get("port_position", (0, 0)) if simulation_data else (0, 0)
-            self._text(pad + 4, y + 44, f"P ({port_pos[0]}, {port_pos[1]}) white   L=A  R=B", (0.48, 0.56, 0.68, 1.0), max_chars=40)
+            self._text(pad + 4, y + 44, f"A,B left   P ({port_pos[0]}, {port_pos[1]}) right", (0.48, 0.56, 0.68, 1.0), max_chars=40)
 
         glMatrixMode(GL_PROJECTION)
         glPopMatrix()
@@ -1473,7 +1678,7 @@ class Renderer:
         glPopAttrib()
 
     def render(self, simulation_data):
-        """Render the 2D periodic lattice RGBA image from V1.0 states & modulation fields."""
+        """Render the 2D periodic lattice RGBA image from WaveguideRouter state & guide field."""
         H = self.world_size
         image = torch.zeros((4, H, H), device=device, dtype=torch.float32)
         image[0] = 0.05
@@ -1483,27 +1688,91 @@ class Renderer:
         if not simulation_data:
             return image
 
-        if self.hidden_view_enabled and "h" in simulation_data:
-            h_norm = simulation_data["h"].pow(2).mean(dim=0).sqrt()
-            strength = (0.65 * torch.tanh(h_norm)).clamp(0.0, 1.0)
+        if self.theta_view_enabled and "theta" in simulation_data:
+            # Threshold theta around the default 0.50: blue = lower (easier to fire), white = 0.50,
+            # red = higher (harder to fire). Auto-scaled: full colour at the largest deviation from
+            # 0.50 in this frame (at least 0.005), so small but meaningful shifts are visible.
+            th = simulation_data["theta"].to(image.device)
+            mid = THETA_RANGE[1]
+            span = max(0.005, float((th - mid).abs().max()))
+            below = ((mid - th) / span).clamp(0.0, 1.0)
+            above = ((th - mid) / span).clamp(0.0, 1.0)
+            self._theta_range_txt = f"T {float(th.min()):.3f}-{float(th.max()):.3f} (full at {mid:.2f}+/-{span:.3f})"
+            r_c = 0.92 - 0.72 * below
+            g_c = 0.92 - 0.55 * below - 0.62 * above
+            b_c = 0.95 - 0.60 * above
+            strength = torch.full_like(th, 0.80)
             keep = 1.0 - strength
-            image[0] = (image[0] * keep + 0.18 * strength).clamp(0.0, 1.0)
-            image[1] = (image[1] * keep + 0.90 * strength).clamp(0.0, 1.0)
-            image[2] = (image[2] * keep + 0.52 * strength).clamp(0.0, 1.0)
+            image[0] = (image[0] * keep + r_c * strength).clamp(0.0, 1.0)
+            image[1] = (image[1] * keep + g_c * strength).clamp(0.0, 1.0)
+            image[2] = (image[2] * keep + b_c * strength).clamp(0.0, 1.0)
 
-        if self.input_view_enabled and "u_in" in simulation_data:
-            u_a = simulation_data["u_in"][0].clamp(0.0, 1.0)
-            u_b = simulation_data["u_in"][1].clamp(0.0, 1.0)
-            # Additive glow: A = cyan, B = orange
-            image[0] = (image[0] + 0.18 * u_a + 0.95 * u_b).clamp(0.0, 1.0)
-            image[1] = (image[1] + 0.88 * u_a + 0.52 * u_b).clamp(0.0, 1.0)
-            image[2] = (image[2] + 0.96 * u_a + 0.14 * u_b).clamp(0.0, 1.0)
+        if self.conduction_view_enabled and "g" in simulation_data and "theta" in simulation_data:
+            # Where a wave can actually go (current effective g vs theta, gate included):
+            #   coloured by entry direction - one neighbour can fire the cell, wave travels that way
+            #   white   - every direction conducts (open medium, wave goes anywhere)
+            #   dim     - only a two-neighbour (diagonal / wide) front can fire it
+            #   dark    - blocked: nothing can fire it
+            single, pair_only, fx, fy = conduction_map(simulation_data["g"], simulation_data["theta"])
+            n_dir = single.sum(dim=0)
+            ang = torch.atan2(fy, fx)
+            mag = (fx * fx + fy * fy).sqrt().clamp(max=1.0)
+            r_c = 0.5 + 0.5 * torch.cos(ang)
+            g_c = 0.5 + 0.5 * torch.cos(ang - 2.0943951)
+            b_c = 0.5 + 0.5 * torch.cos(ang + 2.0943951)
+            # Mix toward white as the cell conducts from more (opposing) directions.
+            r_c = mag * r_c + (1.0 - mag) * 0.92
+            g_c = mag * g_c + (1.0 - mag) * 0.92
+            b_c = mag * b_c + (1.0 - mag) * 0.95
+            strength = torch.where(n_dir > 0, torch.full_like(fx, 0.75),
+                                   torch.where(pair_only, torch.full_like(fx, 0.25), torch.zeros_like(fx)))
+            keep = 1.0 - strength
+            image[0] = (image[0] * keep + r_c * strength).clamp(0.0, 1.0)
+            image[1] = (image[1] * keep + g_c * strength).clamp(0.0, 1.0)
+            image[2] = (image[2] * keep + b_c * strength).clamp(0.0, 1.0)
 
-        if self.output_view_enabled and "u_out" in simulation_data:
-            u_y = simulation_data["u_out"][0].clamp(0.0, 1.0)
-            image[0] = (image[0] + 0.98 * u_y).clamp(0.0, 1.0)
-            image[1] = (image[1] + 0.24 * u_y).clamp(0.0, 1.0)
-            image[2] = (image[2] + 0.78 * u_y).clamp(0.0, 1.0)
+        if self.delta_view_enabled and "mod_delta" in simulation_data:
+            # Modulation caused by the A/B waves (vs. the same episode with no input), as a shift of
+            # the conductance logits: orange = closed, blue = opened. Auto-scaled: full colour at the
+            # largest |dz| in this frame (at least 0.02); 0 everywhere on 00.
+            dz = simulation_data["mod_delta"].to(image.device)
+            span = max(0.02, float(dz.abs().max()))
+            strength = (0.9 * dz.abs() / span).clamp(0.0, 1.0)
+            self._mod_range_txt = f"H dz {float(dz.min()):+.2f}..{float(dz.max()):+.2f} (full at {span:.2f})"
+            closing = (dz < 0).to(dz.dtype)
+            r_c = closing * 1.00 + (1 - closing) * 0.25
+            g_c = closing * 0.55 + (1 - closing) * 0.55
+            b_c = closing * 0.15 + (1 - closing) * 1.00
+            keep = 1.0 - strength
+            image[0] = (image[0] * keep + r_c * strength).clamp(0.0, 1.0)
+            image[1] = (image[1] * keep + g_c * strength).clamp(0.0, 1.0)
+            image[2] = (image[2] * keep + b_c * strength).clamp(0.0, 1.0)
+
+        if self.input_view_enabled and "u" in simulation_data:
+            u = simulation_data["u"].clamp(0.0, 1.0)
+            image[0] = (image[0] + 0.18 * u).clamp(0.0, 1.0)
+            image[1] = (image[1] + 0.88 * u).clamp(0.0, 1.0)
+            image[2] = (image[2] + 0.96 * u).clamp(0.0, 1.0)
+        if self.input_view_enabled and "u_b" in simulation_data:
+            # B's control wave (its own channel, never read at P) in orange.
+            ub = simulation_data["u_b"].to(image.device).clamp(0.0, 1.0)
+            image[0] = (image[0] + 0.98 * ub).clamp(0.0, 1.0)
+            image[1] = (image[1] + 0.55 * ub).clamp(0.0, 1.0)
+            image[2] = (image[2] + 0.18 * ub).clamp(0.0, 1.0)
+
+        if self.output_view_enabled and "u" in simulation_data and "port_position" in simulation_data:
+            # Highlight A's wave reaching the 3x3 readout windows: P in magenta, S in violet.
+            u = simulation_data["u"].clamp(0.0, 1.0)
+            ports = [(simulation_data["port_position"], P_GLOW)]
+            if "sink_position" in simulation_data:
+                ports.append((simulation_data["sink_position"], S_GLOW))
+            for (py, px), col in ports:
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        yy, xx = (py + dy) % H, (px + dx) % H
+                        v = u[yy, xx]
+                        for c in range(3):
+                            image[c, yy, xx] = (image[c, yy, xx] * (1.0 - v) + col[c] * v).clamp(0.0, 1.0)
 
         return image
 
@@ -1533,14 +1802,17 @@ class Renderer:
         glEnd()
 
     def _render_markers(self, simulation_data):
-        """Draw A (cyan), B (orange), and the static port P (white)."""
+        """Draw A (cyan), B (orange), the output P (white) and the sink S (violet)."""
         if not simulation_data or "input_positions" not in simulation_data:
             return
         positions = list(simulation_data["input_positions"])
-        colors = [(0.20, 0.92, 0.98), (0.98, 0.55, 0.18)]
+        colors = [PORT_LEGEND[0][0][:3], PORT_LEGEND[1][0][:3]]
         if "port_position" in simulation_data:
             positions.append(simulation_data["port_position"])
-            colors.append((0.96, 0.96, 0.86))
+            colors.append(PORT_LEGEND[2][0][:3])
+        if "sink_position" in simulation_data:
+            positions.append(simulation_data["sink_position"])
+            colors.append(PORT_LEGEND[3][0][:3])
         H = self.world_size
         half = 0.65 * (2.0 / float(H))
         glDisable(GL_TEXTURE_2D)
@@ -1604,7 +1876,7 @@ def _library_path():
 
 def infer_library_session(path, name):
     for text in (os.path.basename(path) if path else "", name or ""):
-        m = re.search(r"cnn_field_([a-f0-9]+)_gen\d+", text)
+        m = re.search(r"route_([a-f0-9]+)_gen\d+", text)
         if m:
             return m.group(1)
     return None
@@ -1645,14 +1917,14 @@ def resolve_library_session(source_path, name, fallback=None):
     return found or fallback
 
 
-def save_model_to_library(model: LearnedCAExcitableSystem, source_path, name, session=None):
+def save_model_to_library(model: WaveguideRouter, source_path, name, session=None):
     os.makedirs(os.path.join("data", "library"), exist_ok=True)
     entry_id = uuid.uuid4().hex[:8]
     dest = os.path.abspath(os.path.join("data", "library", f"{entry_id}.pt"))
     if source_path and os.path.isfile(source_path) and source_path.endswith(".pt"):
         shutil.copy2(source_path, dest)
     else:
-        torch.save(blob_from_model(model), dest)
+        torch.save(routing_blob_from_model(model), dest)
     cid = checkpoint_id_of_file(dest)
     entries = load_library()
     entry = {
@@ -1677,37 +1949,51 @@ def rename_library_entry(entry_id, name):
     write_library(entries)
 
 
-def randomize_net(net: LearnedCAExcitableSystem, seed: int) -> float:
+def randomize_net(net: WaveguideRouter, seed: int) -> float:
     """Overwrite every trainable parameter with seeded Gaussian noise (viewing only)."""
     gen = torch.Generator().manual_seed(int(seed))
     scale = 10.0 ** (-1.3 + 0.8 * float(torch.rand(1, generator=gen)))
     with torch.no_grad():
         for p in net.parameters():
+            if not p.requires_grad:
+                continue
             p.copy_(torch.randn(p.shape, generator=gen, dtype=p.dtype).to(p.device) * scale)
     return scale
 
 
-def load_checkpoint(path: str) -> LearnedCAExcitableSystem:
+def load_checkpoint(path: str) -> WaveguideRouter:
+    """Load a WaveguideRouter checkpoint."""
     try:
         blob = torch.load(path, map_location=device, weights_only=False)
     except TypeError:
         blob = torch.load(path, map_location=device)
-    if not isinstance(blob, dict) or not blob.get("_learned_ca_excitable"):
-        raise ValueError(f"{path} is not a V1.0 LearnedCAExcitableSystem checkpoint")
-    return model_from_blob(blob, device=device)
+    if not isinstance(blob, dict) or not blob.get("_waveguide_router"):
+        raise ValueError(f"{path} is not a WaveguideRouter checkpoint")
+    return routing_model_from_blob(blob, device=device)
 
 
-def load_latest_checkpoint() -> LearnedCAExcitableSystem | None:
-    files = glob.glob("data/cnn_field_*_gen*_*.pt")
+def load_error_label(path, err) -> str:
+    """Short on-screen reason a checkpoint could not be loaded."""
+    name = os.path.basename(str(path or "")).replace(".pt", "") or "checkpoint"
+    msg = str(err)
+    if "architecture" in msg or "size mismatch" in msg or "Missing key" in msg or "Unexpected key" in msg:
+        reason = "older model architecture"
+    else:
+        reason = msg.splitlines()[0][:40] if msg else type(err).__name__
+    return f"can't load {name}: {reason}"
+
+
+def load_latest_checkpoint() -> WaveguideRouter | None:
+    files = glob.glob("data/route_*_gen*_*.pt")
     files.sort(key=os.path.getmtime, reverse=True)
     for path in files:
         try:
             model = load_checkpoint(path)
-            print(f"Loaded V1.0 model: {path}")
+            print(f"Loaded model: {path}")
             return model
         except Exception:
             continue
-    print("No V1.0 checkpoints found in data/")
+    print("No WaveguideRouter checkpoints found in data/")
     return None
 
 
@@ -1757,49 +2043,13 @@ def write_job_status(update, path=None):
 # -------------------------------------------------------------- training jobs
 
 
-def train_excitable_xor_job(
-    seed_path=None,
-    steps=None,
-    episodes=TRAINING_EPISODES,
-    grid_size=GRID_SIZE,
-    batch_size=BATCH_SIZE,
-    lr=LEARNING_RATE,
-    unroll_steps=UNROLL_STEPS,
-    save_dir="data",
-):
-    seed_model = None
-    if seed_path and os.path.isfile(seed_path):
-        try:
-            seed_model = load_checkpoint(seed_path)
-            print(f"Warm-starting V1.0 XOR CA from {seed_path}")
-        except Exception as e:
-            print(f"Skipping incompatible seed {seed_path}: {e}")
-    return train_xor_job(
-        grid_size=int(grid_size),
-        steps=steps,
-        episodes=int(episodes),
-        batch_size=int(batch_size),
-        lr=float(lr),
-        unroll_steps=int(unroll_steps),
-        hidden_dim=int(HIDDEN_DIM),
-        mlp_dim=int(MLP_DIM),
-        eval_every=int(EVAL_EVERY),
-        save_every=int(SAVE_EVERY),
-        heldout_n=int(HELDOUT_N),
-        seed_model=seed_model,
-        status_writer=write_job_status,
-        save_dir=save_dir,
-        device=device,
-    )
-
-
 def _spawn_train_job(renderer: Renderer, seed_path=None):
     os.makedirs(os.path.join("data", "jobs"), exist_ok=True)
     job_id = uuid.uuid4().hex[:8]
     status_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.json"))
     log_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.log"))
-    source_label = os.path.basename(seed_path) if (seed_path and os.path.isfile(seed_path)) else "fresh V1.0 CA"
-    total_steps = max(1, int(TRAINING_EPISODES) // max(1, int(BATCH_SIZE)))
+    source_label = os.path.basename(seed_path) if (seed_path and os.path.isfile(seed_path)) else "fresh waveguide router"
+    total_steps = int(TRAINING_STEPS)
     with open(status_path, "w", encoding="utf-8") as f:
         json.dump({
             "run": "…",
@@ -1808,9 +2058,10 @@ def _spawn_train_job(renderer: Renderer, seed_path=None):
             "total": total_steps,
             "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
             "hist": [],
-            "kind": "xor",
+            "kind": "route",
             "source": source_label,
-            "notes": f"V1.0 XOR {GRID_SIZE}x{GRID_SIZE} h={HIDDEN_DIM}",
+            "logic": TASK,
+            "notes": f"wave switch {GRID_SIZE}x{GRID_SIZE} h={HIDDEN_DIM}",
         }, f)
     env = os.environ.copy()
     env["CARGO_JOB_STATUS"] = status_path
@@ -1835,7 +2086,7 @@ def _spawn_train_job(renderer: Renderer, seed_path=None):
     renderer._live_jobs_t = 0.0
     renderer._train_jobs.append({"proc": proc, "status": status_path})
     renderer._train_proc = proc
-    print(f"Started V1.0 XOR training job {job_id} (pid {proc.pid}) -> {log_path}")
+    print(f"Started waveguide routing job {job_id} (pid {proc.pid}) -> {log_path}")
 
 
 # ------------------------------------------------------------------------ main
@@ -1869,29 +2120,54 @@ def _fit_window(render_size, left, right, top, bottom):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Learned Cellular Automata with Excitable-Media Interfaces (V1.0)"
+        description="Wave switch on a learned excitable medium"
     )
-    parser.add_argument("--train", action="store_true", help="Train V1.0 XOR model (headless if --headless or CARGO_JOB_STATUS set)")
+    parser.add_argument("--train", action="store_true", help="Train WaveguideRouter (headless if --headless or CARGO_JOB_STATUS set)")
+    parser.add_argument("--layout", choices=("random", "fixed"), default=LAYOUT, help="Random layout per episode or the fixed one")
+    parser.add_argument("--surrogate-beta", type=float, default=SURROGATE_BETA,
+                        help="Surrogate-gradient width (backward height/(1+beta|x|)^2); <= 0 for exact gradients")
+    parser.add_argument("--coverage-target", type=float, default=COVERAGE_TARGET, help="Coverage below this is not penalised")
+    parser.add_argument("--surrogate-height", type=float, default=SURROGATE_HEIGHT, help="Surrogate-gradient peak (dampening)")
+    parser.add_argument("--warmup-steps", type=int, default=WARMUP_STEPS, help="Configuration (beacon) ticks")
+    parser.add_argument("--route-steps", type=int, default=ROUTE_STEPS, help="Run length in ticks")
     parser.add_argument("--headless", action="store_true", help="Run training without opening the OpenGL viewer")
-    parser.add_argument("--load", action="store_true", help="Load latest saved V1.0 checkpoint")
-    parser.add_argument("--model", type=str, default=None, help="Path to a V1.0 checkpoint (.pt)")
-    parser.add_argument("--steps", type=int, default=None, help="Override optimizer steps for --train")
-    parser.add_argument("--episodes", type=int, default=TRAINING_EPISODES, help="Training episodes (default 100,000)")
+    parser.add_argument("--load", action="store_true", help="Load latest saved waveguide router checkpoint")
+    parser.add_argument("--model", type=str, default=None, help="Path to a WaveguideRouter checkpoint (.pt)")
+    parser.add_argument("--steps", type=int, default=TRAINING_STEPS, help="Optimizer steps for --train")
     parser.add_argument("--grid-size", type=int, default=GRID_SIZE, help="Lattice size (default 64)")
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE, help="Batch size (default 16)")
-    parser.add_argument("--lr", type=float, default=LEARNING_RATE, help="Adam learning rate (default 1e-3)")
-    parser.add_argument("--unroll-steps", type=int, default=UNROLL_STEPS, help="BPTT unroll length (default 64)")
+    parser.add_argument("--lr", type=float, default=LEARNING_RATE, help=f"Adam learning rate (default {LEARNING_RATE:g})")
     args = parser.parse_args()
 
     if args.train and (args.headless or os.environ.get("CARGO_JOB_STATUS")):
-        train_excitable_xor_job(
+        train_routing_job(
             seed_path=args.model,
-            steps=args.steps,
-            episodes=args.episodes,
             grid_size=args.grid_size,
+            steps=int(args.steps),
             batch_size=args.batch_size,
             lr=args.lr,
-            unroll_steps=args.unroll_steps,
+            warmup_steps=args.warmup_steps,
+            route_steps=args.route_steps,
+            hidden_dim=HIDDEN_DIM,
+            mlp_dim=MLP_DIM,
+            ca_residual_scale=CA_RESIDUAL_SCALE,
+            layout=args.layout,
+            surrogate_beta=(args.surrogate_beta if args.surrogate_beta > 0 else None),
+            surrogate_height=args.surrogate_height,
+            coverage_target=args.coverage_target,
+            lr_warmup_steps=LR_WARMUP_STEPS,
+            arrival_on=ARRIVAL_ON,
+            arrival_off=ARRIVAL_OFF,
+            drive_margin=DRIVE_MARGIN,
+            cov_lambda_up=COV_LAMBDA_UP,
+            cov_lambda_down=COV_LAMBDA_DOWN,
+            cov_lambda_max=COV_LAMBDA_MAX,
+            eval_every=EVAL_EVERY,
+            save_every=SAVE_EVERY,
+            heldout_n=HELDOUT_N,
+            status_writer=write_job_status,
+            save_dir="data",
+            device=device,
         )
         return
 
@@ -1911,7 +2187,7 @@ def main():
     window_height = render_size + top_margin + bottom_margin
     glut.glutInitWindowPosition(inset_x, inset_y)
     glut.glutInitWindowSize(window_width, window_height)
-    glut.glutCreateWindow(b"Learned CA with Excitable-Media Interfaces (V1.0)")
+    glut.glutCreateWindow(b"Wave switch on a learned excitable medium")
 
     glEnable(GL_TEXTURE_2D)
     glClearColor(OPENGL_CLEAR_COLOR_R, OPENGL_CLEAR_COLOR_G, OPENGL_CLEAR_COLOR_B, OPENGL_CLEAR_COLOR_A)
@@ -1923,7 +2199,7 @@ def main():
     glLoadIdentity()
 
     simulation = Simulation(world_size=world_size)
-    model_label = "fresh V1.0 CA"
+    model_label = "fresh waveguide router"
     ckpt_id = "—"
     if args.load or args.model:
         loaded = None
@@ -1937,7 +2213,7 @@ def main():
         else:
             loaded = load_latest_checkpoint()
             if loaded is not None:
-                model_label = "latest V1.0 checkpoint"
+                model_label = "latest waveguide checkpoint"
         if loaded is not None:
             simulation.manager.model = loaded
 
@@ -1971,28 +2247,28 @@ def main():
             current_renderer.update_texture(current_renderer.last_image)
             current_renderer.render_opengl(last_sim_data, current_simulation.logger)
 
-    def on_play(model: LearnedCAExcitableSystem):
+    def on_play(model: WaveguideRouter):
         current_simulation.manager.model = model
         current_simulation.tick = 0
         current_renderer.reset_trace(current_simulation)
 
     def load_random_net():
         seed = random.randrange(1_000_000)
-        net = LearnedCAExcitableSystem(
-            input_names=XOR_INPUT_NAMES,
-            output_names=XOR_OUTPUT_NAMES,
+        net = WaveguideRouter(
             hidden_dim=HIDDEN_DIM,
             mlp_dim=MLP_DIM,
-            unroll_steps=UNROLL_STEPS,
+            warmup_steps=WARMUP_STEPS,
+            route_steps=ROUTE_STEPS,
             pulse_radius=PULSE_RADIUS,
+            ca_residual_scale=CA_RESIDUAL_SCALE,
         ).to(device)
         randomize_net(net, seed)
         net.eval()
         current_renderer._playing_path = None
         current_renderer.ckpt_id = f"rand {seed:06d}"
-        current_renderer.model_label = f"random V1.0 CA  seed {seed:06d}"
+        current_renderer.model_label = f"random waveguide  seed {seed:06d}"
         on_play(net)
-        print(f"Loaded random V1.0 CA (seed {seed:06d})")
+        print(f"Loaded random WaveguideRouter (seed {seed:06d})")
 
     def keyboard(key, x, y):
         if current_renderer.type_lib(key):
@@ -2004,12 +2280,23 @@ def main():
             current_renderer.toggle_input_view()
         elif key == b"w":
             current_renderer.toggle_output_view()
-        elif key == b"g":
-            current_renderer.toggle_hidden_view()
-        elif key == b"n":
-            current_renderer._randomize_pos_req = True
+        elif key == b"t":
+            current_renderer.toggle_theta_view()
+        elif key == b"h":
+            current_renderer.toggle_delta_view()
+        elif key == b"c":
+            current_renderer.toggle_conduction_view()
         elif key == b"r":
             current_renderer._restart = True
+        elif key == b"n":
+            current_simulation.manager.use_random_layout()
+            current_renderer._restart = True
+            print(f"Random layout: A={current_simulation.manager.input_positions[0]} "
+                  f"B={current_simulation.manager.input_positions[1]} P={current_simulation.manager.port_position} S={current_simulation.manager.sink_position}")
+        elif key == b"f":
+            current_simulation.manager.use_fixed_layout()
+            current_renderer._restart = True
+            print("Fixed layout")
         elif key in (b"\r", b"\n"):
             current_renderer.play_selected()
         current_renderer._hud_t = 0.0
@@ -2031,13 +2318,6 @@ def main():
                     current_renderer.scroll_gens(-3 if button == 3 else 3)
                 glut.glutPostRedisplay()
             return
-        if state == glut.GLUT_DOWN and button in (glut.GLUT_LEFT_BUTTON, glut.GLUT_RIGHT_BUTTON):
-            cell = current_renderer.lattice_cell(x, y)
-            if cell is not None:
-                ch = 0 if button == glut.GLUT_LEFT_BUTTON else 1
-                current_renderer._move_input_req = (ch, cell[0], cell[1])
-                glut.glutPostRedisplay()
-                return
         if button != glut.GLUT_LEFT_BUTTON:
             return
         if state == glut.GLUT_DOWN:
@@ -2095,37 +2375,26 @@ def main():
             rendering_frame_counter = rendering_frequency
             step = 0
 
-        if current_renderer._move_input_req is not None:
-            ch, cy, cx = current_renderer._move_input_req
-            current_renderer._move_input_req = None
-            current_simulation.manager.set_input_position(ch, cy, cx)
-            current_simulation.manager.begin_episode(randomize_pos=False)
-            current_simulation.tick = 0
-            current_renderer.reset_trace(current_simulation)
-            last_sim_data = current_simulation.frame()
-            rendering_frame_counter = rendering_frequency
-
         if current_renderer._toggle_input_req is not None:
             ch = current_renderer._toggle_input_req
             current_renderer._toggle_input_req = None
             current_simulation.manager.toggle_input(ch)
-            current_simulation.manager.begin_episode(randomize_pos=False)
+            current_simulation.manager.begin_episode()
             current_simulation.tick = 0
             current_renderer.reset_trace(current_simulation)
             last_sim_data = current_simulation.frame()
             rendering_frame_counter = rendering_frequency
 
-        if current_renderer._randomize_pos_req:
-            current_renderer._randomize_pos_req = False
-            current_simulation.manager.begin_episode(randomize_pos=True)
-            current_simulation.tick = 0
-            current_renderer.reset_trace(current_simulation)
-            last_sim_data = current_simulation.frame()
-            rendering_frame_counter = rendering_frequency
+        if current_renderer._randomize_request:
+            current_renderer._randomize_request = False
+            current_simulation.manager.use_random_layout()
+            current_renderer._restart = True
+            print(f"Random layout: A={current_simulation.manager.input_positions[0]} "
+                  f"B={current_simulation.manager.input_positions[1]} P={current_simulation.manager.port_position} S={current_simulation.manager.sink_position}")
 
         if current_renderer._restart:
             current_renderer._restart = False
-            current_simulation.manager.begin_episode(randomize_pos=False)
+            current_simulation.manager.begin_episode()
             current_simulation.tick = 0
             current_renderer.reset_trace(current_simulation)
             last_sim_data = current_simulation.frame()
@@ -2191,6 +2460,8 @@ def main():
                     rendering_frame_counter = rendering_frequency
                 except Exception as e:
                     print(f"Couldn't load {entry.get('file')}: {e}")
+                    current_renderer.model_label = load_error_label(entry.get("file"), e)
+                    current_renderer._hud_t = 0.0
 
         if current_renderer.watching and time.time() - current_renderer._watch_poll_t >= 1.0:
             current_renderer._watch_poll_t = time.time()
@@ -2215,6 +2486,11 @@ def main():
                             rendering_frame_counter = rendering_frequency
                         except Exception as e:
                             print(f"Couldn't watch {latest.get('path')}: {e}")
+                            # Don't retry the same file every second; wait for the next checkpoint.
+                            current_renderer._watch_loaded = latest["path"]
+                            current_renderer._watch_label = load_error_label(latest["path"], e)
+                            current_renderer.model_label = current_renderer._watch_label
+                            current_renderer._hud_t = 0.0
 
         due = now >= getattr(current_renderer, "_next_step_at", 0.0)
         if step < 0 and current_renderer.trace_pos > 0:
