@@ -1,0 +1,13 @@
+route_7fae_gen250_0.9922_cov0.250.pt  seed=777  episodes=1024
+  cases fully right : 0.994 [0.987, 0.997]
+  case 10 (pass)    : 0.994 [0.983, 0.998]
+  case 11 (divert)  : 0.994 [0.983, 0.998]
+  layouts solved    : 0.988 [0.975, 0.995]
+  correct-port peak : min 0.196  5th pct 0.418  median 0.423
+  wrong-port peak   : max 0.283  95th pct 0.024  median 0.002
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 0.993 (n= 145)   case 11 1.000 (n= 137)
+     41-55: case 10 1.000 (n= 189)   case 11 0.995 (n= 211)
+     56-70: case 10 0.993 (n= 147)   case 11 0.986 (n= 138)
+     71-86: case 10 0.968 (n=  31)   case 11 1.000 (n=  26)
+  wrote data/gen_7fae_grid48.json

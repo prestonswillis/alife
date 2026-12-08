@@ -1,0 +1,13 @@
+route_7fae_gen250_0.9922_cov0.250.pt  seed=777  episodes=1024  [baseline theta flat]
+  cases fully right : 0.867 [0.845, 0.887]
+  case 10 (pass)    : 0.988 [0.975, 0.995]
+  case 11 (divert)  : 0.746 [0.707, 0.782]
+  layouts solved    : 0.736 [0.697, 0.773]
+  correct-port peak : min 0.000  5th pct 0.049  median 0.208
+  wrong-port peak   : max 0.349  95th pct 0.069  median 0.001
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 1.000 (n=  70)   case 11 0.792 (n=  48)
+     41-55: case 10 0.970 (n= 134)   case 11 0.782 (n= 147)
+     56-70: case 10 0.994 (n= 164)   case 11 0.722 (n= 198)
+     71-86: case 10 0.993 (n= 144)   case 11 0.723 (n= 119)
+  wrote data/eval_7fae_gen250_ablate_cfg-theta.json

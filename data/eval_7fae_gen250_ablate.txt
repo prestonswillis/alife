@@ -1,0 +1,13 @@
+route_7fae_gen250_0.9922_cov0.250.pt  seed=777  episodes=1024  [config CA ablated]
+  cases fully right : 0.149 [0.129, 0.173]
+  case 10 (pass)    : 0.223 [0.189, 0.261]
+  case 11 (divert)  : 0.076 [0.056, 0.102]
+  layouts solved    : 0.000 [0.000, 0.007]
+  correct-port peak : min 0.000  5th pct 0.000  median 0.003
+  wrong-port peak   : max 0.203  95th pct 0.145  median 0.003
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 0.329 (n=  70)   case 11 0.042 (n=  48)
+     41-55: case 10 0.187 (n= 134)   case 11 0.054 (n= 147)
+     56-70: case 10 0.195 (n= 164)   case 11 0.076 (n= 198)
+     71-86: case 10 0.236 (n= 144)   case 11 0.118 (n= 119)
+  wrote data/eval_7fae_gen250_ablate.json

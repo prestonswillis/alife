@@ -1,0 +1,13 @@
+route_7fae_gen250_0.9922_cov0.250.pt  seed=777  episodes=1024  [B spread radius 4]
+  cases fully right : 0.500 [0.469, 0.531]
+  case 10 (pass)    : 1.000 [0.993, 1.000]
+  case 11 (divert)  : 0.000 [0.000, 0.007]
+  layouts solved    : 0.000 [0.000, 0.007]
+  correct-port peak : min 0.000  5th pct 0.000  median 0.271
+  wrong-port peak   : max 0.548  95th pct 0.525  median 0.024
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 1.000 (n=  70)   case 11 0.000 (n=  48)
+     41-55: case 10 1.000 (n= 134)   case 11 0.000 (n= 147)
+     56-70: case 10 1.000 (n= 164)   case 11 0.000 (n= 198)
+     71-86: case 10 1.000 (n= 144)   case 11 0.000 (n= 119)
+  wrote data/eval_7fae_gen250_bradius4.json

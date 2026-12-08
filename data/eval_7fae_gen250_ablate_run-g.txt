@@ -1,0 +1,13 @@
+route_7fae_gen250_0.9922_cov0.250.pt  seed=777  episodes=1024  [run g changes off]
+  cases fully right : 0.490 [0.460, 0.521]
+  case 10 (pass)    : 0.980 [0.964, 0.989]
+  case 11 (divert)  : 0.000 [0.000, 0.007]
+  layouts solved    : 0.000 [0.000, 0.007]
+  correct-port peak : min 0.000  5th pct 0.000  median 0.030
+  wrong-port peak   : max 0.176  95th pct 0.075  median 0.013
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 1.000 (n=  70)   case 11 0.000 (n=  48)
+     41-55: case 10 1.000 (n= 134)   case 11 0.000 (n= 147)
+     56-70: case 10 0.976 (n= 164)   case 11 0.000 (n= 198)
+     71-86: case 10 0.958 (n= 144)   case 11 0.000 (n= 119)
+  wrote data/eval_7fae_gen250_ablate_run-g.json

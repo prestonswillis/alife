@@ -2,17 +2,16 @@
 warmup; a run CA then reshapes A's channel live while the signals travel.
 
 Physics (local, periodic 2D torus; every cell runs the same rules):
-  1. Configuration (warmup_steps): P, A and B each fire a beacon on their own fixed channel; the
-     configuration CA builds h_cfg, read once into A's baseline conductances and threshold.
-  2. Run (route_steps): A (signal), B (gate) and a P marker fire on their own channels. The run CA
-     updates every tick from all three and adds to A's baseline conductances and threshold. P
-     reads A's channel: the output is A's wave itself arriving at P.
+  1. Configuration (warmup_steps): P, A, B and S each fire a held beacon on their own fixed
+     channel over a bright isotropic medium; the configuration CA builds h_cfg, read once into
+     A's baseline conductances and leak (theta). Port geometry lives in that baseline.
+  2. Run (route_steps): soft resistive potential on A's learned field; B floods on the bright
+     default medium as a global CA cue (separate channel — no wave collision). P/S are readout
+     windows on A's channel only (no run-time markers). Binary fire/silent is decided only at
+     ports (OutputDecoder) — the bulk has no spike cliff.
 
-Training runs the real (sharp) medium forward and can use surrogate gradients backward; see
-SurrogateActivation in media.py.
-
-Task: P fires iff A AND NOT B. Layouts can be fixed (fixed_sites) or sampled per episode
-(sample_layouts); the beacons tell the medium where each terminal is.
+Task: P fires iff A AND NOT B. Train and held-out use active cases (10, 11) only — 00/01 dropped.
+Layouts can be fixed, jittered, random, or curriculum (fixed → random).
 """
 
 from __future__ import annotations
@@ -109,36 +108,25 @@ def checkpoint_id_of_file(path: str) -> str:
     return ""
 
 
-ARCH = "config_plus_run_ca_sink_v13"
+ARCH = "config_plus_run_ca_sink_resistive_v14"
 TASK = "transistor"
 BEACON_ROLES = ("P", "A", "B", "S")  # warmup beacon channels (configuration network input)
-CHANNELS = ("A", "B", "P", "S")      # run channels: signal, control, output marker, sink marker
+CHANNELS = ("A", "B")                # run channels: signal + control (ports live in a_base)
 
 
 class WaveguideRouter(nn.Module):
-    """Wave switch: a configuration CA sets A's baseline wires from terminal beacons during a
-    warmup, then a run CA reshapes A's channel live while the signals travel. B decides whether
-    A's signal goes to the output P or to the sink S.
+    """Wave switch on a soft resistive medium: config CA lays wires from beacons, run CA modulates
+    them live. B decides whether A's potential is routed to P or to the sink S.
 
     Episode (local, periodic 2D torus; every cell runs the same rules):
-      1. Configuration (warmup_steps): P, A, B and S each fire a one-tick beacon on their own
-         fixed isotropic channel. config_ca updates h_cfg every tick in every cell from
-         [h_cfg, u_P, u_A, u_B, u_S]. Two 1x1 heads read h_cfg once into A's baseline wires:
-             a_base (4 directional conductance logits), theta_base (threshold logit)
-      2. Run (route_steps): at tick 0, A (signal) and/or B (control) fire on their own channels,
-         and P and S fire marker pulses on two more. B's, P's and S's channels run on the plain
-         default medium. Every tick, in every cell, the run CA updates h from
-         [h, u_A, u_B, u_P, u_S] and its heads add to the baseline:
-             g     = g_max * sigmoid(a_base + g_head(h))
-             theta = theta_min + (theta_max - theta_min) * sigmoid(theta_base + theta_head(h))
-         P and S both read A's channel: the outputs are A's wave itself arriving there.
+      1. Configuration (warmup_steps): held P/A/B/S beacons on bright default_g; config_ca builds
+         h_cfg; heads read baseline wires (a_base, theta_base). That baseline owns port geometry.
+      2. Run (route_steps): A on the learned field; B floods on bright default_g as a CA cue.
+         Run CA inputs are A and B only. P and S read A's channel at layout port windows.
 
-    The run CA is the single-CA design that solved the fixed-layout transistor; the configuration
-    network supplies the baseline it used to take from the default medium. Fresh models start at
-    the default medium (config heads biased to it, run heads biased to 0); nothing is frozen.
+    Fresh models: cfg_g_head biased to mid a_init_g (leaky arrival, not a flood); B/beacons use bright default_g.
 
-    Task: P fires iff A AND NOT B; S fires iff A AND B (B routes A's signal to the sink instead of
-    the output). Every case where A fires has somewhere A's wave must arrive.
+    Task: P fires iff A AND NOT B; S fires iff A AND B.
     """
 
     def __init__(
@@ -152,9 +140,15 @@ class WaveguideRouter(nn.Module):
         g_max: float = 0.78,
         theta_min: float = 0.35,
         theta_max: float = 0.90,
-        default_g: float = 0.65,
+        default_g: float = 0.65,  # bright isotropic: beacons + B flood
+        a_init_g: float = 0.40,   # mid cfg_g_head prior: cold-start arrival without full flood
         default_theta: float = 0.50,
-        event_threshold: float = 0.5,
+        event_threshold: float = 0.05,  # soft peaks on long wires are O(0.05–0.15); threshold only at ports
+        # Decoder constants scale with event_threshold (OutputDecoder's 8/12/16 assume a 0.5 threshold).
+        # Blunter soft maxes hide one-tick spikes that the hard-peak score counts as firing.
+        decoder_logit_scale: float = 80.0,
+        decoder_temporal_beta: float = 120.0,
+        decoder_spatial_beta: float = 160.0,
         ca_residual_scale: float = 0.1,
         final_sharpness: float = 12.0,
         use_checkpoint: bool = True,
@@ -170,21 +164,28 @@ class WaveguideRouter(nn.Module):
         self.theta_min = float(theta_min)
         self.theta_max = float(theta_max)
         self.default_g = float(default_g)
+        self.a_init_g = float(a_init_g)
         self.default_theta = float(default_theta)
         self.event_threshold = float(event_threshold)
+        self.decoder_logit_scale = float(decoder_logit_scale)
+        self.decoder_temporal_beta = float(decoder_temporal_beta)
+        self.decoder_spatial_beta = float(decoder_spatial_beta)
         self.ca_residual_scale = float(ca_residual_scale)
         self.final_sharpness = float(final_sharpness)
         self.use_checkpoint = bool(use_checkpoint)
 
         self.media = ExcitableMediaSimulator(sharpness=self.final_sharpness)
-        self.default_logit = float(torch.logit(torch.tensor(self.default_g / self.g_max)))
+        # cfg bias tracks A's mid prior, not B's bright flood medium.
+        self.default_logit = float(torch.logit(torch.tensor(self.a_init_g / self.g_max)))
         frac = (self.default_theta - self.theta_min) / (self.theta_max - self.theta_min)
         self.default_theta_logit = float(torch.logit(torch.tensor(frac)))
 
         # Network 1: configuration CA (warmup, beacons) and A's baseline-wire heads.
+        # Non-zero mlp2 so held beacons imprint h_cfg on a fresh model (warmup actually writes).
         self.config_ca = HiddenCA(
             n_in=len(BEACON_ROLES), hidden_dim=self.hidden_dim, mlp_dim=self.mlp_dim,
             residual_scale=self.ca_residual_scale,
+            zero_init_output=False,
         )
         self.cfg_g_head = nn.Conv2d(self.hidden_dim, 4, kernel_size=1)
         self.cfg_theta_head = nn.Conv2d(self.hidden_dim, 1, kernel_size=1)
@@ -203,7 +204,13 @@ class WaveguideRouter(nn.Module):
             self.g_head.bias.zero_()
             self.theta_head.bias.zero_()
 
-        self.decoder = OutputDecoder(eval_start_frac=0.0, event_threshold=self.event_threshold)
+        self.decoder = OutputDecoder(
+            eval_start_frac=0.0,
+            event_threshold=self.event_threshold,
+            spatial_beta=self.decoder_spatial_beta,
+            temporal_beta=self.decoder_temporal_beta,
+            logit_scale=self.decoder_logit_scale,
+        )
         self.eval_start_frac = 0.0
         self.unroll_steps = self.route_steps
         self._weights_loaded = False
@@ -223,8 +230,12 @@ class WaveguideRouter(nn.Module):
             "theta_min": self.theta_min,
             "theta_max": self.theta_max,
             "default_g": self.default_g,
+            "a_init_g": self.a_init_g,
             "default_theta": self.default_theta,
             "event_threshold": self.event_threshold,
+            "decoder_logit_scale": self.decoder_logit_scale,
+            "decoder_temporal_beta": self.decoder_temporal_beta,
+            "decoder_spatial_beta": self.decoder_spatial_beta,
             "ca_residual_scale": self.ca_residual_scale,
             "final_sharpness": self.final_sharpness,
         }
@@ -232,6 +243,25 @@ class WaveguideRouter(nn.Module):
     def set_sharpness(self, value: Optional[float] = None) -> None:
         """Medium sharpness for experiments; None restores final_sharpness."""
         self.media.set_sharpness(self.final_sharpness if value is None else float(value))
+
+    def set_default_g(self, value: float, *, rebias_cfg: bool = False) -> None:
+        """Set the bright isotropic medium used by beacons and run-time B.
+
+        Does not touch cfg_g_head: A's prior stays at a_init_g. rebias_cfg is ignored (kept for
+        call-site compatibility).
+        """
+        del rebias_cfg
+        g = float(min(max(value, 1e-4), self.g_max - 1e-4))
+        self.default_g = g
+
+    def set_a_init_g(self, value: float, *, rebias_cfg: bool = True) -> None:
+        """Set A's cfg_g_head prior (isotropic A floor; independent of B's default_g)."""
+        g = float(min(max(value, 1e-4), self.g_max - 1e-4))
+        self.a_init_g = g
+        self.default_logit = float(torch.logit(torch.tensor(g / self.g_max)))
+        if rebias_cfg:
+            with torch.no_grad():
+                self.cfg_g_head.bias.fill_(self.default_logit)
 
     def baseline(self, h_cfg: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         """A's baseline wires from the configuration state: a_base (B, 1, 4, H, W), theta_base logit (B, 1, H, W)."""
@@ -254,20 +284,14 @@ class WaveguideRouter(nn.Module):
         return InputEncoder(self.pulse_radius).encode_batch(ones, pos, grid_size).to(device)
 
     def encode_inputs(self, bits, positions, grid_size, device, port_positions=None):
-        """(B, 4, H, W) run pulses: A and B on channels 0 and 1 (per bits); P's and S's markers on
-        channels 2 and 3 when port_positions is given (they fire once, at the start of every run)."""
+        """(B, 2, H, W) run pulses for A and B. Port geometry comes from warmup a_base; port_positions
+        is accepted for call-site compatibility and ignored."""
+        del port_positions
         pos = positions.to(device=device, dtype=torch.long)
-        enc_ab = InputEncoder(self.pulse_radius).encode_batch(bits.to(device), pos, grid_size).to(device)
-        if port_positions is None:
-            markers = torch.zeros_like(enc_ab)
-        else:
-            p_pos, s_pos = split_ports(port_positions.to(device=device, dtype=torch.long), grid_size)
-            ones = torch.ones((p_pos.shape[0], 2), device=device, dtype=torch.float32)
-            markers = InputEncoder(self.pulse_radius).encode_batch(ones, torch.stack([p_pos, s_pos], dim=1), grid_size).to(device)
-        return torch.cat([enc_ab, markers], dim=1)
+        return InputEncoder(self.pulse_radius).encode_batch(bits.to(device), pos, grid_size).to(device)
 
     def _beacon_step(self, h_cfg, u_b, r_b, pulse_b):
-        """One configuration tick: beacons advance on the default medium, config_ca updates h_cfg."""
+        """One configuration tick: held beacons on the default medium, config_ca updates h_cfg."""
         B, C, H, W = u_b.shape
         g_iso = u_b.new_full((B, C, 4, H, W), self.default_g)
         th_iso = u_b.new_full((B, C, H, W), self.default_theta)
@@ -275,24 +299,26 @@ class WaveguideRouter(nn.Module):
         return self.config_ca(h_cfg, u_b_next, stochastic_mask=False), u_b_next, r_b_next
 
     def _configure(self, port_positions, input_positions, grid_size, device, steps, do_ckpt=False):
-        """Run the beacon warmup; returns A's baseline wires (a_base, theta_base logit)."""
-        beacons0 = self.encode_beacons(port_positions, input_positions, grid_size, device)
-        no_beacon = torch.zeros_like(beacons0)
-        B, _, H, W = beacons0.shape
+        """Run the beacon warmup; returns A's baseline wires (a_base, theta_base logit).
+
+        Beacons are held every tick (resistive sources), so the config CA sees a steady
+        potential around each terminal while h spreads across the lattice.
+        """
+        beacons = self.encode_beacons(port_positions, input_positions, grid_size, device)
+        B, _, H, W = beacons.shape
         h_cfg = torch.zeros((B, self.hidden_dim, H, W), device=device)
-        u_b = torch.zeros_like(beacons0)
-        r_b = torch.zeros_like(beacons0)
-        for t in range(steps):
-            bb = beacons0 if t == 0 else no_beacon
+        u_b = torch.zeros_like(beacons)
+        r_b = torch.zeros_like(beacons)
+        for _ in range(steps):
             if do_ckpt:
-                h_cfg, u_b, r_b = checkpoint(self._beacon_step, h_cfg, u_b, r_b, bb, use_reentrant=False)
+                h_cfg, u_b, r_b = checkpoint(self._beacon_step, h_cfg, u_b, r_b, beacons, use_reentrant=False)
             else:
-                h_cfg, u_b, r_b = self._beacon_step(h_cfg, u_b, r_b, bb)
+                h_cfg, u_b, r_b = self._beacon_step(h_cfg, u_b, r_b, beacons)
         return self.baseline(h_cfg)
 
     def _tick(self, h, u, r, pulse, a_base, th_base):
-        """One run tick: A's channel on the current field, B and P on the default medium; then the
-        run CA updates h everywhere from all three channels."""
+        """One run tick: A's channel on the learned field, B on bright default_g (flood cue);
+        then the run CA updates h from A and B."""
         _, g_a, theta_a = self.field(h, a_base, th_base)
         B, _, _, H, W = g_a.shape
         n_other = len(CHANNELS) - 1
@@ -382,9 +408,8 @@ class WaveguideRouter(nn.Module):
         # Phase 1: configuration (baseline wires) from the P, A and B beacons.
         a_base, th_base = self._configure(port_positions, positions, (H, W), device, Tw, do_ckpt=do_ckpt)
 
-        # Phase 2: run (the single-CA design on top of the baseline).
-        pulse0 = self.encode_inputs(bits, positions, (H, W), device, port_positions=port_positions)
-        no_pulse = torch.zeros_like(pulse0)
+        # Phase 2: run. A/B are held resistive sources every tick (ports already in a_base).
+        pulse = self.encode_inputs(bits, positions, (H, W), device)
         h = torch.zeros((B, self.hidden_dim, H, W), device=device)
         u = torch.zeros((B, len(CHANNELS), H, W), device=device)
         r = torch.zeros_like(u)
@@ -392,8 +417,7 @@ class WaveguideRouter(nn.Module):
         drive_peak: Optional[torch.Tensor] = None
         mod_min: Optional[torch.Tensor] = None
         mod_max: Optional[torch.Tensor] = None
-        for t in range(T):
-            pulse = pulse0 if t == 0 else no_pulse
+        for _ in range(T):
             if do_ckpt:
                 h, u, r, drive = checkpoint(self._tick, h, u, r, pulse, a_base, th_base, use_reentrant=False)
             else:
@@ -572,47 +596,142 @@ def sample_layouts(
     return torch.tensor(pos_out, dtype=torch.long), torch.tensor(port_out, dtype=torch.long)
 
 
+def sample_jittered_layouts(
+    n: int,
+    grid_size: int | Tuple[int, int] = 64,
+    jitter: int = 4,
+    *,
+    generator: Optional[torch.Generator] = None,
+    route_steps: int = 96,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Layouts near the fixed transistor: each of A, B, P, S is shifted by at most `jitter`
+    cells (independent integer offsets on the torus). Only solvable layouts are kept.
+
+    Curriculum bridge between fixed_sites and fully random sample_layouts.
+    Returns positions (n, 2, 2) = (A, B) and port_positions (n, 2, 2) = (P, S).
+    """
+    if isinstance(grid_size, int):
+        H = W = int(grid_size)
+    else:
+        H, W = int(grid_size[0]), int(grid_size[1])
+    a0, b0, p0 = fixed_sites((H, W))
+    s0 = fixed_sink((H, W))
+    j = max(0, int(jitter))
+    gen = generator
+
+    def _shift(y: int, x: int) -> Tuple[int, int]:
+        if j == 0:
+            return y, x
+        dy = int(torch.randint(-j, j + 1, (1,), generator=gen).item())
+        dx = int(torch.randint(-j, j + 1, (1,), generator=gen).item())
+        return (y + dy) % H, (x + dx) % W
+
+    pos_out, port_out = [], []
+    tries, max_tries = 0, 2000 * max(1, int(n))
+    while len(pos_out) < n:
+        tries += 1
+        if tries > max_tries:
+            raise ValueError(
+                f"no solvable jittered layouts on {H}x{W} with jitter={j}, route_steps={route_steps}"
+            )
+        A, Bp, P, S = _shift(*a0), _shift(*b0), _shift(*p0), _shift(*s0)
+        if not layout_solvable(A, Bp, P, (H, W), route_steps, sink=S):
+            continue
+        pos_out.append([A, Bp])
+        port_out.append([P, S])
+    return torch.tensor(pos_out, dtype=torch.long), torch.tensor(port_out, dtype=torch.long)
+
+
+def curriculum_layout_at(
+    step: int,
+    total_steps: int,
+    *,
+    fixed_frac: float = 0.50,
+    jitter_frac: float = 0.0,
+    jitter_max: int = 12,
+) -> Tuple[str, int, str]:
+    """Training layout for this optimizer step: fixed → random (jitter stage unused).
+
+    Returns (layout, jitter_radius, label). `jitter_frac` / `jitter_max` are accepted for
+    call-site compatibility but ignored — curriculum is two-phase only.
+    Progress is measured by (step - 1) / total_steps so step 1 starts at the beginning.
+    """
+    del jitter_frac, jitter_max
+    total = max(1, int(total_steps))
+    t = max(0.0, min(1.0, (max(1, int(step)) - 1) / float(total)))
+    fixed_frac = max(0.0, float(fixed_frac))
+    if t < fixed_frac:
+        return "fixed", 0, "fixed"
+    return "random", 0, "random"
+
+
+# Input bit pairs (A, B). "all" = full truth table; "active" = A fires (pass 10 + divert 11).
+CASE_SETS: Dict[str, Tuple[Tuple[float, float], ...]] = {
+    "all": ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)),
+    "active": ((1.0, 0.0), (1.0, 1.0)),
+}
+
+
 def sample_routing_batch(
     batch_size: int,
     grid_size: int | Tuple[int, int] = 64,
     *,
     seed: Optional[int] = None,
     device: Optional[torch.device] = None,
-    layout: str = "fixed",
+    layout: str = "random",
     route_steps: int = 96,
+    jitter: int = 4,
+    cases: str = "all",
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Sample balanced (00, 10, 01, 11) switch episodes; targets (B, 2) = (P: A and not B,
-    S: A and B). port_positions is (B, 2, 2) = (P, S).
+    """Sample switch episodes; targets (B, 2) = (P: A and not B, S: A and B).
 
-    layout="fixed": every episode uses fixed_sites, cases in (00, 10, 01, 11) order.
-    layout="random": batch_size // 4 random layouts (sample_layouts), each run on all four
-    input cases, so accuracy can be read per layout. batch_size must be a multiple of 4.
+    port_positions is (B, 2, 2) = (P, S).
+
+    cases="all": balanced (00, 10, 01, 11). cases="active": only (10, 11) — A fires, so every
+    episode needs pass-vs-divert. Training and held-out both use "active".
+
+    layout="random" (default): batch_size // n_cases random layouts, each run on every case in
+    the set (batch_size must be a multiple of n_cases).
+    layout="jitter": same around fixed_sites.
+    layout="fixed": every episode uses fixed_sites, cases in set order.
     """
+    if cases not in CASE_SETS:
+        raise ValueError(f"cases must be one of {sorted(CASE_SETS)}, got {cases!r}")
+    case_bits = torch.tensor(CASE_SETS[cases], dtype=torch.float32)
+    n_cases = int(case_bits.shape[0])
+
     gen = torch.Generator()
     if seed is not None:
         gen.manual_seed(int(seed))
     else:
         gen.seed()
 
-    quads = torch.tensor([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]], dtype=torch.float32)
     if layout == "random":
-        if int(batch_size) % 4:
-            raise ValueError("random layouts need batch_size divisible by 4")
-        n_layouts = int(batch_size) // 4
+        if int(batch_size) % n_cases:
+            raise ValueError(f"random layouts need batch_size divisible by {n_cases}")
+        n_layouts = int(batch_size) // n_cases
         lay_pos, lay_port = sample_layouts(n_layouts, grid_size, generator=gen, route_steps=route_steps)
-        bits = quads.repeat(n_layouts, 1)
-        positions = lay_pos.repeat_interleave(4, dim=0)
-        port_positions = lay_port.repeat_interleave(4, dim=0)
+        bits = case_bits.repeat(n_layouts, 1)
+        positions = lay_pos.repeat_interleave(n_cases, dim=0)
+        port_positions = lay_port.repeat_interleave(n_cases, dim=0)
+    elif layout == "jitter":
+        if int(batch_size) % n_cases:
+            raise ValueError(f"jitter layouts need batch_size divisible by {n_cases}")
+        n_layouts = int(batch_size) // n_cases
+        lay_pos, lay_port = sample_jittered_layouts(
+            n_layouts, grid_size, jitter=jitter, generator=gen, route_steps=route_steps
+        )
+        bits = case_bits.repeat(n_layouts, 1)
+        positions = lay_pos.repeat_interleave(n_cases, dim=0)
+        port_positions = lay_port.repeat_interleave(n_cases, dim=0)
     elif layout == "fixed":
-        # Cases stay in (00, 10, 01, 11) order so each group of 4 is one complete case set and
-        # per-layout metrics mean "all four cases right" here too.
-        reps = (int(batch_size) + 3) // 4
-        bits = quads.repeat(reps, 1)[:batch_size]
+        reps = (int(batch_size) + n_cases - 1) // n_cases
+        bits = case_bits.repeat(reps, 1)[:batch_size]
         a_pos, b_pos, p_pos = fixed_sites(grid_size)
         positions = torch.tensor([a_pos, b_pos], dtype=torch.long).view(1, 2, 2).repeat(int(batch_size), 1, 1)
         port_positions = torch.tensor([[p_pos, fixed_sink(grid_size)]], dtype=torch.long).repeat(int(batch_size), 1, 1)
     else:
-        raise ValueError(f"layout must be 'fixed' or 'random', got {layout!r}")
+        raise ValueError(f"layout must be 'fixed', 'jitter', or 'random', got {layout!r}")
     targets = torch.stack([LOGIC_TARGETS[TASK](bits[:, 0], bits[:, 1]), SINK_TARGET(bits[:, 0], bits[:, 1])], dim=1)
 
     if device is not None:
@@ -635,73 +754,41 @@ def balanced_accuracy(active: torch.Tensor, targets: torch.Tensor) -> float:
     return sum(parts) / len(parts) if parts else 0.0
 
 
-def arrival_slack(
-    out: Dict[str, object],
-    targets: torch.Tensor,
-    *,
-    arrival_on: float = 0.95,
-    arrival_off: float = 0.05,
-) -> float:
-    """Worst arrival margin in the batch (>= 0 means every episode clears it): firing episodes
-    need P's smooth peak >= arrival_on, silent ones <= arrival_off."""
-    with torch.no_grad():
-        peak = out["smooth_peak"].view(-1)
-        tgt = targets.to(peak.device).view(-1) > 0.5
-        slack = float("inf")
-        if bool(tgt.any()):
-            slack = min(slack, float((peak[tgt] - float(arrival_on)).min()))
-        if bool((~tgt).any()):
-            slack = min(slack, float((float(arrival_off) - peak[~tgt]).min()))
-        return slack
-
-
 def routing_loss(
     out: Dict[str, object],
     targets: torch.Tensor,
     *,
-    cov_lambda: float = 0.0,
-    coverage_target: float = 0.15,
-    drive_margin: float = 0.1,
+    fn_weight: float = 2.0,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Class-balanced BCE on whether P fires, plus a coverage term.
+    """Class-balanced BCE on P and S, with heavier weight on missed fires.
 
-    BCE over every output (P and S): each class (fire / stay silent) contributes half, so "always
-    silent" is no better than chance. Coverage: on episodes where some output should fire and
-    coverage is above coverage_target, penalise each
-    cell's peak drive on A's channel above -drive_margin (the drive is linear in conductance and
-    threshold, so it has a gradient even where the wave saturates). cov_lambda comes from
-    CoverageMultiplier: it grows while P's arrival margins hold and is halved when they slip.
+    Positive targets (port should fire) are weighted by fn_weight relative to
+    negative targets (port should stay off). Same rule for P and S. fn_weight=1
+    is plain class-balanced BCE; default 2 makes "should fire but didn't" cost
+    more than "correctly stayed off", so quiet-on-both stops looking like a win.
+
     Returns (loss, plain unweighted BCE for logging).
     """
     logits = out["logits"]
     tgt = targets.to(logits.device, logits.dtype)
     per = F.binary_cross_entropy_with_logits(logits, tgt, reduction="none")
     pos = tgt > 0.5
-    parts = [per[m].mean() for m in (pos, ~pos) if bool(m.any())]
-    loss = sum(parts) / len(parts)
-    drive_peak = out.get("drive_peak")
-    if cov_lambda > 0.0 and drive_peak is not None:
-        t = pos.view(pos.shape[0], -1).any(dim=1).to(logits.dtype)  # episodes where some output fires
-        over = (out["coverage"].detach() > float(coverage_target)).to(logits.dtype)
-        excess = F.relu(drive_peak + float(drive_margin)).mean(dim=(-3, -2, -1))
-        loss = loss + float(cov_lambda) * (t * over * excess).sum() / t.sum().clamp(min=1.0)
+    w_pos = max(0.0, float(fn_weight))
+    parts: List[torch.Tensor] = []
+    weights: List[float] = []
+    if bool(pos.any()):
+        parts.append(per[pos].mean())
+        weights.append(w_pos)
+    if bool((~pos).any()):
+        parts.append(per[~pos].mean())
+        weights.append(1.0)
+    if not parts:
+        loss = per.mean()
+    else:
+        w = torch.tensor(weights, device=per.device, dtype=per.dtype)
+        stacked = torch.stack(parts)
+        loss = (w * stacked).sum() / w.sum().clamp_min(1e-8)
     return loss, per.mean()
-
-
-class CoverageMultiplier:
-    """Self-adjusting coverage weight: += up per step while the arrival margins hold, *= down on
-    any step they slip, capped at max_value."""
-
-    def __init__(self, up: float = 0.002, down: float = 0.5, max_value: float = 1.0):
-        self.up, self.down, self.max_value = float(up), float(down), float(max_value)
-        self.value = 0.0
-
-    def update(self, slack: float) -> float:
-        if slack >= 0.0:
-            self.value = min(self.max_value, self.value + self.up)
-        else:
-            self.value *= self.down
-        return self.value
 
 
 @torch.no_grad()
@@ -712,16 +799,20 @@ def evaluate_routing(
     grid_size: int | Tuple[int, int] = 64,
     seed: int = HELDOUT_SEED,
     batch_size: int = 16,
-    layout: str = "fixed",
+    layout: str = "random",
+    jitter: int = 4,
+    cases: str = "active",
 ) -> Dict[str, float]:
     was_training = model.training
     model.eval()
     train_sharpness = float(model.media.sharpness)
     model.set_sharpness(None)  # always judge the real (sharp) medium
     device = next(model.parameters()).device
+    n_cases = len(CASE_SETS[cases])
 
     bits_all, targets_all, pos_all, port_all = sample_routing_batch(
-        n, grid_size, seed=seed, device=device, layout=layout, route_steps=model.route_steps
+        n, grid_size, seed=seed, device=device, layout=layout,
+        route_steps=model.route_steps, jitter=jitter, cases=cases,
     )
     ok_list = []
     out_ok_list = []
@@ -786,9 +877,11 @@ def evaluate_routing(
         "bce": bce_sum / max(1, n_total),
         "coverage": cov_pos,
         "latency": mean_lat,
-        # Fraction of layouts with all four cases right (episodes come in groups of 4 per layout
-        # for layout="random"; for the fixed layout this is just "all episodes right").
-        "layouts_solved": float(ok.view(-1, 4).min(dim=1).values.mean().item()) if ok.numel() % 4 == 0 else float(ok.min().item()),
+        # Fraction of layouts with every case in the set right (episodes grouped per layout).
+        "layouts_solved": (
+            float(ok.view(-1, n_cases).min(dim=1).values.mean().item())
+            if ok.numel() % n_cases == 0 else float(ok.min().item())
+        ),
         "peak_on_min": float(on.min().item()) if on.numel() else 1.0,
         "peak_off_max": float(off.max().item()) if off.numel() else 0.0,
     }
@@ -833,8 +926,13 @@ def routing_model_from_blob(
         theta_min=spec.get("theta_min", 0.35),
         theta_max=spec.get("theta_max", 0.90),
         default_g=spec.get("default_g", 0.65),
+        a_init_g=spec.get("a_init_g", 0.40),
         default_theta=spec.get("default_theta", 0.50),
-        event_threshold=spec.get("event_threshold", 0.5),
+        event_threshold=spec.get("event_threshold", 0.05),
+        # Checkpoints saved before the rescale trained with OutputDecoder's original constants.
+        decoder_logit_scale=spec.get("decoder_logit_scale", 8.0),
+        decoder_temporal_beta=spec.get("decoder_temporal_beta", 12.0),
+        decoder_spatial_beta=spec.get("decoder_spatial_beta", 16.0),
         ca_residual_scale=spec.get("ca_residual_scale", 0.1),
         final_sharpness=spec.get("final_sharpness", 12.0),
     )
@@ -866,17 +964,17 @@ def train_routing_job(
     hidden_dim: int = 16,
     mlp_dim: int = 64,
     ca_residual_scale: float = 0.1,
-    layout: str = "fixed",
+    layout: str = "random",
+    curriculum_fixed_frac: float = 0.50,
+    curriculum_jitter_frac: float = 0.0,
+    curriculum_jitter_max: int = 12,
+    default_g: float = 0.65,
+    a_init_g: float = 0.40,
+    fn_weight: float = 2.0,
+    jitter: int = 4,
     surrogate_beta: Optional[float] = None,
     surrogate_height: float = 0.3,
     lr_warmup_steps: int = 50,
-    coverage_target: float = 0.15,
-    arrival_on: float = 0.95,
-    arrival_off: float = 0.05,
-    drive_margin: float = 0.1,
-    cov_lambda_up: float = 0.002,
-    cov_lambda_down: float = 0.5,
-    cov_lambda_max: float = 1.0,
     eval_every: int = 10,
     save_every: int = 25,
     heldout_n: int = HELDOUT_N,
@@ -890,11 +988,19 @@ def train_routing_job(
     The forward pass is always the real sharp medium. With surrogate_beta set, backprop uses
     the surrogate threshold derivative height / (1 + beta |x|)^2 (None = exact gradients).
     Held-out evaluation runs without gradients, i.e. the exact medium.
+
+    Train and held-out both use cases="active" (10 pass + 11 divert only); 00/01 are dropped.
+    layout="curriculum": fixed → random; held-out stays on random so the logged score measures
+    position invariance. (jitter_* args ignored; kept for call-site compatibility.)
     """
+    del curriculum_jitter_frac, curriculum_jitter_max
     status = status_writer or (lambda update: None)
     run_id = run_id or uuid.uuid4().hex[:4]
     seed_int = int(run_id, 16) if all(c in "0123456789abcdef" for c in run_id.lower()) else 0
     torch.manual_seed(seed_int)
+    use_curriculum = layout == "curriculum"
+    train_cases = "active"
+    n_train_cases = len(CASE_SETS[train_cases])
 
     if device is None:
         if torch.cuda.is_available():
@@ -910,6 +1016,8 @@ def train_routing_job(
         warmup_steps=warmup_steps,
         route_steps=route_steps,
         ca_residual_scale=ca_residual_scale,
+        default_g=float(default_g),
+        a_init_g=float(a_init_g),
     ).to(device)
     seed_optimizer = None
     if seed_path and os.path.isfile(seed_path):
@@ -937,26 +1045,53 @@ def train_routing_job(
             print(f"Could not restore optimizer state ({e}); starting Adam fresh")
     for group in optimizer.param_groups:
         group["lr"] = float(lr)
-    multiplier = CoverageMultiplier(up=cov_lambda_up, down=cov_lambda_down, max_value=cov_lambda_max)
 
+    # Held-out tracks position invariance under curriculum (same active cases as train).
+    eval_layout = "random" if use_curriculum else layout
+    train_batch_size = int(batch_size)
+    if train_batch_size % n_train_cases:
+        train_batch_size = max(n_train_cases, train_batch_size - train_batch_size % n_train_cases)
     if layout == "fixed":
-        # The fixed layout has only four distinct episodes (one per case) and the medium is
-        # deterministic, so larger batches or held-out sets just repeat them: use each case once.
-        batch_size, heldout_n = 4, 4
-    start = evaluate_routing(model, n=heldout_n, grid_size=grid_size, layout=layout)
+        train_batch_size, heldout_n = n_train_cases, n_train_cases
+        eval_layout = "fixed"
+    elif int(heldout_n) % n_train_cases:
+        heldout_n = max(n_train_cases, int(heldout_n) - int(heldout_n) % n_train_cases)
+
+    start = evaluate_routing(
+        model, n=heldout_n, grid_size=grid_size, layout=eval_layout,
+        jitter=jitter if eval_layout == "jitter" else 4, cases=train_cases,
+    )
+    stage0 = (
+        curriculum_layout_at(1, steps, fixed_frac=curriculum_fixed_frac)[2]
+        if use_curriculum else layout
+    )
     print(
         f"Wave transistor {run_id}: config + run CA ({ARCH}) layout={layout} grid={grid_size}x{grid_size} "
-        f"hidden={hidden_dim} warmup={warmup_steps} route={route_steps} steps={steps} batch={batch_size} "
+        f"hidden={hidden_dim} warmup={warmup_steps} route={route_steps} steps={steps} batch={train_batch_size} "
         f"lr={lr:g} (warmup {lr_warmup_steps} steps, optimizer {'restored' if seed_optimizer is not None else 'fresh'}) sharpness={model.final_sharpness:g} "
         f"gradients={'surrogate beta=%g height=%g' % (surrogate_beta, surrogate_height) if surrogate_beta is not None else 'exact'} "
-        f"loss=class-balanced BCE + coverage (target {coverage_target:g}, lambda while arrival >= {arrival_on:g} / <= {arrival_off:g}) "
+        f"loss=class-balanced BCE fn_weight={float(fn_weight):g} train_cases={train_cases}({n_train_cases}) "
         f"device={device}"
+        + (
+            f" curriculum=fixed:{curriculum_fixed_frac:.0%}->random"
+            if use_curriculum else ""
+        )
+        + f" default_g={model.default_g:g} a_init_g={model.a_init_g:g}"
+    )
+    heldout_desc = (
+        f"{heldout_n // n_train_cases} fully random solvable layouts x {n_train_cases} active cases (10, 11)"
+        if eval_layout == "random"
+        else (
+            f"fixed layout, each active case once"
+            if eval_layout == "fixed"
+            else f"jitter r={jitter}, {heldout_n // n_train_cases} layouts x {n_train_cases} active cases"
+        )
     )
     print(
         f"Held-out switch test (P and S read A's channel; P = A and not B, S = A and B): {heldout_n} episodes, "
-        f"{'%d fully random solvable layouts x 4 cases' % (heldout_n // 4) if layout == 'random' else 'fixed layout, each case once'}. "
+        f"{heldout_desc}. Train starts at stage={stage0}. "
         f"Start cases={start['acc']:.3f} (cases with every output right) balanced={start['bal_acc']:.3f} (per output) "
-        f"(00={start['q00']:.2f} 10={start['q10']:.2f} 01={start['q01']:.2f} 11={start['q11']:.2f})."
+        f"(10={start['q10']:.2f} 11={start['q11']:.2f})."
     )
     status({
         "run": run_id,
@@ -965,7 +1100,8 @@ def train_routing_job(
         "total": steps,
         "kind": "route",
         "logic": TASK,
-        "notes": f"route {run_id} TRANSISTOR surrogate ({grid_size}x{grid_size} {layout})",
+        "layout": layout,
+        "notes": f"route {run_id} TRANSISTOR ({grid_size}x{grid_size} {layout} stage={stage0})",
     })
 
     best_key = (-1.0, -1.0, float("-inf"))
@@ -973,16 +1109,28 @@ def train_routing_job(
     best_path: Optional[str] = None
     t0 = time.time()
     os.makedirs(save_dir, exist_ok=True)
+    last_stage_label = stage0
 
     try:
         for step in range(1, int(steps) + 1):
+            if use_curriculum:
+                train_layout, train_jitter, stage_label = curriculum_layout_at(
+                    step, steps, fixed_frac=curriculum_fixed_frac,
+                )
+                step_batch = n_train_cases if train_layout == "fixed" else train_batch_size
+            else:
+                train_layout, train_jitter, stage_label = layout, int(jitter), layout
+                step_batch = train_batch_size
+            if stage_label != last_stage_label:
+                print(f"Curriculum stage -> {stage_label} (step {step}/{steps})")
+                last_stage_label = stage_label
+
             bits, targets, positions, port_positions = sample_routing_batch(
-                batch_size, grid_size, device=device, layout=layout, route_steps=route_steps
+                step_batch, grid_size, device=device, layout=train_layout,
+                route_steps=route_steps, jitter=train_jitter, cases=train_cases,
             )
             out = model(bits, positions, port_positions=port_positions, grid_size=grid_size)
-            cov_lambda = multiplier.update(arrival_slack(out, targets, arrival_on=arrival_on, arrival_off=arrival_off))
-            loss, bce_t = routing_loss(out, targets, cov_lambda=cov_lambda, coverage_target=coverage_target,
-                                       drive_margin=drive_margin)
+            loss, bce_t = routing_loss(out, targets, fn_weight=float(fn_weight))
             for group in optimizer.param_groups:
                 group["lr"] = lr_at(step, float(lr), lr_warmup_steps)
             optimizer.zero_grad()
@@ -993,16 +1141,21 @@ def train_routing_job(
             should_eval = (step == 1) or (step % max(1, int(eval_every)) == 0) or (step == steps)
             if should_eval:
                 train_bal = balanced_accuracy(out["active"], targets)
-                m = evaluate_routing(model, n=heldout_n, grid_size=grid_size, layout=layout)
+                m = evaluate_routing(
+                    model, n=heldout_n, grid_size=grid_size, layout=eval_layout,
+                    jitter=jitter if eval_layout == "jitter" else 4, cases=train_cases,
+                )
                 score, bal, cov = m["acc"], m["bal_acc"], m["coverage"]
                 print(
-                    f"Step {step}/{steps} (ep {step * int(batch_size)})  loss={loss.item():.3f}  "
-                    f"train_bal={train_bal:.3f}  | held-out: cases={score:.3f} bal={bal:.3f} "
+                    f"Step {step}/{steps} (ep {step * int(step_batch)})  stage={stage_label}  "
+                    f"loss={loss.item():.3f}  train_bal={train_bal:.3f}  | held-out[{eval_layout}]: "
+                    f"cases={score:.3f} bal={bal:.3f} "
                     f"P={m['p_acc']:.2f} S={m['s_acc']:.2f} layouts={m['layouts_solved']:.2f} cov={cov:.3f} lat={m['latency']:.1f} "
-                    f"peak on>={m['peak_on_min']:.3f} off<={m['peak_off_max']:.3f}  lambda={cov_lambda:.3f}  "
-                    f"(00={m['q00']:.2f} 10={m['q10']:.2f} 01={m['q01']:.2f} 11={m['q11']:.2f})  "
+                    f"peak on>={m['peak_on_min']:.3f} off<={m['peak_off_max']:.3f}  "
+                    f"(10={m['q10']:.2f} 11={m['q11']:.2f})  "
                     f"{(time.time() - t0) / step:.2f}s/step"
                 )
+                train_loss = float(loss.item())
                 status({
                     "run": run_id,
                     "status": "running",
@@ -1011,14 +1164,24 @@ def train_routing_job(
                     "best": score,
                     "deps": cov,
                     "rmsd": m["bce"],
+                    "train_loss": train_loss,
                     "pmin": score,
                     "pmax": score,
                     "kind": "route",
+                    "layout": layout,
+                    "stage": stage_label,
+                    "default_g": model.default_g,
+                    "a_init_g": model.a_init_g,
+                    # hist: step, cases, heldout_bce, cov, pmin, pmax, q10, q11, train_loss
                     "hist_row": [
                         step, score, m["bce"], cov, score, score,
-                        m["q00"], m["q10"], m["q01"], m["q11"],
+                        m["q10"], m["q11"],
+                        train_loss,
                     ],
-                    "notes": f"route {run_id} TRANSISTOR bal={bal:.2f} layouts={m['layouts_solved']:.2f}",
+                    "notes": (
+                        f"route {run_id} TRANSISTOR bal={bal:.2f} layouts={m['layouts_solved']:.2f} "
+                        f"stage={stage_label} default_g={model.default_g:.3f} a_init_g={model.a_init_g:.3f}"
+                    ),
                 })
                 # Best = most layouts solved, then balanced accuracy, then the firing margin at P.
                 key = (m["layouts_solved"], bal, m["peak_on_min"] - m["peak_off_max"])

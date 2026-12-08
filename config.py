@@ -1,4 +1,4 @@
-"""Configuration for the wave transistor on a learned excitable medium."""
+"""Configuration for the wave transistor on a soft resistive medium."""
 
 # Lattice & Architecture
 GRID_SIZE = 64
@@ -9,26 +9,30 @@ ROUTE_STEPS = 96           # run length (ticks); long enough for detours past th
 PULSE_RADIUS = 1
 
 # Task: wave transistor. P fires iff A (signal) fires and B (gate) does not.
-LAYOUT = "fixed"           # "fixed": the default transistor layout; "random": fully random solvable layouts
+LAYOUT = "curriculum"      # "curriculum": fixed → random; "random"; "fixed"; "jitter"
 CA_RESIDUAL_SCALE = 0.1    # max per-tick change in either CA's state (configuration and run)
 
-# Training: class-balanced BCE on the real (sharp) medium, with surrogate gradients.
+# Curriculum (only when LAYOUT = "curriculum"): fixed → random (no jitter stage).
+# Held-out eval stays on fully random layouts so the logged score is the real goal.
+CURRICULUM_FIXED_FRAC = 0.50    # learn divert on the fixed layout before randomizing
+
+# Bright isotropic medium for warmup beacons and run-time B (B should flood as a CA cue).
+# A's cfg_g_head prior is separate and mid-bright: enough cold-start arrival without a full flood.
+DEFAULT_G = 0.65           # beacons + B channel floor
+A_INIT_G = 0.40            # cfg_g_head bias only (A's isotropic prior; not as bright as B)
+
+# Training + held-out: class-balanced BCE on active cases only (10 pass + 11 divert). No 00/01.
+# FN_WEIGHT > 1: "port should fire but didn't" costs more than "correctly stayed off" (P and S).
+FN_WEIGHT = 2.0
 TRAINING_STEPS = 2000
-BATCH_SIZE = 16
+BATCH_SIZE = 16  # divisible by 2 (active cases per layout)
 LEARNING_RATE = 3e-4
 LR_WARMUP_STEPS = 50       # learning rate ramps up linearly over these steps (fresh or resumed runs)
 SURROGATE_BETA = 0.0       # 0 = exact gradients (default). >0: surrogate threshold derivative height/(1+beta|x|)^2
 SURROGATE_HEIGHT = 0.3     # dampening: keeps backward gain per tick < 1 so gradients don't explode
-COVERAGE_TARGET = 0.15     # coverage below this is not penalised (firing episodes only)
-ARRIVAL_ON = 0.95          # coverage weight grows only while P's peak >= this when it should fire
-ARRIVAL_OFF = 0.05         # ... and <= this when it should stay silent
-DRIVE_MARGIN = 0.1         # coverage penalises cell drive on A's channel above -DRIVE_MARGIN
-COV_LAMBDA_UP = 0.002      # coverage weight: += this per step while the margins hold
-COV_LAMBDA_DOWN = 0.5      # coverage weight: *= this on any step they slip
-COV_LAMBDA_MAX = 1.0
 EVAL_EVERY = 10
 SAVE_EVERY = 25
-HELDOUT_N = 128             # 32 held-out layouts x 4 cases when LAYOUT = "random"
+HELDOUT_N = 128             # 64 held-out layouts x 2 active cases when LAYOUT = "random"
 
 # Viewer Configuration
 VIEWER_WORLD_SIZE = GRID_SIZE

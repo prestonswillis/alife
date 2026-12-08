@@ -1,0 +1,6 @@
+route_7fae_gen250_0.9922_cov0.250.pt  seed=777  episodes=1024  mode=long
+  ticks   0-96 : cases 0.995 [0.989, 0.998]  case 10 1.000  case 11 0.990  | at tick 96: 0.999  <- trained window
+  ticks  96-192: cases 0.861 [0.839, 0.881]  case 10 0.730  case 11 0.992  | at tick 192: 0.046
+  ticks 192-288: cases 0.006 [0.003, 0.013]  case 10 0.000  case 11 0.012  | at tick 288: 0.005
+  ticks 288-384: cases 0.005 [0.002, 0.011]  case 10 0.000  case 11 0.010  | at tick 384: 0.008
+  wrote data/gen_7fae_long.json

@@ -80,6 +80,7 @@ class HiddenCA(nn.Module):
         mlp_dim: int = 64,
         residual_scale: float = 0.25,
         fire_rate: float = 1.0,
+        zero_init_output: bool = True,
     ):
         super().__init__()
         self.n_in = int(n_in)
@@ -98,7 +99,13 @@ class HiddenCA(nn.Module):
         with torch.no_grad():
             nn.init.kaiming_normal_(self.perception.weight, nonlinearity="relu")
             nn.init.kaiming_normal_(self.mlp1.weight, nonlinearity="relu")
-            nn.init.zeros_(self.mlp2.weight)
+            # Run CA: zero output → identity residual at init. Config CA: small Kaiming so
+            # warmup beacons immediately imprint h_cfg (otherwise warmup is a no-op).
+            if zero_init_output:
+                nn.init.zeros_(self.mlp2.weight)
+            else:
+                nn.init.kaiming_normal_(self.mlp2.weight, nonlinearity="tanh")
+                self.mlp2.weight.mul_(0.1)
 
     def channel_decay(self) -> torch.Tensor:
         """Per-channel alpha, shape (1, hidden_dim, 1, 1), in (0, 1)."""

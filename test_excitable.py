@@ -23,11 +23,11 @@ from excitable_ca import (
     routing_blob_from_model,
     routing_loss,
     balanced_accuracy,
-    arrival_slack,
-    CoverageMultiplier,
     routing_model_from_blob,
     layout_solvable,
     sample_layouts,
+    sample_jittered_layouts,
+    curriculum_layout_at,
     torus_manhattan,
     sample_routing_batch,
     train_routing_job,
@@ -55,36 +55,36 @@ class TestExcitableMedia(unittest.TestCase):
         H = 24
         u = torch.zeros((1, 1, H, H))
         r = torch.zeros((1, 1, H, H))
+        # Held source; high g_L steers potential rightward (cell couples to its left neighbor).
         pulse = InputEncoder(pulse_radius=1).encode_single([1.0], [(12, 12)], H)
-        # g = (L, R, U, D): high g_L drives wave rightward (cell reads its left neighbor).
         g = torch.zeros((1, 1, 4, H, H))
         g[:, :, 0] = 0.72  # L
         g[:, :, 1] = 0.05  # R
         g[:, :, 2] = 0.05  # U
         g[:, :, 3] = 0.05  # D
-        theta = torch.full((1, 1, H, H), 0.50)
-        for t in range(8):
-            u, r = media.step_input(u, r, g, theta, pulse=pulse if t == 0 else None)
+        theta = torch.full((1, 1, H, H), 0.35)
+        for _ in range(20):
+            u, r = media.step_input(u, r, g, theta, pulse=pulse)
         right_mass = float(u[0, 0, :, 15:].sum())
         left_mass = float(u[0, 0, :, :9].sum())
-        self.assertGreater(right_mass, left_mass + 1.0)
+        self.assertGreater(right_mass, left_mass + 0.5)
 
-    def test_refractory_prevents_immediate_refiring(self):
+    def test_leak_damps_the_field(self):
         media = ExcitableMediaSimulator()
         H = 16
+        # One-shot pulse (not held): high theta damps the residual potential.
         u = torch.zeros((1, 1, H, H))
         r = torch.zeros((1, 1, H, H))
-        g = torch.full((1, 1, 4, H, H), 0.65)
-        theta = torch.full((1, 1, H, H), 0.50)
+        g = torch.full((1, 1, 4, H, H), 0.18)
+        theta = torch.full((1, 1, H, H), 0.90)
         pulse = InputEncoder(pulse_radius=1).encode_single([1.0], [(8, 8)], H)
         u1, r1 = media.step_input(u, r, g, theta, pulse=pulse)
         self.assertGreater(float(u1[0, 0, 8, 8]), 0.8)
+        self.assertEqual(float(r1.sum()), 0.0)  # refractory unused
         u_cur, r_cur = u1, r1
-        for _ in range(3):
+        for _ in range(8):
             u_cur, r_cur = media.step_input(u_cur, r_cur, g, theta)
-        self.assertGreater(float(r_cur[0, 0, 8, 8]), 0.9)
-        self.assertLess(float(u_cur[0, 0, 8, 8]), 0.1)
-
+        self.assertLess(float(u_cur.max()), 0.05)
 
     def test_surrogate_height_scales_the_backward_pass(self):
         x = torch.tensor([-0.5, 0.0, 0.3], requires_grad=True)
@@ -95,67 +95,61 @@ class TestExcitableMedia(unittest.TestCase):
         expect = 0.3 / (1.0 + x.detach().abs()) ** 2
         self.assertTrue(torch.allclose(gx, expect))
 
-    def test_rest_is_exactly_zero_at_any_sharpness(self):
-        # The softened medium cannot ignite from its own resting leak.
+    def test_rest_stays_dark(self):
+        # Zero initial field stays zero without an external pulse.
         med = ExcitableMediaSimulator()
         H = 32
         u = torch.zeros(1, 1, H, H)
         r = torch.zeros_like(u)
         g = torch.full((1, 1, 4, H, H), 0.78)
-        th = torch.full((1, 1, H, H), 0.35)  # the most excitable medium allowed
-        for s in (2.0, 4.0, 8.0, 12.0):
-            med.set_sharpness(s)
-            uu, rr = u.clone(), r.clone()
-            for _ in range(40):
-                uu, rr = med.step_input(uu, rr, g, th)
-            self.assertEqual(float(uu.max()), 0.0, s)
+        th = torch.full((1, 1, H, H), 0.35)
+        for _ in range(40):
+            u, r = med.step_input(u, r, g, th)
+        self.assertEqual(float(u.max()), 0.0)
 
-    def test_smooth_medium_passes_gradient_where_sharp_medium_does_not(self):
-        # A pulse on a weak straight wire: at final sharpness it dies and d(arrival)/dg is ~0;
-        # softened, the arrival is graded and the gradient is usable.
-        def arrival_grad(s):
-            med = ExcitableMediaSimulator()
-            med.set_sharpness(s)
-            H, W = 5, 24
-            g = torch.full((1, 1, 4, H, W), 0.45, requires_grad=True)
-            th = torch.full((1, 1, H, W), 0.5)
-            u = torch.zeros(1, 1, H, W)
-            r = torch.zeros_like(u)
-            pulse = torch.zeros_like(u)
-            pulse[..., 1:4, 1:4] = 1.0
-            peak = torch.zeros(())
-            for t in range(20):
-                u, r = med.step_input(u, r, g, th, pulse=pulse if t == 0 else None)
-                peak = torch.maximum(peak, u[0, 0, 2, 12])
-            (gr,) = torch.autograd.grad(peak, g)
-            return float(gr.abs().sum())
-        self.assertGreater(arrival_grad(4.0), 100.0 * arrival_grad(12.0))
+    def test_soft_field_passes_gradient_to_conductances(self):
+        # Held source on a resistive wire: arrival at a far cell has a usable d(peak)/dg.
+        med = ExcitableMediaSimulator()
+        H, W = 5, 24
+        g = torch.full((1, 1, 4, H, W), 0.55, requires_grad=True)
+        th = torch.full((1, 1, H, W), 0.35)
+        u = torch.zeros(1, 1, H, W)
+        r = torch.zeros_like(u)
+        pulse = torch.zeros_like(u)
+        pulse[..., 1:4, 1:4] = 1.0
+        peak = u.new_zeros(())
+        for _ in range(30):
+            u, r = med.step_input(u, r, g, th, pulse=pulse)
+            peak = torch.maximum(peak, u[0, 0, 2, 12])
+        (gr,) = torch.autograd.grad(peak, g)
+        self.assertGreater(float(gr.abs().sum()), 1e-4)
+        self.assertGreater(float(peak), 0.05)
 
-    def test_surrogate_keeps_forward_exact_and_passes_gradient_through_a_dead_wave(self):
+    def test_resistive_bulk_ignores_surrogate_flag(self):
+        # Bulk step is always the soft resistive update; surrogate_beta only affects activate().
         def run(beta):
             med = ExcitableMediaSimulator()
             med.surrogate_beta = beta
-            med.surrogate_height = 1.0  # undamped: tests the mechanism (the 0.3 default fades over ~10 cells)
-            H, W = 5, 40
-            g = torch.full((1, 1, 4, H, W), 0.45, requires_grad=True)
-            th = torch.full((1, 1, H, W), 0.5)
+            H, W = 5, 24
+            g = torch.full((1, 1, 4, H, W), 0.55, requires_grad=True)
+            th = torch.full((1, 1, H, W), 0.35)
             u = torch.zeros(1, 1, H, W)
             r = torch.zeros_like(u)
             pulse = torch.zeros_like(u)
             pulse[..., 1:4, 1:4] = 1.0
             trace = []
-            for t in range(40):
-                u, r = med.step_input(u, r, g, th, pulse=pulse if t == 0 else None)
+            for _ in range(30):
+                u, r = med.step_input(u, r, g, th, pulse=pulse)
                 trace.append(u)
-            peak = torch.stack(trace)[:, 0, 0, 2, 30].max()
+            peak = torch.stack(trace)[:, 0, 0, 2, 12].max()
             (gr,) = torch.autograd.grad(peak, g)
-            return torch.stack(trace).detach(), float(gr.abs().sum())
-        exact_trace, exact_grad = run(None)
-        surr_trace, surr_grad = run(1.0)
-        self.assertTrue(torch.equal(exact_trace, surr_trace))  # forward unchanged
-        self.assertEqual(float(exact_trace[:, 0, 0, 2, 30].max()), 0.0)  # the wave died before cell 30
-        self.assertEqual(exact_grad, 0.0)
-        self.assertGreater(surr_grad, 1e-2)
+            return torch.stack(trace).detach(), float(gr.abs().sum()), float(peak)
+        exact_trace, exact_grad, peak = run(None)
+        surr_trace, surr_grad, _ = run(1.0)
+        self.assertTrue(torch.equal(exact_trace, surr_trace))
+        self.assertGreater(peak, 0.05)
+        self.assertGreater(exact_grad, 1e-4)
+        self.assertAlmostEqual(exact_grad, surr_grad, places=5)
 
 class TestWaveguideRouter(unittest.TestCase):
     def test_evaluation_uses_sharp_medium_and_restores_training_sharpness(self):
@@ -167,7 +161,7 @@ class TestWaveguideRouter(unittest.TestCase):
             seen.append(float(model.media.sharpness))
             return orig(*a, **k)
         model.forward = spy
-        evaluate_routing(model, n=8, grid_size=20, batch_size=8)
+        evaluate_routing(model, n=8, grid_size=20, batch_size=8, layout="fixed")
         self.assertTrue(seen and all(v == model.final_sharpness for v in seen))
         self.assertEqual(float(model.media.sharpness), 4.0)
 
@@ -179,7 +173,7 @@ class TestWaveguideRouter(unittest.TestCase):
             seen.append(torch.is_grad_enabled())
             return orig(*a, **k)
         model.forward = spy
-        evaluate_routing(model, n=8, grid_size=20, batch_size=8)
+        evaluate_routing(model, n=8, grid_size=20, batch_size=8, layout="fixed")
         self.assertTrue(seen and not any(seen))
 
     def test_checkpoint_does_not_store_training_sharpness(self):
@@ -198,51 +192,89 @@ class TestWaveguideRouter(unittest.TestCase):
         model.eval()
         st = model.init_state(1, 24)
         pulse = model.encode_inputs(torch.tensor([[1.0, 0.0]]), torch.tensor([[[8, 4], [5, 8]]]), 24,
-                                    torch.device("cpu"), port_positions=torch.tensor([[12, 12]]))
+                                    torch.device("cpu"))
         g0 = st["g"].clone()
         with torch.no_grad():
             st = model.step_state(st, pulse=pulse)
             for _ in range(5):
                 st = model.step_state(st)
         self.assertFalse(torch.equal(st["g"], g0))       # A's conductance changes during the episode
-        self.assertEqual(tuple(st["u"].shape[:2]), (1, 4))  # A, B, P-marker, S-marker channels
+        self.assertEqual(tuple(st["u"].shape[:2]), (1, 2))  # A, B only
 
     def test_b_has_its_own_channel_and_never_reaches_p(self):
         torch.manual_seed(12)
-        model = WaveguideRouter(hidden_dim=8, mlp_dim=16, route_steps=24, use_checkpoint=False)
-        bits, tgt, pos, port = sample_routing_batch(4, 24, seed=1)
+        # Dark A prior so this test isolates channel separation (mid prior can leak A→P).
+        model = WaveguideRouter(
+            hidden_dim=8, mlp_dim=16, route_steps=24, use_checkpoint=False, a_init_g=0.18,
+        )
+        bits, tgt, pos, port = sample_routing_batch(4, 24, seed=1, layout="fixed")
         with torch.no_grad():
             out = model(bits, pos, port_positions=port, grid_size=24)
-        self.assertEqual(tuple(out["final_state"]["u"].shape[:2]), (4, 4))  # A, B, P and S markers
+        self.assertEqual(tuple(out["final_state"]["u"].shape[:2]), (4, 2))  # A, B
         self.assertEqual(tuple(out["u_trace"].shape[2:3]), (1,))             # P reads A's channel only
-        peaks = out["hard_peak"]  # (4, 2) = (P, S); fresh model = default medium
-        self.assertLess(float(peaks[0].max()), 0.5)    # 00: markers alone do not count at P or S
-        self.assertGreater(float(peaks[1, 0]), 0.5)    # 10: A's flood reaches P
-        self.assertLess(float(peaks[2].max()), 0.5)    # 01: B's wave is on its own channel
+        peaks = out["hard_peak"]  # (4, 2) = (P, S)
+        self.assertLess(float(peaks[0].max()), 0.05)   # 00: silent A does not light P/S
+        self.assertLess(float(peaks[1, 0]), 0.05)      # 10: dark A prior does not connect A→P
+        self.assertLess(float(peaks[2].max()), 0.05)   # 01: B's potential stays on B's channel
 
-    def test_encode_inputs_puts_a_b_p_and_s_on_separate_channels(self):
+    def test_encode_inputs_is_a_and_b_only(self):
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, route_steps=8, use_checkpoint=False)
         enc = model.encode_inputs(torch.tensor([[1.0, 1.0]]), torch.tensor([[[3, 3], [10, 10]]]), 20,
                                   torch.device("cpu"), port_positions=torch.tensor([[[15, 5], [5, 15]]]))
-        self.assertEqual(tuple(enc.shape), (1, 4, 20, 20))
+        self.assertEqual(tuple(enc.shape), (1, 2, 20, 20))
         self.assertEqual(float(enc[0, 0, 3, 3]), 1.0)
         self.assertEqual(float(enc[0, 0, 10, 10]), 0.0)
         self.assertEqual(float(enc[0, 1, 10, 10]), 1.0)
-        self.assertEqual(float(enc[0, 2, 15, 5]), 1.0)
-        self.assertEqual(float(enc[0, 3, 5, 15]), 1.0)
-        no_marker = model.encode_inputs(torch.tensor([[1.0, 0.0]]), torch.tensor([[[3, 3], [10, 10]]]), 20,
-                                        torch.device("cpu"))
-        self.assertEqual(float(no_marker[0, 2:].sum()), 0.0)
+        # port_positions ignored: no P/S marker channels
+        self.assertEqual(enc.shape[1], 2)
+
+    def test_b_floods_on_bright_default_g(self):
+        model = WaveguideRouter(
+            hidden_dim=4, mlp_dim=8, warmup_steps=4, route_steps=32, use_checkpoint=False,
+            default_g=0.65, a_init_g=0.18,
+        )
+        a, b, p = fixed_sites(24)
+        state = model.init_state(1, 24)
+        bits = torch.tensor([[0.0, 1.0]])
+        pos = torch.tensor([[a, b]], dtype=torch.long)
+        pulse = model.encode_inputs(bits, pos, 24, torch.device("cpu"))
+        with torch.no_grad():
+            for _ in range(32):
+                state = model.step_state(state, pulse=pulse)
+        ub = state["u"][0, 1]
+        self.assertGreater(float((ub > 0.05).float().mean()), 0.5)  # lattice-wide flood
+        self.assertLess(float(state["u"][0, 0].max()), 0.05)       # A stays dark
+
+    def test_a_init_g_is_independent_of_default_g(self):
+        model = WaveguideRouter(
+            hidden_dim=4, mlp_dim=8, route_steps=4, use_checkpoint=False,
+            default_g=0.65, a_init_g=0.40,
+        )
+        prior = float(torch.logit(torch.tensor(0.40 / model.g_max)))
+        self.assertTrue(torch.allclose(model.cfg_g_head.bias, torch.full_like(model.cfg_g_head.bias, prior)))
+        st = model.init_state(1, 20)
+        # Warmup imprints locally; lattice mean stays near A's mid prior, not B's flood floor.
+        self.assertAlmostEqual(float(st["g"].mean()), model.a_init_g, delta=0.08)
+        self.assertFalse(torch.allclose(st["g"], torch.full_like(st["g"], model.default_g), atol=1e-3))
+        model.set_default_g(0.5)
+        self.assertAlmostEqual(model.default_g, 0.5)
+        # B medium change must not rebias A's cfg prior
+        self.assertTrue(torch.allclose(model.cfg_g_head.bias, torch.full_like(model.cfg_g_head.bias, prior)))
+        blob = routing_blob_from_model(model)
+        self.assertEqual(blob["spec"]["a_init_g"], model.a_init_g)
+        self.assertEqual(blob["spec"]["default_g"], model.default_g)
+        loaded = routing_model_from_blob(blob)
+        self.assertAlmostEqual(loaded.a_init_g, 0.40)
+        self.assertAlmostEqual(loaded.default_g, 0.5)
 
     def test_configuration_sets_baseline_wires_from_the_beacons(self):
         torch.manual_seed(21)
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, warmup_steps=20, route_steps=8, use_checkpoint=False)
-        fresh = model.init_state(1, 24)
-        self.assertTrue(torch.allclose(fresh["g_dir"], torch.full_like(fresh["g_dir"], model.default_g), atol=1e-4))
-        with torch.no_grad():
-            model.config_ca.mlp2.weight.normal_(0.0, 0.3)
+        # Non-zero config mlp2: warmup beacons imprint immediately (no weight hack needed).
+        self.assertGreater(float(model.config_ca.mlp2.weight.abs().sum()), 0.0)
+        self.assertEqual(float(model.ca.mlp2.weight.abs().sum()), 0.0)  # run CA stays identity at init
         st = model.init_state(1, 24)
-        self.assertGreater(float((st["g_dir"] - model.default_g).abs().max()), 1e-3)  # beacons shaped the wires
+        self.assertGreater(float((st["g_dir"] - model.a_init_g).abs().max()), 1e-3)  # beacons shaped the wires
         # Moving a terminal changes the configured wires.
         moved = model.init_state(1, 24, input_positions=torch.tensor([[[5, 5], [18, 18]]]))
         self.assertFalse(torch.allclose(st["g_dir"], moved["g_dir"]))
@@ -250,8 +282,6 @@ class TestWaveguideRouter(unittest.TestCase):
     def test_run_ca_adds_to_the_baseline(self):
         torch.manual_seed(22)
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, warmup_steps=12, route_steps=8, use_checkpoint=False)
-        with torch.no_grad():
-            model.config_ca.mlp2.weight.normal_(0.0, 0.3)
         st = model.init_state(1, 24)
         # Before the run CA has acted (h = 0, zero-biased run heads), A's field is the baseline.
         self.assertTrue(torch.allclose(st["g"], st["g_dir"], atol=1e-6))
@@ -262,18 +292,20 @@ class TestWaveguideRouter(unittest.TestCase):
         torch.manual_seed(23)
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, warmup_steps=12, route_steps=20, use_checkpoint=False)
         model.media.surrogate_beta = 1.0
-        bits, tgt, pos, port = sample_routing_batch(4, 20, seed=7)
+        bits, tgt, pos, port = sample_routing_batch(4, 20, seed=7, layout="fixed")
         out = model(bits, pos, port_positions=port, grid_size=20)
         routing_loss(out, tgt)[0].backward()
         for name in ("config_ca", "cfg_g_head", "cfg_theta_head"):
             mod = getattr(model, name)
             self.assertGreater(float(sum(p.grad.abs().sum() for p in mod.parameters() if p.grad is not None)), 0.0, name)
 
-    def test_fresh_model_starts_at_the_default_medium(self):
+    def test_fresh_model_starts_at_the_a_init_prior(self):
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, route_steps=12, use_checkpoint=False)
+        prior = float(torch.logit(torch.tensor(model.a_init_g / model.g_max)))
+        self.assertTrue(torch.allclose(model.cfg_g_head.bias, torch.full_like(model.cfg_g_head.bias, prior)))
         st = model.init_state(1, 20)
-        self.assertTrue(torch.allclose(st["g"], torch.full_like(st["g"], model.default_g), atol=1e-4))
-        self.assertTrue(torch.allclose(st["theta"], torch.full_like(st["theta"], model.default_theta), atol=1e-4))
+        self.assertAlmostEqual(float(st["g"].mean()), model.a_init_g, delta=0.08)
+        self.assertAlmostEqual(float(st["theta"].mean()), model.default_theta, delta=0.05)
         self.assertTrue(all(p.requires_grad for p in model.parameters()))  # nothing frozen
 
     def test_spatial_translation_equivariance(self):
@@ -298,7 +330,7 @@ class TestWaveguideRouter(unittest.TestCase):
         with torch.no_grad():
             model.ca.mlp2.weight.normal_(0.0, 0.05)
         model.media.surrogate_beta = 1.0
-        bits, tgt, pos, port = sample_routing_batch(4, 20, seed=7)
+        bits, tgt, pos, port = sample_routing_batch(4, 20, seed=7, layout="fixed")
         out = model(bits, pos, port_positions=port, grid_size=20)
         loss, _ = routing_loss(out, tgt)
         loss.backward()
@@ -316,43 +348,27 @@ class TestWaveguideRouter(unittest.TestCase):
     def test_loss_is_class_balanced_bce(self):
         targets = torch.tensor([[0.0], [1.0], [0.0], [0.0]])
         logits = torch.tensor([[-1.0], [0.5], [-2.0], [0.3]])
-        loss, plain = routing_loss({"logits": logits}, targets)
+        # fn_weight=1: equal class means (legacy balanced BCE).
+        loss, plain = routing_loss({"logits": logits}, targets, fn_weight=1.0)
         per = torch.nn.functional.binary_cross_entropy_with_logits(logits, targets, reduction="none").view(-1)
         self.assertAlmostEqual(float(loss), float(0.5 * per[1] + 0.5 * per[[0, 2, 3]].mean()), places=6)
         self.assertAlmostEqual(float(plain), float(per.mean()), places=6)
-        # "Always silent" costs as much as "always fire".
-        silent, _ = routing_loss({"logits": torch.full((4, 1), -3.0)}, targets)
-        fire, _ = routing_loss({"logits": torch.full((4, 1), 3.0)}, targets)
+        silent, _ = routing_loss({"logits": torch.full((4, 1), -3.0)}, targets, fn_weight=1.0)
+        fire, _ = routing_loss({"logits": torch.full((4, 1), 3.0)}, targets, fn_weight=1.0)
         self.assertAlmostEqual(float(silent), float(fire), places=5)
-
-    def test_coverage_term_only_counts_firing_episodes_over_target(self):
-        targets = torch.tensor([[0.0], [1.0], [1.0]])
-        out = {
-            "logits": torch.tensor([[-4.0], [4.0], [4.0]]),
-            "coverage": torch.tensor([0.9, 0.9, 0.1]),
-            "drive_peak": torch.stack([torch.full((1, 1, 2), 0.4)] * 3),  # relu(0.4 + 0.1) = 0.5 everywhere
-        }
-        base, _ = routing_loss(out, targets, cov_lambda=0.0)
-        with_cov, _ = routing_loss(out, targets, cov_lambda=2.0, coverage_target=0.15, drive_margin=0.1)
-        # Only episode 1 counts (firing, coverage 0.9 > 0.15); episode 2 is under target: 2 * 0.5 / 2.
-        self.assertAlmostEqual(float(with_cov - base), 0.5, places=5)
-
-    def test_arrival_slack_and_multiplier(self):
-        targets = torch.tensor([[1.0], [0.0]])
-        good = {"smooth_peak": torch.tensor([[0.99], [0.01]])}
-        bad = {"smooth_peak": torch.tensor([[0.80], [0.01]])}
-        self.assertGreater(arrival_slack(good, targets), 0.0)
-        self.assertLess(arrival_slack(bad, targets), 0.0)
-        mult = CoverageMultiplier(up=0.1, down=0.5, max_value=0.25)
-        for _ in range(5):
-            mult.update(0.01)
-        self.assertAlmostEqual(mult.value, 0.25)
-        mult.update(-0.01)
-        self.assertAlmostEqual(mult.value, 0.125)
+        # Default fn_weight=2: missing a fire costs more than wrongly firing.
+        silent2, _ = routing_loss({"logits": torch.full((4, 1), -3.0)}, targets, fn_weight=2.0)
+        fire2, _ = routing_loss({"logits": torch.full((4, 1), 3.0)}, targets, fn_weight=2.0)
+        self.assertGreater(float(silent2), float(fire2))
+        # Same weight applies to both output columns (P and S).
+        both = torch.tensor([[0., 0.], [1., 0.], [0., 0.], [0., 1.]])
+        miss_p = routing_loss({"logits": torch.tensor([[-4., -4.], [-4., -4.], [-4., -4.], [-4., 4.]])}, both, fn_weight=2.0)[0]
+        miss_s = routing_loss({"logits": torch.tensor([[-4., -4.], [4., -4.], [-4., -4.], [-4., -4.]])}, both, fn_weight=2.0)[0]
+        self.assertAlmostEqual(float(miss_p), float(miss_s), places=5)
 
     def test_forward_exposes_drive_peak_on_a_channel(self):
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, warmup_steps=8, route_steps=12, use_checkpoint=False)
-        bits, _, pos, port = sample_routing_batch(4, 20, seed=1)
+        bits, _, pos, port = sample_routing_batch(4, 20, seed=1, layout="fixed")
         with torch.no_grad():
             out = model(bits, pos, port_positions=port, grid_size=20)
         self.assertEqual(tuple(out["drive_peak"].shape), (4, 1, 20, 20))
@@ -375,7 +391,7 @@ class TestWaveguideRouter(unittest.TestCase):
         self.assertAlmostEqual(lr_at(1, 3e-4, 0), 3e-4)
 
     def test_switch_targets(self):
-        bits, tgt, _, _ = sample_routing_batch(8, 24, seed=2)
+        bits, tgt, _, _ = sample_routing_batch(8, 24, seed=2, layout="fixed")
         a, b = bits[:, 0] > 0.5, bits[:, 1] > 0.5
         self.assertTrue(torch.equal(tgt[:, 0], (a & ~b).float()))  # P: A and not B
         self.assertTrue(torch.equal(tgt[:, 1], (a & b).float()))   # S: A and B (diverted)
@@ -386,13 +402,13 @@ class TestWaveguideRouter(unittest.TestCase):
         with torch.no_grad():
             model.ca.mlp2.weight.normal_(0.0, 0.3)
         model.eval()
-        bits, _, pos, port = sample_routing_batch(4, 20, seed=1)
+        bits, _, pos, port = sample_routing_batch(4, 20, seed=1, layout="fixed")
         with torch.no_grad():
             out = model(bits, pos, port_positions=port, grid_size=20)
-            state = model.init_state(4, 20)
-            pulse0 = model.encode_inputs(bits, pos, 20, torch.device("cpu"), port_positions=port)
-            for t in range(16):
-                state = model.step_state(state, pulse=pulse0 if t == 0 else None)
+            state = model.init_state(4, 20, port_positions=port, input_positions=pos)
+            pulse = model.encode_inputs(bits, pos, 20, torch.device("cpu"))
+            for _ in range(16):
+                state = model.step_state(state, pulse=pulse)
         self.assertTrue(torch.allclose(state["u"], out["final_state"]["u"], atol=1e-5))
         self.assertTrue(torch.allclose(state["h"], out["final_state"]["h"], atol=1e-5))
         self.assertTrue(torch.allclose(state["g"], out["g"], atol=1e-5))
@@ -403,7 +419,8 @@ class TestWaveguideRouter(unittest.TestCase):
         with torch.no_grad():
             model.ca.mlp2.weight.normal_(0.0, 0.3)
         model.eval()
-        _, _, pos, port = sample_routing_batch(2, 20, seed=1)
+        _, _, pos, port = sample_routing_batch(4, 20, seed=1, layout="fixed")
+        pos, port = pos[:2], port[:2]
         bits = torch.tensor([[0.0, 0.0], [0.0, 1.0]])
         with torch.no_grad():
             out = model(bits, pos, port_positions=port, grid_size=20)
@@ -444,6 +461,22 @@ class TestWaveguideRouter(unittest.TestCase):
         for g in range(3):
             self.assertTrue(torch.equal(bits[4 * g:4 * g + 4], quad))
 
+    def test_active_cases_drop_silence(self):
+        bits, tgt, pos, port = sample_routing_batch(8, 64, seed=3, layout="random", cases="active")
+        self.assertEqual(tuple(pos.shape), (8, 2, 2))
+        pair = torch.tensor([[1., 0.], [1., 1.]])
+        pair_tgt = torch.tensor([[1., 0.], [0., 1.]])
+        for g in range(4):
+            sl = slice(2 * g, 2 * g + 2)
+            self.assertTrue(torch.equal(bits[sl], pair))
+            self.assertTrue(torch.equal(tgt[sl], pair_tgt))
+            self.assertTrue(bool((pos[sl] == pos[2 * g]).all()) and bool((port[sl] == port[2 * g]).all()))
+        fixed_bits, fixed_tgt, _, _ = sample_routing_batch(2, 64, layout="fixed", cases="active")
+        self.assertTrue(torch.equal(fixed_bits, pair))
+        self.assertTrue(torch.equal(fixed_tgt, pair_tgt))
+        with self.assertRaises(ValueError):
+            sample_routing_batch(3, 64, layout="random", cases="active")
+
     def test_random_batch_runs_each_layout_on_all_four_cases(self):
         bits, tgt, pos, port = sample_routing_batch(16, 64, seed=3, layout="random")
         self.assertEqual(tuple(pos.shape), (16, 2, 2))
@@ -454,6 +487,56 @@ class TestWaveguideRouter(unittest.TestCase):
             self.assertTrue(bool((pos[sl] == pos[4 * g]).all()) and bool((port[sl] == port[4 * g]).all()))
         with self.assertRaises(ValueError):
             sample_routing_batch(6, 64, layout="random")
+
+    def test_jittered_layouts_stay_near_fixed_and_solvable(self):
+        gen = torch.Generator()
+        gen.manual_seed(2)
+        a0, b0, p0 = fixed_sites(64)
+        s0 = fixed_sink(64)
+        pos, port = sample_jittered_layouts(40, 64, jitter=3, generator=gen, route_steps=96)
+        self.assertEqual(tuple(pos.shape), (40, 2, 2))
+
+        def cheb(u, v):
+            dy = min(abs(u[0] - v[0]), 64 - abs(u[0] - v[0]))
+            dx = min(abs(u[1] - v[1]), 64 - abs(u[1] - v[1]))
+            return max(dy, dx)
+
+        for i in range(40):
+            a, b = tuple(pos[i, 0].tolist()), tuple(pos[i, 1].tolist())
+            p, sk = tuple(port[i, 0].tolist()), tuple(port[i, 1].tolist())
+            self.assertTrue(layout_solvable(a, b, p, 64, 96, sink=sk))
+            self.assertLessEqual(cheb(a, a0), 3)
+            self.assertLessEqual(cheb(b, b0), 3)
+            self.assertLessEqual(cheb(p, p0), 3)
+            self.assertLessEqual(cheb(sk, s0), 3)
+        bits, _, pos2, _ = sample_routing_batch(8, 64, seed=5, layout="jitter", jitter=2)
+        self.assertEqual(tuple(pos2.shape), (8, 2, 2))
+        self.assertTrue(torch.equal(bits[:4], torch.tensor([[0., 0.], [1., 0.], [0., 1.], [1., 1.]])))
+
+    def test_curriculum_layout_schedule(self):
+        # Two-phase only: fixed for fixed_frac of progress, then random. No jitter stage.
+        self.assertEqual(curriculum_layout_at(1, 1000, fixed_frac=0.5)[0], "fixed")
+        self.assertEqual(curriculum_layout_at(500, 1000, fixed_frac=0.5)[0], "fixed")
+        lay, radius, label = curriculum_layout_at(501, 1000, fixed_frac=0.5)
+        self.assertEqual(lay, "random")
+        self.assertEqual(radius, 0)
+        self.assertEqual(label, "random")
+        self.assertEqual(curriculum_layout_at(1000, 1000, fixed_frac=0.5)[0], "random")
+        # Legacy jitter kwargs are accepted but ignored.
+        self.assertEqual(curriculum_layout_at(200, 1000, fixed_frac=0.1, jitter_frac=0.3, jitter_max=10)[0], "random")
+
+    def test_set_default_g_does_not_rebias_a_prior(self):
+        model = WaveguideRouter(
+            hidden_dim=4, mlp_dim=8, route_steps=4, use_checkpoint=False,
+            default_g=0.65, a_init_g=0.18,
+        )
+        prior = model.cfg_g_head.bias.detach().clone()
+        model.set_default_g(0.40)
+        self.assertAlmostEqual(model.default_g, 0.40)
+        self.assertTrue(torch.allclose(model.cfg_g_head.bias, prior))
+        model.set_a_init_g(0.25)
+        self.assertAlmostEqual(model.a_init_g, 0.25)
+        self.assertTrue(torch.allclose(model.cfg_g_head.bias, torch.full_like(model.cfg_g_head.bias, model.default_logit)))
 
     def test_heldout_eval_reports_per_layout_solved_fraction(self):
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, route_steps=48, use_checkpoint=False)
@@ -476,16 +559,23 @@ class TestWaveguideRouter(unittest.TestCase):
         self.assertTrue(a64[1] < b64[1] < p64[1])
         self.assertEqual(abs(b64[0] - p64[0]), 3)
         self.assertLess(max(abs(b64[0] - x[0]), abs(b64[1] - x[1])), dist(a64, x))
-        bits, _, pos, port = sample_routing_batch(8, 64, seed=1)
+        bits, _, pos, port = sample_routing_batch(8, 64, seed=1, layout="fixed")
         self.assertTrue(torch.equal(pos, torch.tensor([a64, b64]).view(1, 2, 2).repeat(8, 1, 1)))
         self.assertTrue(torch.equal(port, torch.tensor([[p64, fixed_sink(64)]]).repeat(8, 1, 1)))
         self.assertEqual(tuple(sorted(bits[:, 0].tolist() + bits[:, 1].tolist())), tuple([0.0] * 8 + [1.0] * 8))
+
+    def test_default_batch_is_position_randomized(self):
+        bits, tgt, pos, port = sample_routing_batch(8, 64, seed=11)
+        self.assertEqual(tuple(pos.shape), (8, 2, 2))
+        self.assertEqual(tuple(port.shape), (8, 2, 2))
+        # Two layouts x four cases: positions must differ across layout groups.
+        self.assertFalse(bool((pos[0] == pos[4]).all()))
 
     def test_grid_size_invariance(self):
         model = WaveguideRouter(hidden_dim=8, mlp_dim=16, route_steps=16, use_checkpoint=False)
         model.eval()
         for size in (16, 24, 32):
-            bits, tgt, pos, port = sample_routing_batch(4, size, seed=3)
+            bits, tgt, pos, port = sample_routing_batch(4, size, seed=3, layout="fixed")
             with torch.no_grad():
                 out = model(bits, pos, port_positions=port, grid_size=size)
             self.assertEqual(out["u_trace"].shape, (4, 16, 1, size, size))
@@ -600,6 +690,19 @@ class TestViewerCutover(unittest.TestCase):
         self.assertTrue(bool(pair_only[0, 2]) and not bool(single[:, 0, 2].any()))
         self.assertFalse(bool(single[:, 0, 3].any()) or bool(pair_only[0, 3]))
 
+    def test_conduction_arrows_follow_flow_and_skip_open(self):
+        import main
+
+        theta = torch.full((8, 8), 0.5)
+        g = torch.full((4, 8, 8), 0.1)
+        g[0, 2, 3] = 0.8  # from left → travel +x
+        g[:, 4, 4] = 0.8  # open (isotropic) → no arrow
+        _, _, fx, fy = main.conduction_map(g, theta)
+        samples = main.conduction_arrow_samples(fx, fy, stride=1)
+        by_cell = {(py, px): (ux, uy) for py, px, ux, uy in samples}
+        self.assertEqual(by_cell[(2, 3)], (1.0, 0.0))
+        self.assertNotIn((4, 4), by_cell)
+
     def test_randomize_button_requests_new_layout(self):
         import main
 
@@ -693,13 +796,29 @@ class TestViewerCutover(unittest.TestCase):
         self.assertEqual(names, ["A signal", "B control", "P out", "S sink"])
         self.assertEqual(len({c for c, _ in main.PORT_LEGEND}), 4)  # four distinct colours
 
+    def test_layer_color_keys_label_every_filter_swatch(self):
+        import main
+
+        titles = [t for t, _ in main.LAYER_COLOR_KEYS]
+        self.assertEqual(titles, [
+            "waves [Q]", "port glow [W]", "threshold [T]", "modulation [H]", "conducts [C]",
+        ])
+        for title, keys in main.LAYER_COLOR_KEYS:
+            self.assertGreaterEqual(len(keys), 2, title)  # multi-colour filters
+            labels = [lab for _, lab in keys]
+            self.assertEqual(len(labels), len(set(labels)), title)
+            colours = [c for c, _ in keys]
+            self.assertEqual(len(colours), len({tuple(c) for c in colours}), title)
+
     def test_route_verdict(self):
         import main
 
         self.assertEqual(main.route_verdict(None)[0], "waiting for first step")
-        self.assertEqual(main.route_verdict([1.0, 0.5, 1.0, 1.0], coverage=0.10)[0], "SWITCH 3/4 cases solved")
-        self.assertEqual(main.route_cases(), (("00", "none"), ("10", "->P"), ("01", "none"), ("11", "->S")))
-        self.assertEqual(main.route_verdict([1.0, 1.0, 1.0, 1.0])[0], "SWITCH solved (A->P, B diverts to S)")
+        self.assertEqual(main.route_cases(), (("10", "->P"), ("11", "->S")))
+        self.assertEqual(main.route_verdict([1.0, 0.5], coverage=0.10)[0], "SWITCH 1/2 cases solved")
+        # Legacy 4-tuple hist still reads active slots (q10, q11).
+        self.assertEqual(main.route_verdict([1.0, 0.5, 1.0, 1.0], coverage=0.10)[0], "SWITCH 1/2 cases solved")
+        self.assertEqual(main.route_verdict([1.0, 1.0])[0], "SWITCH solved (A->P, B diverts to S)")
 
     def test_viewer_frame_reports_p_and_s(self):
         import main

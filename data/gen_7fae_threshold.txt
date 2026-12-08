@@ -1,0 +1,10 @@
+route_7fae_gen250_0.9922_cov0.250.pt  seed=777  episodes=1024  mode=threshold
+  threshold 0.01  : cases 0.864 [0.842, 0.884]  case 10 0.945  case 11 0.783  layouts 0.746
+  threshold 0.02  : cases 0.946 [0.931, 0.959]  case 10 0.977  case 11 0.916  layouts 0.895
+  threshold 0.03  : cases 0.981 [0.971, 0.988]  case 10 0.992  case 11 0.971  layouts 0.965
+  threshold 0.05  : cases 0.995 [0.989, 0.998]  case 10 1.000  case 11 0.990  layouts 0.990  <- trained
+  threshold 0.075 : cases 0.998 [0.993, 0.999]  case 10 1.000  case 11 0.996  layouts 0.996
+  threshold 0.1   : cases 0.999 [0.994, 1.000]  case 10 1.000  case 11 0.998  layouts 0.998
+  threshold 0.15  : cases 0.999 [0.994, 1.000]  case 10 1.000  case 11 0.998  layouts 0.998
+  threshold 0.2   : cases 0.993 [0.986, 0.997]  case 10 0.988  case 11 0.998  layouts 0.986
+  wrote data/gen_7fae_threshold.json

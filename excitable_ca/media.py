@@ -1,7 +1,10 @@
-"""Fixed-rule excitable-media simulator and spatial input encoder.
+"""Fixed-rule soft resistive medium and spatial input encoder.
 
 All spatial boundaries are periodic (2D torus). Every physics constant is a
 non-trainable buffer.
+
+Bulk cells carry a continuous potential (no all-or-none spike). Binary decisions
+happen only at readout ports via OutputDecoder.
 """
 
 from __future__ import annotations
@@ -92,28 +95,13 @@ class InputEncoder:
 
 
 def _rest_anchored(x: torch.Tensor, theta: torch.Tensor, sharpness: torch.Tensor) -> torch.Tensor:
+    """Legacy rest-anchored sigmoid (kept for surrogate unit tests / experiments)."""
     rest = torch.sigmoid(-sharpness * theta)
     return F.relu(torch.sigmoid(sharpness * x) - rest) / (1.0 - rest)
 
 
 class SurrogateActivation(torch.autograd.Function):
-    """Sharp excitable activation forward, smooth surrogate derivative backward.
-
-    The standard fix for training spiking networks through all-or-none spikes (e.g. SuperSpike,
-    Zenke & Ganguli 2018): the forward pass is the real medium, so results are exact, but the
-    backward pass replaces d(activation)/dx with
-
-        height / (1 + beta * |x|)^2        (peak `height` at threshold, x = 0)
-
-    which stays non-zero for cells near but below threshold. `height` is the usual dampening
-    factor (~0.3, e.g. Bellec et al. 2018): each cell passes gradient back to four neighbours,
-    so at height 1 the backward gain per tick is up to ~4 * g ~ 2.6 and gradients explode over
-    hundreds of ticks (measured ~1e7 here); at 0.3 they stay O(0.1-1) in every network. Gradient therefore flows through
-    cells that almost fired, including after a wave has died, instead of vanishing on the flat
-    parts of the sharp sigmoid. Smaller beta = wider surrogate (reaches cells further from
-    threshold). Gradient through theta's resting-offset term is dropped (it is ~0.0025 at
-    sharpness 12); theta still gets its full gradient through x.
-    """
+    """Legacy surrogate for experiments; the resistive bulk does not use it."""
 
     @staticmethod
     def forward(ctx, x, theta, sharpness, beta, height):
@@ -130,61 +118,56 @@ class SurrogateActivation(torch.autograd.Function):
 
 
 class ExcitableMediaSimulator(nn.Module):
-    """Fixed-rule excitable-media dynamics on a periodic 2D square lattice.
+    """Soft resistive medium on a periodic 2D square lattice.
 
     State per channel:
-      - u in [0, 1]: continuous excitation potential
-      - r in [0, 1]: continuous refractory state
+      - u in [0, 1]: continuous potential (no all-or-none spike, no refractory cliff)
+      - r: unused (kept zero for API compatibility)
 
-    Update:
-        coupling = g_L * u_L + g_R * u_R + g_U * u_U + g_D * u_D
-        x        = coupling - theta - beta_r * r + pulse_gain * pulse
-        u(t+1)   = activate(x, theta)
-        r(t+1)   = clamp(r_decay * r + r_gain * u, 0, 1)
+    Bulk update (saturable resistive transport):
+        inflow = sum_d g_d * u_neigh_d
+        u(t+1) = inflow / (inflow + 1 + leak_gain * theta)
+        sources (pulses) are held with u = max(u, pulse)
 
-    activate is a sigmoid with its resting value subtracted:
-        activate(x, theta) = relu(sigmoid(s x) - sigmoid(-s theta)) / (1 - sigmoid(-s theta))
-    A cell at rest (no coupling, no refractoriness: x = -theta) outputs exactly 0 at every
-    sharpness s, so a softened medium cannot ignite from its own resting leak. Excited cells
-    still reach 1. As s grows this becomes the plain sharp sigmoid (at s = 12, theta = 0.5 the
-    resting value it removes is 0.0025).
-
-    sharpness is not saved with the model; the medium runs at final_sharpness for training,
-    evaluation and viewing (set_sharpness exists for experiments). Training gradients come
-    from SurrogateActivation when surrogate_beta is set.
+    Low default g keeps the isotropic lattice dark at distant ports; high g along a
+    learned wire carries O(0.1) potential to the far end. Theta raises local damping
+    (the gate). Binary fire/silent is decided only at ports (OutputDecoder).
     """
 
     def __init__(
         self,
         *,
         sharpness: float = 12.0,
-        beta_r: float = 2.5,
-        r_decay: float = 0.72,
-        r_gain: float = 0.65,
-        pulse_gain: float = 1.4,
+        leak_gain: float = 1.0,
+        # Legacy kwargs accepted for call-site compatibility.
+        dt: float = 0.0,
+        pulse_gain: float = 1.0,
+        beta_r: float = 0.0,
+        r_decay: float = 0.0,
+        r_gain: float = 0.0,
     ):
         super().__init__()
+        del dt  # unused; API compat
         self.final_sharpness = float(sharpness)
-        # None: exact gradients. A float: surrogate-gradient width (see SurrogateActivation).
         self.surrogate_beta: Optional[float] = None
         self.surrogate_height: float = 0.3
         self.register_buffer("sharpness", torch.tensor(float(sharpness)), persistent=False)
+        self.register_buffer("leak_gain", torch.tensor(float(leak_gain)))
+        self.register_buffer("pulse_gain", torch.tensor(float(pulse_gain)))
         self.register_buffer("beta_r", torch.tensor(float(beta_r)))
         self.register_buffer("r_decay", torch.tensor(float(r_decay)))
         self.register_buffer("r_gain", torch.tensor(float(r_gain)))
-        self.register_buffer("pulse_gain", torch.tensor(float(pulse_gain)))
 
     def set_sharpness(self, value: float) -> None:
+        """API compatibility; bulk resistive physics does not use sharpness."""
         self.sharpness.fill_(float(value))
 
     def activate(self, x: torch.Tensor, theta: torch.Tensor) -> torch.Tensor:
-        """Rest-anchored sigmoid: 0 at rest (x = -theta) for any sharpness, 1 when strongly driven.
-
-        With surrogate_beta set (training), the forward value is unchanged but the backward pass
-        uses a smooth surrogate derivative instead of the sharp sigmoid's (see SurrogateActivation).
-        """
+        """Legacy activation helper (not used by step_input)."""
         if self.surrogate_beta is not None and torch.is_grad_enabled():
-            return SurrogateActivation.apply(x, theta, self.sharpness, float(self.surrogate_beta), float(self.surrogate_height))
+            return SurrogateActivation.apply(
+                x, theta, self.sharpness, float(self.surrogate_beta), float(self.surrogate_height)
+            )
         return _rest_anchored(x, theta, self.sharpness)
 
     @staticmethod
@@ -205,7 +188,7 @@ class ExcitableMediaSimulator(nn.Module):
         pulse: Optional[torch.Tensor] = None,
         r_decay_field: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Advance excitable channels by one synchronous step."""
+        """Advance resistive channels by one synchronous step."""
         u_next, r_next, _ = self.step_input_with_drive(u, r, g, theta, pulse=pulse, r_decay_field=r_decay_field)
         return u_next, r_next
 
@@ -216,19 +199,15 @@ class ExcitableMediaSimulator(nn.Module):
         g: torch.Tensor,
         theta: torch.Tensor,
     ) -> torch.Tensor:
-        """Pre-activation drive from neighbours (coupling - theta - beta_r * r), excluding external pulses.
-
-        Linear in g and theta, so unlike the saturated output u it keeps a gradient
-        whether a cell is firing hard or resting.
-        """
+        """Neighbour inflow (linear in g); used as a coverage / routing auxiliary."""
+        del r  # unused
         u_left, u_right, u_up, u_down = self._periodic_neighbors(u)
-        coupling = (
+        return (
             g[:, :, 0] * u_left
             + g[:, :, 1] * u_right
             + g[:, :, 2] * u_up
             + g[:, :, 3] * u_down
         )
-        return coupling - theta - self.beta_r * r
 
     def step_input_with_drive(
         self,
@@ -239,12 +218,14 @@ class ExcitableMediaSimulator(nn.Module):
         pulse: Optional[torch.Tensor] = None,
         r_decay_field: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """step_input that also returns the neighbour drive that produced u_next."""
-        drive = self.drive(u, r, g, theta)
-        pre = drive
+        """step_input that also returns neighbour inflow (linear in g)."""
+        del r_decay_field
+        inflow = self.drive(u, r, g, theta)
+        damp = 1.0 + self.leak_gain * theta
+        u_next = inflow / (inflow + damp)
         if pulse is not None:
-            pre = pre + self.pulse_gain * pulse
-        u_next = self.activate(pre, theta)
-        decay = self.r_decay if r_decay_field is None else r_decay_field
-        r_next = torch.clamp(decay * r + self.r_gain * u, 0.0, 1.0)
-        return u_next, r_next, drive
+            # Held sources / beacons: clamp the sourced cells up to the pulse amplitude.
+            u_next = torch.maximum(u_next, self.pulse_gain * pulse)
+        u_next = torch.clamp(u_next, 0.0, 1.0)
+        r_next = torch.zeros_like(r)
+        return u_next, r_next, inflow
