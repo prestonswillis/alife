@@ -389,7 +389,7 @@ Variengien et al.~\cite{variengien2021} used a neural CA as a deep $Q$-network f
 
 Our setting combines pieces of each: a fixed medium (wave-computing flavour), learned local configuration (neural CA flavour), and a control task whose terminals move (harder geometrically than cart-pole's fixed sensors).
 Unlike Variengien et al., we did not train with damage or noise; the stress tests above are zero-shot and show a different profile---fragile to additive $u$-noise, moderately tolerant of mild multiplicative $g$-noise and compact path lesions, brittle under conductance dropout.
-Training with those perturbations is the natural next experiment.
+Matching their train-time damage/noise regime is taken up in the Discussion.
 
 \section{Discussion}
 
@@ -400,7 +400,21 @@ The same experiments that support that claim also bound it.
 Diverting currently leans on a grid-wide control flood; the correct output is a transient in a trained window; additive potential noise quickly destroys case 10; one seed and one hyperparameter choice produced the reported model.
 Those are not footnotes---they are part of what the system is.
 
-Natural next steps follow the ablations and stress tests: train with the noise and lesion protocols above (a first noise-training attempt collapsed); force $B$ to act within a radius so that a local mechanism is required; reward held outputs by randomizing or extending the scored horizon; extend the successful $96\times96$ curriculum to $128\times128$ and more seeds.
+Natural next steps track the three limits above.
+
+\paragraph{Long-run training.}
+Score at the end of the run (or a late window), and sample run length $T$ per batch from a range rather than fixing $T{=}96$, so the loss rewards a held answer across horizons instead of a one-tick spike inside a trained window.
+A short-to-long curriculum on $T$ is the natural schedule; changing the residual/leak integration is optional and only warranted if long unrolls prove unstable.
+
+\paragraph{Multi-size training.}
+Train across grid sizes in one run (or a size curriculum), not only transfer from a single trained resolution.
+Zero-shot into $96\times96$ from $64\times64$ failed until we trained at $96$; joint or staged multi-size training should make large grids a training distribution rather than a one-off resize, and should be checked with more seeds.
+
+\paragraph{Resilience training.}
+Train with the robustness protocols rather than probing them zero-shot---in the spirit of Variengien et al.~\cite{variengien2021}: mid-run circular lesions on the CA/medium state, and noisy updates or mild conductance dropout---not only additive $u$-noise.
+A first attempt that bundled several noise types collapsed; the next try should start from lesions and dropout alone, then add harder noise.
+Forcing $B$ to act within a radius so that diverting cannot rely on a grid-wide flood remains a separate architectural goal.
+
 Whether a self-configuring medium of this kind could map onto analog resistive hardware or light-addressed chemical media remains open; we have not studied a physical embodiment.
 
 The broader hope is the same one voiced for neural CA controllers~\cite{variengien2021}: that development and computation can share a substrate.
