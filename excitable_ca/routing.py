@@ -108,7 +108,7 @@ def checkpoint_id_of_file(path: str) -> str:
     return ""
 
 
-ARCH = "config_plus_run_ca_sink_resistive_v14"
+ARCH = "config_plus_run_ca_sink_resistive_v15_lean"
 TASK = "transistor"
 BEACON_ROLES = ("P", "A", "B", "S")  # warmup beacon channels (configuration network input)
 CHANNELS = ("A", "B")                # run channels: signal + control (ports live in a_base)
@@ -152,6 +152,8 @@ class WaveguideRouter(nn.Module):
         ca_residual_scale: float = 0.1,
         final_sharpness: float = 12.0,
         use_checkpoint: bool = True,
+        use_run_theta: bool = True,
+        use_ca_decay: bool = True,
     ):
         super().__init__()
         self.logic = TASK
@@ -173,6 +175,9 @@ class WaveguideRouter(nn.Module):
         self.ca_residual_scale = float(ca_residual_scale)
         self.final_sharpness = float(final_sharpness)
         self.use_checkpoint = bool(use_checkpoint)
+        # Ablations: run Δθ and CA decay were not required for accuracy on 7fae.
+        self.use_run_theta = bool(use_run_theta)
+        self.use_ca_decay = bool(use_ca_decay)
 
         self.media = ExcitableMediaSimulator(sharpness=self.final_sharpness)
         # cfg bias tracks A's mid prior, not B's bright flood medium.
@@ -186,6 +191,7 @@ class WaveguideRouter(nn.Module):
             n_in=len(BEACON_ROLES), hidden_dim=self.hidden_dim, mlp_dim=self.mlp_dim,
             residual_scale=self.ca_residual_scale,
             zero_init_output=False,
+            use_decay=self.use_ca_decay,
         )
         self.cfg_g_head = nn.Conv2d(self.hidden_dim, 4, kernel_size=1)
         self.cfg_theta_head = nn.Conv2d(self.hidden_dim, 1, kernel_size=1)
@@ -197,12 +203,15 @@ class WaveguideRouter(nn.Module):
         self.ca = HiddenCA(
             n_in=len(CHANNELS), hidden_dim=self.hidden_dim, mlp_dim=self.mlp_dim,
             residual_scale=self.ca_residual_scale,
+            use_decay=self.use_ca_decay,
         )
         self.g_head = nn.Conv2d(self.hidden_dim, 4, kernel_size=1)
         self.theta_head = nn.Conv2d(self.hidden_dim, 1, kernel_size=1)
         with torch.no_grad():
             self.g_head.bias.zero_()
             self.theta_head.bias.zero_()
+        if not self.use_run_theta:
+            self.theta_head.requires_grad_(False)
 
         self.decoder = OutputDecoder(
             eval_start_frac=0.0,
@@ -238,6 +247,8 @@ class WaveguideRouter(nn.Module):
             "decoder_spatial_beta": self.decoder_spatial_beta,
             "ca_residual_scale": self.ca_residual_scale,
             "final_sharpness": self.final_sharpness,
+            "use_run_theta": self.use_run_theta,
+            "use_ca_decay": self.use_ca_decay,
         }
 
     def set_sharpness(self, value: Optional[float] = None) -> None:
@@ -272,7 +283,8 @@ class WaveguideRouter(nn.Module):
         """A's channel now: logits a, conductance g (B, 1, 4, H, W), threshold theta (B, 1, H, W)."""
         B, _, H, W = h.shape
         a = a_base + self.g_head(h).view(B, 1, 4, H, W)
-        theta = self.theta_min + (self.theta_max - self.theta_min) * torch.sigmoid(th_base + self.theta_head(h))
+        dtheta = self.theta_head(h) if self.use_run_theta else 0.0
+        theta = self.theta_min + (self.theta_max - self.theta_min) * torch.sigmoid(th_base + dtheta)
         return a, self.g_max * torch.sigmoid(a), theta
 
     def encode_beacons(self, port_positions, input_positions, grid_size, device):
@@ -911,11 +923,21 @@ def routing_model_from_blob(
     device: Optional[torch.device] = None,
 ) -> WaveguideRouter:
     spec = blob["spec"]
-    if spec.get("arch") != ARCH:
+    arch = spec.get("arch", "pre-v3")
+    supported = {
+        "config_plus_run_ca_sink_resistive_v14",
+        "config_plus_run_ca_sink_resistive_v15_lean",
+        ARCH,
+    }
+    if arch not in supported:
         raise ValueError(
-            f"checkpoint architecture {spec.get('arch', 'pre-v3')!r} is not {ARCH!r}; "
+            f"checkpoint architecture {arch!r} is not one of {sorted(supported)}; "
             "it cannot be loaded into the configuration + run-CA transistor"
         )
+    # v14 defaults: run Δθ and CA decay on. Lean v15 trains with both off.
+    lean = arch.endswith("_lean") or (
+        not spec.get("use_run_theta", True) and not spec.get("use_ca_decay", True)
+    )
     model = WaveguideRouter(
         hidden_dim=spec.get("hidden_dim", 16),
         mlp_dim=spec.get("mlp_dim", 64),
@@ -935,6 +957,8 @@ def routing_model_from_blob(
         decoder_spatial_beta=spec.get("decoder_spatial_beta", 16.0),
         ca_residual_scale=spec.get("ca_residual_scale", 0.1),
         final_sharpness=spec.get("final_sharpness", 12.0),
+        use_run_theta=spec.get("use_run_theta", not lean),
+        use_ca_decay=spec.get("use_ca_decay", not lean),
     )
     model.load_state_dict(blob["state_dict"], strict=True)
     model.set_sharpness(None)
@@ -982,6 +1006,8 @@ def train_routing_job(
     save_dir: str = "data",
     run_id: Optional[str] = None,
     device: Optional[torch.device] = None,
+    use_run_theta: bool = True,
+    use_ca_decay: bool = True,
 ) -> Optional[str]:
     """Train the wave transistor (P fires iff A and not B) with class-balanced BCE.
 
@@ -1018,6 +1044,8 @@ def train_routing_job(
         ca_residual_scale=ca_residual_scale,
         default_g=float(default_g),
         a_init_g=float(a_init_g),
+        use_run_theta=bool(use_run_theta),
+        use_ca_decay=bool(use_ca_decay),
     ).to(device)
     seed_optimizer = None
     if seed_path and os.path.isfile(seed_path):
@@ -1065,6 +1093,12 @@ def train_routing_job(
         curriculum_layout_at(1, steps, fixed_frac=curriculum_fixed_frac)[2]
         if use_curriculum else layout
     )
+    lean_bits = []
+    if not model.use_run_theta:
+        lean_bits.append("no-run-θ")
+    if not model.use_ca_decay:
+        lean_bits.append("no-decay")
+    lean_txt = f" lean=[{','.join(lean_bits)}]" if lean_bits else ""
     print(
         f"Wave transistor {run_id}: config + run CA ({ARCH}) layout={layout} grid={grid_size}x{grid_size} "
         f"hidden={hidden_dim} warmup={warmup_steps} route={route_steps} steps={steps} batch={train_batch_size} "
@@ -1076,7 +1110,7 @@ def train_routing_job(
             f" curriculum=fixed:{curriculum_fixed_frac:.0%}->random"
             if use_curriculum else ""
         )
-        + f" default_g={model.default_g:g} a_init_g={model.a_init_g:g}"
+        + f" default_g={model.default_g:g} a_init_g={model.a_init_g:g}{lean_txt}"
     )
     heldout_desc = (
         f"{heldout_n // n_train_cases} fully random solvable layouts x {n_train_cases} active cases (10, 11)"

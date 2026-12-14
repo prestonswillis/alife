@@ -25,7 +25,7 @@ sys.path.insert(0, ROOT)
 
 from excitable_ca.routing import routing_model_from_blob, sample_routing_batch  # noqa: E402
 
-CKPT = os.path.join(ROOT, "data", "route_7fae_gen250_0.9922_cov0.250.pt")
+CKPT = os.path.join(ROOT, "data", "route_0be9_gen100_0.9922_cov0.296.pt")
 SEED = 777
 TICKS = (24, 48, 96)
 VMAX_U = 0.6

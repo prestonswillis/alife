@@ -9,6 +9,7 @@ ROUTE_STEPS = 96           # run length (ticks); long enough for detours past th
 PULSE_RADIUS = 1
 
 # Task: wave transistor. P fires iff A (signal) fires and B (gate) does not.
+TRAIN_TASK = "transistor"
 LAYOUT = "curriculum"      # "curriculum": fixed → random; "random"; "fixed"; "jitter"
 CA_RESIDUAL_SCALE = 0.1    # max per-tick change in either CA's state (configuration and run)
 

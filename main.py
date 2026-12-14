@@ -601,7 +601,7 @@ class Renderer:
         if right is not None:
             max_chars = min(max_chars, max(0, int((right - x) // char_w)))
         glColor4f(*color)
-            glRasterPos2f(x, y)
+        glRasterPos2f(x, y)
         for ch in str(text)[:max_chars]:
             o = ord(ch)
             glut.glutBitmapCharacter(font, o if 32 <= o <= 126 else ord('?'))
@@ -612,17 +612,17 @@ class Renderer:
         if len(values) < 2:
             return
         span = max(ymax - ymin, 1e-6)
-            glColor4f(*color)
-            glLineWidth(1.5)
-            glBegin(GL_LINE_STRIP)
+        glColor4f(*color)
+        glLineWidth(1.5)
+        glBegin(GL_LINE_STRIP)
         n = len(values)
         for i, v in enumerate(values):
             vx = x + (i / (n - 1)) * w
             t = max(0.0, min(1.0, (v - ymin) / span))
             vy = y + h - t * h
             glVertex2f(vx, vy)
-            glEnd()
-            glLineWidth(1.0)
+        glEnd()
+        glLineWidth(1.0)
         if cursor is not None and 0 <= cursor < n:
             cx = x + (cursor / (n - 1)) * w
             glColor4f(0.95, 0.98, 1.0, 0.85)
@@ -880,7 +880,7 @@ class Renderer:
                     job = self._viewed_running_job()
                     if job is not None:
                         self._stop_pid = job["pid"]
-                    self._stop_request = True
+                        self._stop_request = True
                 elif action == "newjob":
                     self._new_job_request = True
                 elif action == "watch":
@@ -893,8 +893,8 @@ class Renderer:
                     elif job is not None:
                         self.watching = True
                         self._watched_run = job["run"]
-                            self._gen_user_moved = False
-                            self._gen_follow_sel = True
+                        self._gen_user_moved = False
+                        self._gen_follow_sel = True
                         self._watch_loaded = None
                         self._watch_poll_t = 0.0
                     else:
@@ -1040,7 +1040,7 @@ class Renderer:
                     self._randomize_request = True
                 self._hud_t = 0.0
                 return True
-            return False
+        return False
 
     def _render_transport(self, bit_a: int, bit_b: int, pos_a, pos_b):
         panel = (0.05, 0.065, 0.095, 1.0)
@@ -1226,24 +1226,24 @@ class Renderer:
         jobs_dir = os.path.join("data", "jobs")
         if os.path.isdir(jobs_dir):
             for name in os.listdir(jobs_dir):
-            if not name.endswith(".json"):
-                continue
+                if not name.endswith(".json"):
+                    continue
                 path = os.path.abspath(os.path.join(jobs_dir, name))
-            panel = self._panel_from_job(path)
+                panel = self._panel_from_job(path)
                 if panel.get("kind") != "route":
                     continue
                 if panel["status"] in ("starting", "running"):
-                continue
-            try:
-                mtime = os.path.getmtime(path)
-            except OSError:
+                    continue
+                try:
+                    mtime = os.path.getmtime(path)
+                except OSError:
                     mtime = 0.0
                 jobs.append({
                     "path": path, "run": panel["run"],
                     "status": panel["status"],
                     "gen": panel["gen"], "total": panel["total"], "best": panel["best"],
-                "mtime": mtime,
-            })
+                    "mtime": mtime,
+                })
         jobs.sort(key=lambda j: j["mtime"], reverse=True)
         self._past_jobs_cache = jobs
         return jobs
@@ -1269,7 +1269,7 @@ class Renderer:
 
     def _watch_run(self):
         if not self.watching or not self._watched_run:
-        return None
+            return None
         job = self._viewed_running_job()
         if job is None or job["run"] != self._watched_run:
             self._drop_watch_unless_viewed()
@@ -1492,8 +1492,8 @@ class Renderer:
         card_h = 104
         self._draw_rect(x0 + pad, y, cw, card_h, (0.08, 0.105, 0.155, 1.0))
         self._draw_border(x0 + pad, y, cw, card_h, (0.16, 0.22, 0.32, 1.0))
-            third = (cw - 20) // 3
-            c1, c2, c3 = x0 + pad + 10, x0 + pad + 10 + third, x0 + pad + 10 + 2 * third
+        third = (cw - 20) // 3
+        c1, c2, c3 = x0 + pad + 10, x0 + pad + 10 + third, x0 + pad + 10 + 2 * third
         self._text(c1, y + 16, "STEP", lbl, max_chars=10, right=c2 - 4)
         self._text(c1, y + 33, f"{panel['gen']}/{panel['total']}", val, max_chars=12, font=glut.GLUT_BITMAP_9_BY_15, right=c2 - 4)
         self._text(c2, y + 16, "CASES", lbl, max_chars=10, right=c3 - 4)
@@ -1538,7 +1538,7 @@ class Renderer:
         if rows:
             self._gen_sel = max(0, min(len(rows) - 1, self._gen_sel))
         self._hist_gens = [h[0] for h in hist]
-            table_top = 76 + card_h + 10 + 120 + 10 + 92 + 10
+        table_top = 76 + card_h + 10 + 120 + 10 + 92 + 10
         vis = max(3, min(10, (window_height - table_top - 44) // 18))
         self._gen_vis = vis
         max_scroll = max(0, len(rows) - vis)
@@ -1770,9 +1770,9 @@ class Renderer:
             self._text(lx + 8, ly + 13, self._watch_label, (0.92, 0.96, 1.0, 1.0), max_chars=32)
 
         tag = f"WAVE SWITCH · {self.world_size}x{self.world_size} · h={HIDDEN_DIM}"
-            lx = self.left_margin + 8
-            ly = self.top_margin + 4 + (22 if self.watching and self._watch_label else 0)
-            self._draw_rect(lx, ly, 8 * len(tag) + 16, 18, (0.05, 0.065, 0.095, 0.82))
+        lx = self.left_margin + 8
+        ly = self.top_margin + 4 + (22 if self.watching and self._watch_label else 0)
+        self._draw_rect(lx, ly, 8 * len(tag) + 16, 18, (0.05, 0.065, 0.095, 0.82))
         self._text(lx + 8, ly + 13, tag, (0.98, 0.78, 0.30, 1.0), max_chars=48)
 
         self._render_transport(bits[0], bits[1], positions[0], positions[1])
@@ -1856,7 +1856,7 @@ class Renderer:
             r_c = closing * 1.00 + (1 - closing) * 0.25
             g_c = closing * 0.55 + (1 - closing) * 0.55
             b_c = closing * 0.15 + (1 - closing) * 1.00
-                keep = 1.0 - strength
+            keep = 1.0 - strength
             image[0] = (image[0] * keep + r_c * strength).clamp(0.0, 1.0)
             image[1] = (image[1] * keep + g_c * strength).clamp(0.0, 1.0)
             image[2] = (image[2] * keep + b_c * strength).clamp(0.0, 1.0)
@@ -2137,7 +2137,7 @@ def load_error_label(path, err) -> str:
 
 def load_latest_checkpoint() -> WaveguideRouter | None:
     files = glob.glob("data/route_*_gen*_*.pt")
-            files.sort(key=os.path.getmtime, reverse=True)
+    files.sort(key=os.path.getmtime, reverse=True)
     for path in files:
         try:
             model = load_checkpoint(path)
@@ -2146,7 +2146,7 @@ def load_latest_checkpoint() -> WaveguideRouter | None:
         except Exception:
             continue
     print("No WaveguideRouter checkpoints found in data/")
-        return None
+    return None
 
 
 def _pid_alive(pid):
@@ -2195,7 +2195,7 @@ def write_job_status(update, path=None):
 # -------------------------------------------------------------- training jobs
 
 
-def _spawn_train_job(renderer: Renderer, seed_path=None):
+def _spawn_train_job(renderer: Renderer, seed_path=None, extra_args=None):
     os.makedirs(os.path.join("data", "jobs"), exist_ok=True)
     job_id = uuid.uuid4().hex[:8]
     status_path = os.path.abspath(os.path.join("data", "jobs", f"{job_id}.json"))
@@ -2220,6 +2220,8 @@ def _spawn_train_job(renderer: Renderer, seed_path=None):
     cmd = [sys.executable, "-u", os.path.abspath(__file__), "--train"]
     if seed_path and os.path.isfile(seed_path):
         cmd.extend(["--model", seed_path])
+    if extra_args:
+        cmd.extend(list(extra_args))
     with open(log_path, "w", encoding="utf-8") as logf:
         proc = subprocess.Popen(
             cmd,
@@ -2295,6 +2297,16 @@ def main():
     parser.add_argument("--lr", type=float, default=LEARNING_RATE, help=f"Adam learning rate (default {LEARNING_RATE:g})")
     parser.add_argument("--lr-warmup-steps", type=int, default=LR_WARMUP_STEPS,
                         help=f"Linear learning-rate ramp length (default {LR_WARMUP_STEPS}); 0 resumes at full lr")
+    parser.add_argument(
+        "--no-run-theta",
+        action="store_true",
+        help="Disable run-CA Δθ corrections (ablation: not required for 7fae accuracy)",
+    )
+    parser.add_argument(
+        "--no-ca-decay",
+        action="store_true",
+        help="Disable per-channel CA decay α (ablation: not required for 7fae accuracy)",
+    )
     args = parser.parse_args()
 
     if args.train and (args.headless or os.environ.get("CARGO_JOB_STATUS")):
@@ -2323,6 +2335,8 @@ def main():
             status_writer=write_job_status,
             save_dir="data",
             device=device,
+            use_run_theta=not bool(args.no_run_theta),
+            use_ca_decay=not bool(args.no_ca_decay),
         )
         return
 
@@ -2520,17 +2534,17 @@ def main():
             r.trace_pos = len(r._frames) - 1
             return data
 
-            scrub = current_renderer._scrub_to
-            current_renderer._scrub_to = None
-            step = current_renderer._step
-            current_renderer._step = 0
-            now = time.time()
+        scrub = current_renderer._scrub_to
+        current_renderer._scrub_to = None
+        step = current_renderer._step
+        current_renderer._step = 0
+        now = time.time()
 
-            if scrub is not None and current_renderer._frames:
-                idx = max(0, min(len(current_renderer._frames) - 1, int(scrub)))
-                last_sim_data = show_frame(idx)
-                rendering_frame_counter = rendering_frequency
-                step = 0
+        if scrub is not None and current_renderer._frames:
+            idx = max(0, min(len(current_renderer._frames) - 1, int(scrub)))
+            last_sim_data = show_frame(idx)
+            rendering_frame_counter = rendering_frequency
+            step = 0
 
         if current_renderer._toggle_input_req is not None:
             ch = current_renderer._toggle_input_req
@@ -2540,7 +2554,7 @@ def main():
             current_simulation.tick = 0
             current_renderer.reset_trace(current_simulation)
             last_sim_data = current_simulation.frame()
-                rendering_frame_counter = rendering_frequency
+            rendering_frame_counter = rendering_frequency
 
         if current_renderer._randomize_request:
             current_renderer._randomize_request = False
@@ -2553,15 +2567,15 @@ def main():
             current_renderer._restart = False
             current_simulation.manager.begin_episode()
             current_simulation.tick = 0
-                current_renderer.reset_trace(current_simulation)
-                last_sim_data = current_simulation.frame()
-                rendering_frame_counter = rendering_frequency
+            current_renderer.reset_trace(current_simulation)
+            last_sim_data = current_simulation.frame()
+            rendering_frame_counter = rendering_frequency
 
         if current_renderer._random_request:
             current_renderer._random_request = False
             load_random_net()
             last_sim_data = current_simulation.frame()
-                rendering_frame_counter = rendering_frequency
+            rendering_frame_counter = rendering_frequency
 
         if current_renderer._train_request or current_renderer._new_job_request:
             warm = current_renderer._playing_path if current_renderer._train_request else None
@@ -2569,54 +2583,54 @@ def main():
             current_renderer._new_job_request = False
             _spawn_train_job(current_renderer, seed_path=warm)
 
-            if current_renderer._stop_request:
-                current_renderer._stop_request = False
+        if current_renderer._stop_request:
+            current_renderer._stop_request = False
             pid = current_renderer._stop_pid
             current_renderer._stop_pid = None
             if pid:
                 try:
                     os.killpg(os.getpgid(pid), signal.SIGTERM)
-                        except OSError:
-                            try:
-                                os.kill(pid, signal.SIGTERM)
-                            except OSError:
-                                pass
+                except OSError:
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except OSError:
+                        pass
             current_renderer.watching = False
             current_renderer._watched_run = None
             current_renderer._watch_label = ""
             current_renderer._watch_loaded = None
-                current_renderer._live_jobs_t = 0.0
-                current_renderer._train_panel_t = 0.0
+            current_renderer._live_jobs_t = 0.0
+            current_renderer._train_panel_t = 0.0
 
-            if current_renderer._save_request:
-                current_renderer._save_request = False
-                try:
-                    entry = save_model_to_library(
+        if current_renderer._save_request:
+            current_renderer._save_request = False
+            try:
+                entry = save_model_to_library(
                     current_simulation.manager.model,
-                        current_renderer._playing_path,
-                        current_renderer.model_label,
-                        current_renderer.session,
-                    )
+                    current_renderer._playing_path,
+                    current_renderer.model_label,
+                    current_renderer.session,
+                )
                 print(f"Saved library model: {entry['name']} ({entry.get('checkpoint_id') or '—'})")
-                except Exception as e:
-                    print(f"Couldn't save model: {e}")
+            except Exception as e:
+                print(f"Couldn't save model: {e}")
 
         if current_renderer._load_library_id:
             load_id = current_renderer._load_library_id
             current_renderer._load_library_id = None
-                entry = next((e for e in load_library() if e.get("id") == load_id), None)
-                if entry and os.path.isfile(entry.get("file", "")):
-                    try:
+            entry = next((e for e in load_library() if e.get("id") == load_id), None)
+            if entry and os.path.isfile(entry.get("file", "")):
+                try:
                     model = load_checkpoint(entry["file"])
-                        current_renderer._playing_path = entry["file"]
+                    current_renderer._playing_path = entry["file"]
                     current_renderer.session = entry.get("session")
                     current_renderer.ckpt_id = entry.get("checkpoint_id") or entry.get("gene") or "—"
-                        current_renderer.model_label = entry.get("name") or "model"
+                    current_renderer.model_label = entry.get("name") or "model"
                     on_play(model)
                     last_sim_data = current_simulation.frame()
                     rendering_frame_counter = rendering_frequency
-                    except Exception as e:
-                        print(f"Couldn't load {entry.get('file')}: {e}")
+                except Exception as e:
+                    print(f"Couldn't load {entry.get('file')}: {e}")
                     current_renderer.model_label = load_error_label(entry.get("file"), e)
                     current_renderer._hud_t = 0.0
 
@@ -2639,8 +2653,8 @@ def main():
                             current_renderer.model_label = f"step {latest['gen']}  {latest.get('id') or ''}".strip()
                             current_renderer._watch_label = f"Best step {latest['gen']}"
                             on_play(model)
-                last_sim_data = current_simulation.frame()
-                rendering_frame_counter = rendering_frequency
+                            last_sim_data = current_simulation.frame()
+                            rendering_frame_counter = rendering_frequency
                         except Exception as e:
                             print(f"Couldn't watch {latest.get('path')}: {e}")
                             # Don't retry the same file every second; wait for the next checkpoint.
@@ -2649,16 +2663,16 @@ def main():
                             current_renderer.model_label = current_renderer._watch_label
                             current_renderer._hud_t = 0.0
 
-            due = now >= getattr(current_renderer, "_next_step_at", 0.0)
+        due = now >= getattr(current_renderer, "_next_step_at", 0.0)
         if step < 0 and current_renderer.trace_pos > 0:
             last_sim_data = show_frame(current_renderer.trace_pos - 1)
+            rendering_frame_counter = rendering_frequency
+        elif step > 0 or (not current_renderer.paused and due):
+            last_sim_data = step_forward()
+            interval = 1.0 / max(1e-3, RENDERING_FPS * float(current_renderer.speed))
+            current_renderer._next_step_at = now + interval
+            if step > 0:
                 rendering_frame_counter = rendering_frequency
-            elif step > 0 or (not current_renderer.paused and due):
-                last_sim_data = step_forward()
-                interval = 1.0 / max(1e-3, RENDERING_FPS * float(current_renderer.speed))
-                current_renderer._next_step_at = now + interval
-                if step > 0:
-                    rendering_frame_counter = rendering_frequency
 
         rendering_frame_counter += 1
         if rendering_frame_counter >= rendering_frequency and last_sim_data is not None:
@@ -2675,7 +2689,23 @@ def main():
     glut.glutIdleFunc(idle)
 
     if args.train:
-        _spawn_train_job(current_renderer, seed_path=args.model)
+        spawn_args = [
+            "--layout", args.layout,
+            "--steps", str(args.steps),
+            "--batch-size", str(args.batch_size),
+            "--grid-size", str(args.grid_size),
+            "--warmup-steps", str(args.warmup_steps),
+            "--route-steps", str(args.route_steps),
+            "--lr", str(args.lr),
+            "--lr-warmup-steps", str(args.lr_warmup_steps),
+            "--surrogate-beta", str(args.surrogate_beta),
+            "--surrogate-height", str(args.surrogate_height),
+        ]
+        if args.no_run_theta:
+            spawn_args.append("--no-run-theta")
+        if args.no_ca_decay:
+            spawn_args.append("--no-ca-decay")
+        _spawn_train_job(current_renderer, seed_path=args.model, extra_args=spawn_args)
 
     try:
         glut.glutMainLoop()
