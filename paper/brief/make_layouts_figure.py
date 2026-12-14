@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from make_run_figure import CKPT, SEED, VMAX_U, mark  # noqa: E402
+GRID = int(os.environ.get("SWITCH_GRID", "96"))
 from excitable_ca.routing import routing_model_from_blob, sample_routing_batch  # noqa: E402
 
 N_SHOWN = 6
@@ -30,12 +31,12 @@ def main():
     torch.manual_seed(0)
     model = routing_model_from_blob(torch.load(CKPT, map_location="cpu", weights_only=False), device="cpu").eval()
     thr = model.event_threshold
-    bits, targets, pos, ports = sample_routing_batch(N_EPISODES, 64, seed=SEED, device="cpu", layout="random",
+    bits, targets, pos, ports = sample_routing_batch(N_EPISODES, GRID, seed=SEED, device="cpu", layout="random",
                                                      route_steps=model.route_steps, cases="active")
     shown, error = [], None
     for s in range(0, N_EPISODES, BATCH):
         sl = slice(s, s + BATCH)
-        out = model(bits[sl], pos[sl], port_positions=ports[sl], grid_size=64)
+        out = model(bits[sl], pos[sl], port_positions=ports[sl], grid_size=GRID)
         ok = ((out["hard_peak"] >= thr).float() == targets[sl]).all(dim=1).view(-1, 2)
         for i in range(ok.shape[0]):
             layout = (s // 2) + i

@@ -23,7 +23,7 @@ sys.path.insert(0, ROOT)
 from excitable_ca.routing import routing_model_from_blob, sample_routing_batch  # noqa: E402
 from scripts.eval_robustness import circle_mask, install_tick  # noqa: E402
 
-CKPT = os.path.join(ROOT, "data", "route_0be9_gen100_0.9922_cov0.296.pt")
+CKPT = os.environ.get("SWITCH_CKPT", os.path.join(ROOT, "data", "route_174a_gen1510_0.9922_cov0.416.pt"))
 SEED = 777
 LAYOUT = 1
 VMAX_U = 0.6
@@ -144,7 +144,7 @@ def main():
     device = pick_device()
     blob = torch.load(CKPT, map_location=device, weights_only=False)
     model = routing_model_from_blob(blob, device=device).eval()
-    grid = 64
+    grid = int(os.environ.get("SWITCH_GRID", "96"))
 
     bits, targets, pos, ports = sample_routing_batch(
         32, grid, seed=SEED, device=device, layout="random", route_steps=model.route_steps, cases="active",

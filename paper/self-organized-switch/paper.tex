@@ -45,7 +45,7 @@ Towards self-organized signal switching\\[0.35em]
 One of the striking abilities of living tissue is to build functional wiring from local interactions, then use that wiring to process signals.
 Here we ask a narrow version of that question in simulation: can shared local rules
 \emph{grow} the parameters of a simple fixed medium so that the medium routes and switches signals between terminals whose positions change every episode?
-We train two neural cellular automata (together 17{,}738 parameters) that set the per-cell conductances and damping of a $64\times64$ resistive update with no learned parameters of its own.
+We train two neural cellular automata (together 17{,}738 parameters) that set the per-cell conductances and damping of a $96\times96$ resistive update with no learned parameters of its own.
 Ports $A$, $B$, $P$ and $S$ are placed at random. During configuration all four are held as beacons; during the run, $P$ and $S$ are not re-shown---only $A$ and $B$ are injected as inputs.
 Ablations on an earlier full model showed that run-time damping corrections and the small CA decay $\alpha$ were unused, so the model reported here is trained without them.
 On \NEpisodes{} held-out episodes, both outputs are correct in \FullCases{} of cases.
@@ -246,8 +246,9 @@ Held-out evaluation is always on random layouts, so the logged score measures po
 This is curriculum learning in the usual sense~\cite{bengio2009}: an easier geometry first, then the distribution we care about.
 
 \paragraph{Optimization.}
-Adam, one reported lean run.
-Curriculum training (fixed layout for half the steps, then random) at learning rate $3\times10^{-4}$ reached a noisy plateau near $0.96$ held-out cases; a short fine-tune from that peak at $1\times10^{-4}$ with a fresh Adam state produced the checkpoint evaluated here (monitor score $0.992$ on the training held-out set of 128 episodes).
+Adam, one reported lean run at $96\times96$.
+A lean $64\times64$ curriculum (no run $\Delta\theta$, no CA decay) was first trained and fine-tuned to monitor score $0.992$; those weights were then curriculum-trained at $96\times96$ with learning rate $3\times10^{-4}$ (fixed layout then random).
+The checkpoint evaluated here is the $96\times96$ peak (monitor score $0.992$ on the training held-out set of 128 episodes at step 1510).
 Medium constants were chosen, not swept.
 
 \section{Results}
@@ -284,10 +285,10 @@ Peaks are maxima over the full 96-tick window.}
 
 Table~\ref{tab:abl} reports test-time ablations on the same \NEpisodes{} episodes---no retraining.
 Turning off the configuration CA leaves a spatially uniform baseline and no information about $P$ or $S$; no layout is solved.
-Turning off the run CA leaves the configured baseline alone: case 10 often still works ($\sim$77\%), but case 11 collapses to zero---diverting needs run-time corrections.
+Turning off the run CA leaves the configured baseline alone: case 10 often still works ($\sim$83\%), but case 11 collapses to zero---diverting needs run-time corrections.
 Removing $B$'s held source, or blocking spread on $B$'s channel so its potential never leaves its $3\times3$ block, likewise kills diverting while leaving case 10 intact.
 Zeroing the run conductance head has the same pattern.
-Flattening the configured damping $\theta$ also kills diverting on this lean model (case 11 $\approx 0$), so baseline $\theta$ is load-bearing even though run-time $\Delta\theta$ is not.
+Flattening the configured damping $\theta$ collapses diverting (case 11 $\approx 0.09$), so baseline $\theta$ is load-bearing even though run-time $\Delta\theta$ is not.
 Run damping corrections are already absent here; ablating them is a no-op and matches the earlier full-model finding that motivated removing them (and CA decay) from training.
 
 \begin{table}[H]
@@ -303,23 +304,23 @@ Taken together, the ablations sketch a division of labour that matches the devel
 \section{Noise, dropout, and mid-run damage}
 
 The lean model was trained in a noise-free simulator.
-Following Variengien et al.~\cite{variengien2021}, we nevertheless probe test-time robustness on 256 held-out episodes (seed 777; baseline on this subset: $0.949$ cases).
+Following Variengien et al.~\cite{variengien2021}, we nevertheless probe test-time robustness on 256 held-out episodes (seed 777; baseline on this subset: $\RobustBaseline{}$ cases).
 None of these perturbations appeared in training.
 
 \paragraph{Additive potential noise.}
 Each run tick we add $\mathcal{N}(0,\sigma)$ to every cell of $u$ and clamp to $[0,1]$ (Fig.~\ref{fig:robust-noise}).
-Even $\sigma=0.005$ collapses case 10 to $0$ and drops overall cases to $0.453$; $\sigma\geq0.02$ yields zero correct episodes.
-Case 11 remains high at the smallest $\sigma$ ($0.906$ at $0.005$), but the switch as a whole is not noise-tolerant under this protocol.
+Even $\sigma=0.005$ collapses case 10 to $0$ and drops overall cases to $\UNoiseSmall{}$; $\sigma\geq0.02$ yields zero correct episodes.
+Case 11 remains high at the smallest $\sigma$ ($\UNoiseSmallEleven{}$ at $0.005$), but the switch as a whole is not noise-tolerant under this protocol.
 
 \paragraph{Conductance noise vs.\ dropout.}
-Multiplicative noise on $A$'s $g$ is milder than $u$-noise but no longer free: $\sigma=0.05$ and $0.10$ stay near baseline ($0.930$ / $0.926$), while $\sigma=0.20$ falls to $0.832$.
-Permanent random \emph{dropout} of cells' conductances is harsher on this lean checkpoint than on the earlier full model: zeroing 5\% of cells drops to $0.809$; 10\% to $0.582$; 25\% to $0.090$; 50\% is dead (Table~\ref{tab:robust}, Fig.~\ref{fig:robust-dropout}).
+Multiplicative noise on $A$'s $g$ is milder than $u$-noise: $\sigma=0.05$ matches baseline ($\RobustBaseline{}$), $\sigma=0.10$ stays near it ($0.941$), and $\sigma=0.20$ falls to $0.883$.
+Permanent random \emph{dropout} of cells' conductances is harsher: zeroing 5\% of cells drops to $0.875$; 10\% to $0.680$; 25\% to $0.270$; 50\% is essentially dead (Table~\ref{tab:robust}, Fig.~\ref{fig:robust-dropout}).
 
 \paragraph{Lesions on the $A\to P$ corridor.}
 At a chosen run tick we wipe $u$, the run-CA state $h$, and the baseline logits $a_{\mathrm{base}}$ inside a disk centered on the torus midpoint between $A$ and $P$, resetting that patch toward the isotropic prior (Fig.~\ref{fig:robust-damage}).
 This is a self-repair probe: the run CA may still rewrite $\Delta g$ from context outside the lesion.
-Accuracy falls more than under the full model---$0.820$ / $0.766$ / $0.609$ for radii $6$ / $8$ / $12$ at tick 32---but compact lesions still leave most episodes correct.
-Earlier or later lesions (ticks 16 and 48, $R=8$) behave similarly ($0.766$ and $0.770$).
+Accuracy remains high for compact lesions---$0.934$ / $0.914$ / $0.816$ for radii $6$ / $8$ / $12$ at tick 32.
+Earlier or later lesions (ticks 16 and 48, $R=8$) behave similarly ($0.910$ and $0.906$).
 We do \emph{not} claim regenerating morphogenesis of the kind neural CA are known for~\cite{mordvintsev2020}: the lesioned baseline stays reset; whatever recovery exists is in the soft $\Delta g$ and in paths that never entered the disk.
 
 \begin{figure}[H]
@@ -362,21 +363,20 @@ Training never rewarded persistence beyond the scored window.
 
 \paragraph{Diverting is not a local gate.}
 With $B$'s isotropic $g=0.65$, potential on $B$'s channel is unstable at zero and floods the torus within the run.
-Restricting $B$'s conduction to a radius of 4, 8, 16 or 24 steps around $B$ drops case-11 accuracy to $0.01$, $0.02$, $0.07$ and \RadTwentyFour{} (Fig.~\ref{fig:limits}b).
+Restricting $B$'s conduction to a radius of 4, 8, 16 or 24 steps around $B$ drops case-11 accuracy to \RadFour{}, \RadEight{}, \RadSixteen{} and \RadTwentyFour{} (Fig.~\ref{fig:limits}b).
 The control signal that enables diverting is effectively global.
 That undercuts any description of the system as a compact junction transistor, however accurate the behavioural switch is on unconstrained $B$.
 
-\paragraph{Larger grids.}
-Zero-shot transfer of the lean $64\times64$ weights to other sizes: $48\times48$ stays high (\GridFortyEight{}), while $96\times96$ and $128\times128$ fall to \GridNinetySix{} and \GridOneTwentyEight{} episode accuracy (Fig.~\ref{fig:limits}c, hatched).
-Curriculum training at $96\times96$ from that lean checkpoint (same lean architecture, learning rate $3\times10^{-4}$, no noise) recovers \GridNinetySixTrained{} held-out episode accuracy on 512 episodes (Fig.~\ref{fig:limits}c, $96^*$); transfer of those weights back to $64\times64$ remains high ($0.992$ on 512 episodes).
-$128\times128$ is still untrained.
+\paragraph{Other grid sizes.}
+The same $96\times96$ weights transfer without retraining to $48\times48$ (\GridFortyEight{}), $64\times64$ (\GridSixtyFour{}), and $128\times128$ (\GridOneTwentyEight{}) episode accuracy on 512 fresh episodes (Fig.~\ref{fig:limits}c).
+Zero-shot transfer \emph{into} $96\times96$ from the earlier $64\times64$ lean checkpoint was only \GridNinetySixZeroShot{}---so training at the larger size was necessary, but the resulting weights generalize across nearby sizes.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{fig_limits.pdf}
 \caption{(a)~Fraction correct when ports are scored at a single tick of a longer run (256 episodes, every 8 ticks; dashed line = trained window end).
 (b)~Case 11 when $B$ may conduct only within a given distance of $B$.
-(c)~Grid size: hatched bars are zero-shot from the $64\times64$ lean checkpoint; starred sizes were trained at that resolution.}
+(c)~Accuracy of the $96\times96$ lean weights on other grid sizes (no retraining; $*$ = trained size).}
 \label{fig:limits}
 \end{figure}
 
