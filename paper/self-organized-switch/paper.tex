@@ -27,6 +27,7 @@
 
 \definecolor{learned}{HTML}{1F5FA8}
 \definecolor{fixedc}{HTML}{555555}
+\definecolor{notreq}{HTML}{C0602A}
 
 \title{\vspace{-1.2em}
 Towards self-organized signal switching\\[0.35em]
@@ -111,7 +112,7 @@ The two channels do not mix inside the update; coupling from $B$ to $A$ happens 
 
 \section{Model}
 
-The architecture has two phases (Fig.~\ref{fig:arch}), both using neural CA updates in the style of Mordvintsev et al.~\cite{mordvintsev2020}, without stochastic cell updates or alive masking.
+The architecture has two phases (Fig.~\ref{fig:arch}), both using the same local neural-CA update (Fig.~\ref{fig:nca}) in the style of Mordvintsev et al.~\cite{mordvintsev2020}, without stochastic cell updates or alive masking.
 
 \paragraph{Configuration (128 ticks).}
 Four beacon channels mark $P$, $A$, $B$ and $S$ on the fixed medium.
@@ -122,7 +123,7 @@ This is the developmental phase: from beacons alone, grow a spatial field that k
 \paragraph{Run (96 ticks).}
 $A$ and $B$ are held as sources when their bits are on.
 A second CA starts from zero, reads both medium channels each tick, and a conductance head adds corrections $\Delta g$ to $A$'s baseline each tick.
-There is no run-time damping head and no learned per-channel decay $\alpha$: both were ablated away on a prior checkpoint without hurting accuracy, then removed from training.
+There is no run-time damping head and no learned per-channel decay $\alpha$: both were ablated away on a prior checkpoint without hurting accuracy, then removed from training (orange in Figs.~\ref{fig:arch}--\ref{fig:nca}).
 Ports read only $A$'s channel.
 This is the computing phase: reshape the field while the wave travels, especially when $B$ should divert.
 
@@ -134,33 +135,99 @@ Parameter count remains 17{,}738 including frozen unused heads kept for checkpoi
 \centering
 \begin{tikzpicture}[
   font=\footnotesize,
-  box/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=3pt, fill=white},
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, inner sep=3pt, fill=white},
   learnedbox/.style={box, draw=learned, line width=0.9pt},
   fixedbox/.style={box, draw=fixedc},
   databox/.style={box, draw=fixedc, dashed},
   arr/.style={-{Stealth[length=2mm]}, fixedc},
-  node distance=4.5mm and 5mm]
-  \node[databox] (beac) {Beacons\\$P,A,B,S$};
-  \node[fixedbox, right=of beac] (m1) {Fixed medium};
-  \node[learnedbox, right=of m1] (cca) {Config CA};
-  \node[learnedbox, right=of cca] (bh) {Baseline\\$g,\theta$};
-  \draw[arr] (beac)--(m1); \draw[arr] (m1)--(cca); \draw[arr] (cca)--(bh);
-  \node[databox, below=12mm of beac] (inp) {Inputs $A,B$};
-  \node[fixedbox, right=of inp] (m2) {Medium\\($A$ learned field)};
-  \node[learnedbox, right=of m2] (rca) {Run CA};
-  \node[learnedbox, right=of rca] (rh) {$\Delta g$ only};
-  \node[databox, below=8mm of m2] (out) {Readout at $P$ and $S$ on $A$'s channel};
-  \draw[arr] (inp)--(m2); \draw[arr] (m2)--(rca); \draw[arr] (rca)--(rh);
-  \draw[arr] (bh.south)--++(0,-4mm)-|(rh.north);
-  \draw[arr] (rh.south)--++(0,-3mm)-|([xshift=8mm]m2.south);
-  \draw[arr] ([xshift=-10mm]m2.south)--([xshift=-10mm]m2.south|-out.north);
+  node distance=5mm and 6mm]
+  \node[databox] (beac) {Beacons\\$P,A,B,S$ held};
+  \node[fixedbox, right=of beac] (m1) {Medium, fixed\\$g{=}0.65$, $\theta{=}0.5$};
+  \node[learnedbox, right=of m1] (cca) {Configuration CA\\16 ch, 8{,}976 params};
+  \node[learnedbox, right=of cca] (bh) {Baseline heads\\applied once, tick 128};
+  \node[databox, right=of bh] (base) {$A$'s baseline\\$g$ (4 dirs), $\theta$};
+  \draw[arr] (beac) -- (m1); \draw[arr] (m1) -- (cca); \draw[arr] (cca) -- (bh); \draw[arr] (bh) -- (base);
+  \node[databox, below=15mm of beac] (inp) {Inputs $A$, $B$\\held if on};
+  \node[fixedbox, right=of inp] (m2) {Medium\\$A$: model's field\\$B$: fixed $g{=}0.65$};
+  \node[learnedbox, right=of m2] (rca) {Run CA\\16 ch, 8{,}592 params};
+  \node[learnedbox, right=of rca] (rh) {Run heads\\$\Delta g$, \colorbox{notreq!14}{$\Delta\theta$} for $A$};
+  \node[font=\tiny\itshape, text=notreq, right=0.5mm of rh, align=left] {$\Delta\theta$ not\\trained};
+  \node[databox, below=9mm of m2] (out) {Readout: max of $A$ in $3{\times}3$ windows at $P$ and $S$; active if $\ge 0.05$};
+  \draw[arr] (inp) -- (m2);
+  \draw[arr] (m2) -- (rca);
+  \draw[arr] (rca) -- (rh);
+  \draw[arr] (base.south) -- ++(0,-5mm) -| node[pos=0.25, above, font=\scriptsize]{baseline} (rh.north);
+  \draw[arr] (rh.south) -- ++(0,-4mm) -| node[pos=0.25, below, font=\scriptsize]{$A$'s field for the next tick} ([xshift=6mm]m2.south);
+  \draw[arr] ([xshift=-12mm]m2.south) -- ([xshift=-12mm]m2.south |- out.north);
   \begin{scope}[on background layer]
-    \node[fill=black!4, rounded corners, inner sep=4pt, fit=(beac)(bh)(cca)] {};
-    \node[fill=black!4, rounded corners, inner sep=4pt, fit=(inp)(rh)(out)] {};
+    \node[fill=black!4, rounded corners, inner xsep=6pt, inner ysep=4pt, fit=(beac)(base)(cca)] (band1) {};
+    \node[font=\scriptsize\bfseries, anchor=south west] at (band1.north west) {1. Configuration: 128 ticks, before any input};
+    \node[fill=black!4, rounded corners, inner xsep=6pt, inner ysep=4pt, fit=(inp)(rh)(m2)(out)] (band2) {};
+    \node[font=\scriptsize\bfseries, anchor=south west] at (band2.north west) {2. Run: 96 ticks};
   \end{scope}
 \end{tikzpicture}
-\caption{Two-phase lean architecture. Blue: learned. Grey: fixed rules. Configuration grows $A$'s baseline $g,\theta$ from beacons; the run CA writes only $\Delta g$ (no run $\Delta\theta$, no CA decay).}
+\caption{Architecture. Blue outlines are learned, grey are fixed rules, dashed are signals. Each run tick,
+the medium advances using $A$'s current field, the run CA reads both channels, and the run heads set $A$'s
+field for the next tick: $g = 0.78\,\sigma(a_{\text{base}} + \Delta a)$ (lean: no run $\Delta\theta$).
+The run CA is the only connection from $B$'s channel to $A$'s.}
 \label{fig:arch}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=7mm, inner sep=2.5pt, fill=white},
+  learnedbox/.style={box, draw=learned, line width=0.9pt},
+  fixedbox/.style={box, draw=fixedc},
+  databox/.style={box, draw=fixedc, dashed},
+  op/.style={draw=fixedc, circle, inner sep=1pt, minimum size=4.5mm, fill=white},
+  arr/.style={-{Stealth[length=1.6mm]}, fixedc},
+  notreqbox/.style={fill=notreq!14},
+  notreqtag/.style={font=\tiny\itshape, text=notreq},
+  x=0.9cm]
+  \node[databox, minimum width=17mm] (h) at (0, 0.55) {$h_t$\\16 ch};
+  \node[databox, minimum width=17mm] (u) at (0,-0.55) {$u_t$\\$n$ medium ch};
+  \node[fixedbox, minimum width=15mm] (id) at (2.35, 0.85) {identity};
+  \node[fixedbox, minimum width=15mm] (sx) at (2.35, 0)    {Sobel-$x$};
+  \node[fixedbox, minimum width=15mm] (sy) at (2.35,-0.85) {Sobel-$y$};
+  \node[op] (cat) at (4.05, 0) {$\Vert$};
+  \node[learnedbox] (c1) at (5.45, 0) {$1{\times}1$, $\to64$\\SiLU};
+  \node[learnedbox] (c2) at (7.6, 0) {$1{\times}1$, $64{\to}64$\\SiLU};
+  \node[learnedbox] (c3) at (9.85, 0) {$1{\times}1$, $64{\to}16$};
+  \node[fixedbox]   (th) at (11.75, 0) {$0.1\tanh$};
+  \node[op] (plus) at (13.0, 0) {$+$};
+  \node[databox, minimum width=12mm] (hn) at (14.2, 0) {$h_{t+1}$};
+  \node[learnedbox, notreqbox] (dec) at (13.0,-1.85) {$\times(1-\alpha)$, decay $\alpha$ (16)};
+  \node[notreqtag, right=0.5mm of dec] {not trained};
+  \node[learnedbox, minimum width=21mm] (hg) at (16.6, 0.5)  {conductance head\\$1{\times}1$, $16\to4$};
+  \node[learnedbox, notreqbox, minimum width=21mm] (ht) at (16.6,-0.5) {damping head\\$1{\times}1$, $16\to1$};
+  \node[notreqtag, below=0.5mm of ht] {not trained in the run CA};
+  \begin{scope}[on background layer]
+    \node[draw=fixedc, densely dotted, rounded corners, inner sep=3pt, fit=(id)(sx)(sy),
+      label={[font=\scriptsize]above:periodic, per channel}] {};
+  \end{scope}
+  \foreach \s in {id,sx,sy} {
+    \draw[arr] (h.east) -- (\s.west);
+    \draw[arr] (u.east) -- (\s.west);
+    \draw[arr] (\s.east) -- (cat);
+  }
+  \node[font=\tiny, below=0.5mm of cat] {$3(16{+}n)$};
+  \draw[arr] (cat) -- (c1);
+  \draw[arr] (c1) -- (c2); \draw[arr] (c2) -- (c3); \draw[arr] (c3) -- (th); \draw[arr] (th) -- (plus);
+  \draw[arr] (plus) -- (hn);
+  \draw[arr] (h.west) -- ++(-0.3,0) |- (dec.west);
+  \draw[arr] (dec.north) -- (plus.south);
+  \draw[arr] (hn.east) -- ++(0.35,0) |- (hg.west);
+  \draw[arr] (hn.east) -- ++(0.35,0) |- (ht.west);
+  \draw[arr, densely dashed] (hn.north) -- ++(0,1.05) -| node[pos=0.25, above, font=\tiny]{becomes $h_t$ at the next tick} (h.north);
+\end{tikzpicture}
+\caption{One update of either automaton, applied identically at every cell. The configuration CA reads
+$n=4$ beacon channels and the run CA reads $n=2$ ($A$, $B$). All convolutions are $1\times1$ without bias;
+the only spatial operations are the fixed Sobel filters. Orange marks parts this lean model does not train
+(run $\Delta\theta$ and CA decay $\alpha$). Parameters: $3(16{+}n)\cdot64 + 64\cdot64 + 64\cdot16 + 16$,
+i.e.\ 8{,}976 (config) and 8{,}592 (run), plus small heads.}
+\label{fig:nca}
 \end{figure}
 
 \section{Training procedure}
@@ -289,21 +356,27 @@ Bottom row: potential just after the lesion, eight ticks later, and at tick 96.}
 
 High accuracy on the training distribution is not the whole story.
 
+\paragraph{The answer is not held.}
+If we continue the medium past the trained 96-tick window and score single ticks, both cases stay high for a short time, then case 10 collapses (Fig.~\ref{fig:limits}a): by tick 144 it is near zero, while case 11 decays more slowly.
+Training never rewarded persistence beyond the scored window.
+
 \paragraph{Diverting is not a local gate.}
 With $B$'s isotropic $g=0.65$, potential on $B$'s channel is unstable at zero and floods the torus within the run.
-Restricting $B$'s conduction to a radius of 4, 8, 16 or 24 steps around $B$ drops case-11 accuracy to $0.01$, $0.02$, $0.07$ and \RadTwentyFour{} (Fig.~\ref{fig:limits}a).
+Restricting $B$'s conduction to a radius of 4, 8, 16 or 24 steps around $B$ drops case-11 accuracy to $0.01$, $0.02$, $0.07$ and \RadTwentyFour{} (Fig.~\ref{fig:limits}b).
 The control signal that enables diverting is effectively global.
 That undercuts any description of the system as a compact junction transistor, however accurate the behavioural switch is on unconstrained $B$.
 
 \paragraph{Larger grids.}
-Zero-shot transfer of the same lean weights to other sizes: $48\times48$ stays high (\GridFortyEight{}), while $96\times96$ and $128\times128$ fall to \GridNinetySix{} and \GridOneTwentyEight{} episode accuracy (Fig.~\ref{fig:limits}b).
-Training across grid sizes is left for follow-up.
+Zero-shot transfer of the lean $64\times64$ weights to other sizes: $48\times48$ stays high (\GridFortyEight{}), while $96\times96$ and $128\times128$ fall to \GridNinetySix{} and \GridOneTwentyEight{} episode accuracy (Fig.~\ref{fig:limits}c, hatched).
+Curriculum training at $96\times96$ from that lean checkpoint (same lean architecture, learning rate $3\times10^{-4}$, no noise) recovers \GridNinetySixTrained{} held-out episode accuracy on 512 episodes (Fig.~\ref{fig:limits}c, $96^*$); transfer of those weights back to $64\times64$ remains high ($0.992$ on 512 episodes).
+$128\times128$ is still untrained.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.92\linewidth]{fig_limits.pdf}
-\caption{(a)~Case 11 when $B$ may conduct only within a given distance of $B$.
-(b)~Accuracy on other grid sizes (same weights; no retraining).}
+\includegraphics[width=\linewidth]{fig_limits.pdf}
+\caption{(a)~Fraction correct when ports are scored at a single tick of a longer run (256 episodes, every 8 ticks; dashed line = trained window end).
+(b)~Case 11 when $B$ may conduct only within a given distance of $B$.
+(c)~Grid size: hatched bars are zero-shot from the $64\times64$ lean checkpoint; starred sizes were trained at that resolution.}
 \label{fig:limits}
 \end{figure}
 
@@ -327,7 +400,7 @@ The same experiments that support that claim also bound it.
 Diverting currently leans on a grid-wide control flood; the correct output is a transient in a trained window; additive potential noise quickly destroys case 10; one seed and one hyperparameter choice produced the reported model.
 Those are not footnotes---they are part of what the system is.
 
-Natural next steps follow the ablations and stress tests: train with the noise and lesion protocols above; force $B$ to act within a radius so that a local mechanism is required; reward held outputs by randomizing or extending the scored horizon; train across grid sizes and seeds.
+Natural next steps follow the ablations and stress tests: train with the noise and lesion protocols above (a first noise-training attempt collapsed); force $B$ to act within a radius so that a local mechanism is required; reward held outputs by randomizing or extending the scored horizon; extend the successful $96\times96$ curriculum to $128\times128$ and more seeds.
 Whether a self-configuring medium of this kind could map onto analog resistive hardware or light-addressed chemical media remains open; we have not studied a physical embodiment.
 
 The broader hope is the same one voiced for neural CA controllers~\cite{variengien2021}: that development and computation can share a substrate.
