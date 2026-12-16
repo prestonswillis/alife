@@ -1,0 +1,181 @@
+Using device: mps
+Wave transistor on Excitable Media — OpenGL Viewer
+Controls:
+  ESC - Quit
+  'q' - Toggle shared excitable wave u (cyan)
+  'w' - Toggle port P readout highlight (magenta)
+  't' - Toggle threshold theta (blue = low / easy to fire, white = 0.50, red = high)
+  'h' - Toggle modulation caused by the waves (vs. no input): orange = closed, blue = opened
+  'c' - Toggle conduction: where a wave can actually go (colour = travel direction, white = open, dark = blocked)
+  'r' - Restart the episode
+  'n' - New random layout (like training)   'f' - back to the fixed layout
+  Default layout: A (signal) has a straight wire to P at the centre; B (gate) sits beside it
+  Input A / B toggles - Pulse that bit at the start of the episode
+  White outline - P, the output; violet outline - S, the sink (A goes there when B fires)
+  LOAD RANDOM - Initialize a random WaveguideRouter
+  TRAIN / NEW JOB - Launch WaveguideRouter BPTT training job
+  WATCH - Follow live best checkpoints while training
+  SAVE - Store current model in library
+  Up/Down + Enter - Browse and load checkpoints
+Started waveguide routing job b18635b6 (pid 10884) -> /Users/preston/Desktop/Research/data/jobs/b18635b6.log
+2026-12-10 19:31:15.091 Python[10867:5199852] WARNING: Secure coding is not enabled for restorable state! Enable secure coding by implementing NSApplicationDelegate.applicationSupportsSecureRestorableState: and returning YES.
+Tick 0:
+  FPS: 0.0
+  Memory: 359.9MB
+  CPU: 0.0%
+  GPU: MPS: 12.9MB
+  Organism Energy: 0.000000
+  Terrain Energy: 1.000000
+  System Energy: 1.000000
+  Uptime: 0.9s
+
+Tick 10:
+  FPS: 3.9
+  Memory: 366.1MB
+  CPU: 72.9%
+  GPU: MPS: 22.7MB
+  Organism Energy: 0.000000
+  Terrain Energy: 1.000000
+  System Energy: 1.000000
+  Uptime: 1.4s
+
+Tick 20:
+  FPS: 3.9
+  Memory: 366.3MB
+  CPU: 66.3%
+  GPU: MPS: 33.1MB
+  Organism Energy: 0.000000
+  Terrain Energy: 1.000000
+  System Energy: 1.000000
+  Uptime: 1.8s
+
+Tick 30:
+  FPS: 22.4
+  Memory: 367.2MB
+  CPU: 63.6%
+  GPU: MPS: 43.4MB
+  Organism Energy: 0.000000
+  Terrain Energy: 1.000000
+  System Energy: 1.000000
+  Uptime: 2.2s
+
+Tick 40:
+  FPS: 22.4
+  Memory: 367.5MB
+  CPU: 63.3%
+  GPU: MPS: 53.8MB
+  Organism Energy: 0.000000
+  Terrain Energy: 1.000000
+  System Energy: 1.000000
+  Uptime: 2.6s
+
+Tick 50:
+  FPS: 23.4
+  Memory: 368.0MB
+  CPU: 68.1%
+  GPU: MPS: 64.1MB
+  Organism Energy: 0.000000
+  Terrain Energy: 1.000000
+  System Energy: 1.000000
+  Uptime: 3.1s
+
+Tick 60:
+  FPS: 23.4
+  Memory: 368.2MB
+  CPU: 64.9%
+  GPU: MPS: 74.4MB
+  Organism Energy: 0.000000
+  Terrain Energy: 1.000000
+  System Energy: 1.000000
+  Uptime: 3.5s
+
+Tick 70:
+  FPS: 23.4
+  Memory: 368.4MB
+  CPU: 63.3%
+  GPU: MPS: 84.8MB
+  Organism Energy: 0.000001
+  Terrain Energy: 1.000000
+  System Energy: 0.999999
+  Uptime: 3.9s
+
+Tick 80:
+  FPS: 23.6
+  Memory: 368.6MB
+  CPU: 68.7%
+  GPU: MPS: 95.1MB
+  Organism Energy: 0.000453
+  Terrain Energy: 1.000000
+  System Energy: 0.999547
+  Uptime: 4.3s
+
+Tick 90:
+  FPS: 23.6
+  Memory: 329.4MB
+  CPU: 69.1%
+  GPU: MPS: 105.5MB
+  Organism Energy: 0.070777
+  Terrain Energy: 1.000000
+  System Energy: 0.929223
+  Uptime: 4.8s
+
+Tick 100:
+  FPS: 23.6
+  Memory: 329.8MB
+  CPU: 67.0%
+  GPU: MPS: 115.8MB
+  Organism Energy: 0.105267
+  Terrain Energy: 1.000000
+  System Energy: 0.838851
+  Uptime: 5.2s
+
+Tick 110:
+  FPS: 23.6
+  Memory: 323.4MB
+  CPU: 67.5%
+  GPU: MPS: 126.2MB
+  Organism Energy: 0.023819
+  Terrain Energy: 1.000000
+  System Energy: 0.838851
+  Uptime: 5.6s
+
+Tick 120:
+  FPS: 23.6
+  Memory: 323.6MB
+  CPU: 64.7%
+  GPU: MPS: 136.5MB
+  Organism Energy: 0.006328
+  Terrain Energy: 1.000000
+  System Energy: 0.838851
+  Uptime: 6.0s
+
+Tick 130:
+  FPS: 23.8
+  Memory: 323.8MB
+  CPU: 71.2%
+  GPU: MPS: 146.8MB
+  Organism Energy: 0.003397
+  Terrain Energy: 1.000000
+  System Energy: 0.838851
+  Uptime: 6.5s
+
+Tick 140:
+  FPS: 23.8
+  Memory: 324.1MB
+  CPU: 66.8%
+  GPU: MPS: 157.2MB
+  Organism Energy: 0.002944
+  Terrain Energy: 1.000000
+  System Energy: 0.838851
+  Uptime: 6.9s
+
+Tick 150:
+  FPS: 23.8
+  Memory: 324.5MB
+  CPU: 71.5%
+  GPU: MPS: 167.5MB
+  Organism Energy: 0.002903
+  Terrain Energy: 1.000000
+  System Energy: 0.838851
+  Uptime: 7.3s
+

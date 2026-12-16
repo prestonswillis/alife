@@ -1,0 +1,15 @@
+
+=== [1/19] held-out
+route_515b_gen550_0.9922_cov0.242.pt  seed=777  episodes=1024
+  cases fully right : 0.984 [0.975, 0.990]
+  case 10 (pass)    : 0.982 [0.967, 0.991]
+  case 11 (divert)  : 0.986 [0.972, 0.993]
+  layouts solved    : 0.969 [0.950, 0.981]
+  correct-port peak : min 0.006  5th pct 0.084  median 0.167
+  wrong-port peak   : max 0.092  95th pct 0.027  median 0.010
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 0.986 (n=  70)   case 11 1.000 (n=  48)
+     41-55: case 10 0.993 (n= 134)   case 11 0.973 (n= 147)
+     56-70: case 10 0.976 (n= 164)   case 11 0.985 (n= 198)
+     71-86: case 10 0.979 (n= 144)   case 11 1.000 (n= 119)
+  wrote /Users/preston/Desktop/Research/data/eval_515b_gen550_fresh.json

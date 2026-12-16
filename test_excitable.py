@@ -286,7 +286,7 @@ class TestWaveguideRouter(unittest.TestCase):
         # Before the run CA has acted (h = 0, zero-biased run heads), A's field is the baseline.
         self.assertTrue(torch.allclose(st["g"], st["g_dir"], atol=1e-6))
         self.assertEqual(float(model.g_head.bias.abs().sum()), 0.0)
-        self.assertEqual(float(model.theta_head.bias.abs().sum()), 0.0)
+        self.assertFalse(hasattr(model, "theta_head"))
 
     def test_gradients_reach_the_configuration_network(self):
         torch.manual_seed(23)
@@ -335,9 +335,12 @@ class TestWaveguideRouter(unittest.TestCase):
         loss, _ = routing_loss(out, tgt)
         loss.backward()
         self.assertTrue(torch.isfinite(loss))
-        for name in ("ca", "g_head", "theta_head"):
+        for name in ("ca", "g_head"):
             mod = getattr(model, name)
             self.assertGreater(float(sum(p.grad.abs().sum() for p in mod.parameters() if p.grad is not None)), 0.0, name)
+        # Leaky residual α must receive gradients.
+        self.assertIsNotNone(model.ca.decay_raw.grad)
+        self.assertGreater(float(model.ca.decay_raw.grad.abs().sum()), 0.0)
 
     def test_balanced_accuracy_scores_always_silent_as_chance(self):
         targets = torch.tensor([[0.0], [1.0], [0.0], [0.0]])  # transistor: one firing case

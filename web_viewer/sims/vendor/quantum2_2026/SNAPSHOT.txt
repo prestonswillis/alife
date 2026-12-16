@@ -1,0 +1,4 @@
+Quantum-2: evolved Pauli-string Hamiltonians that should hold entanglement in a band while energy flows from a pumped B to a damped A
+frozen from commit bb12f06 2026-06-02 quantum
+files: checkpoint.py, config.py, dissipation.py, dynamics.py, evolution.py, fitness.py, hamiltonian.py, report.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

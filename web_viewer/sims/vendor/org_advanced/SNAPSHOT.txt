@@ -1,0 +1,4 @@
+June 2026 organism with oriented convolutions ('most advanced')
+frozen from commit ed216f6 2026-06-02 most advanced
+files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py, oriented_conv.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

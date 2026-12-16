@@ -183,10 +183,21 @@ def main():
 
         model.encode_inputs = encode_without_b
     with torch.no_grad():
-        for on, head in ((args.ablate_run_g, model.g_head), (args.ablate_run_theta, model.theta_head),
-                         (args.ablate_cfg_theta, model.cfg_theta_head)):
-            if on:
+        if args.ablate_run_g:
+            model.g_head.weight.zero_()
+            if model.g_head.bias is not None:
+                model.g_head.bias.zero_()
+        if args.ablate_run_theta:
+            # v16 omits run θ_head; ablation is a no-op (baseline θ only).
+            head = getattr(model, "theta_head", None)
+            if head is not None:
                 head.weight.zero_()
+                if head.bias is not None:
+                    head.bias.zero_()
+        if args.ablate_cfg_theta:
+            model.cfg_theta_head.weight.zero_()
+            if model.cfg_theta_head.bias is not None:
+                model.cfg_theta_head.bias.zero_()
     if args.b_spread_radius is not None:
         limit_b_spread(model, args.b_spread_radius)
     if args.ablate_b_spread:

@@ -1,0 +1,24 @@
+Using device: mps
+Warm-starting WaveguideRouter from /Users/preston/Desktop/Research/data/route_8708_gen100_0.9453_cov0.264.pt
+Restored optimizer state from the checkpoint
+Wave transistor 33da: config + run CA (config_plus_run_ca_sink_resistive_v14) layout=random grid=64x64 hidden=16 warmup=128 route=96 steps=2000 batch=16 lr=0.0001 (warmup 0 steps, optimizer restored) sharpness=12 gradients=exact loss=class-balanced BCE fn_weight=2 train_cases=active(2) device=mps default_g=0.65 a_init_g=0.4
+Held-out switch test (P and S read A's channel; P = A and not B, S = A and B): 128 episodes, 64 fully random solvable layouts x 2 active cases (10, 11). Train starts at stage=random. Start cases=0.945 (cases with every output right) balanced=0.973 (per output) (10=0.97 11=0.92).
+Step 1/2000 (ep 16)  stage=random  loss=0.205  train_bal=0.969  | held-out[random]: cases=0.945 bal=0.973 P=0.96 S=0.98 layouts=0.89 cov=0.264 lat=56.5 peak on>=0.295 off<=0.038  (10=0.97 11=0.92)  13.23s/step
+Step 10/2000 (ep 160)  stage=random  loss=0.202  train_bal=1.000  | held-out[random]: cases=0.898 bal=0.949 P=0.91 S=0.98 layouts=0.81 cov=0.274 lat=54.5 peak on>=0.355 off<=0.043  (10=0.97 11=0.83)  6.00s/step
+Step 20/2000 (ep 320)  stage=random  loss=0.213  train_bal=0.938  | held-out[random]: cases=0.867 bal=0.934 P=0.88 S=0.98 layouts=0.75 cov=0.282 lat=52.7 peak on>=0.372 off<=0.168  (10=0.97 11=0.77)  5.41s/step
+Step 30/2000 (ep 480)  stage=random  loss=0.205  train_bal=0.969  | held-out[random]: cases=0.953 bal=0.977 P=0.97 S=0.98 layouts=0.91 cov=0.266 lat=56.9 peak on>=0.266 off<=0.035  (10=0.97 11=0.94)  5.36s/step
+Step 40/2000 (ep 640)  stage=random  loss=0.203  train_bal=0.969  | held-out[random]: cases=0.898 bal=0.949 P=0.91 S=0.98 layouts=0.81 cov=0.275 lat=54.4 peak on>=0.365 off<=0.034  (10=0.97 11=0.83)  5.37s/step
+Step 50/2000 (ep 800)  stage=random  loss=0.206  train_bal=0.938  | held-out[random]: cases=0.898 bal=0.949 P=0.91 S=0.98 layouts=0.81 cov=0.280 lat=53.7 peak on>=0.366 off<=0.060  (10=0.97 11=0.83)  5.33s/step
+Step 60/2000 (ep 960)  stage=random  loss=0.204  train_bal=0.969  | held-out[random]: cases=0.930 bal=0.965 P=0.94 S=0.99 layouts=0.86 cov=0.277 lat=54.8 peak on>=0.357 off<=0.033  (10=0.98 11=0.88)  5.19s/step
+Step 70/2000 (ep 1120)  stage=random  loss=0.235  train_bal=0.969  | held-out[random]: cases=0.953 bal=0.977 P=0.96 S=0.99 layouts=0.91 cov=0.277 lat=55.2 peak on>=0.341 off<=0.033  (10=0.98 11=0.92)  5.09s/step
+Step 80/2000 (ep 1280)  stage=random  loss=0.206  train_bal=0.906  | held-out[random]: cases=0.883 bal=0.941 P=0.89 S=0.99 layouts=0.77 cov=0.286 lat=53.0 peak on>=0.365 off<=0.108  (10=0.98 11=0.78)  5.07s/step
+Step 90/2000 (ep 1440)  stage=random  loss=0.210  train_bal=0.906  | held-out[random]: cases=0.867 bal=0.934 P=0.88 S=0.99 layouts=0.73 cov=0.282 lat=53.6 peak on>=0.331 off<=0.074  (10=0.98 11=0.75)  5.03s/step
+Step 100/2000 (ep 1600)  stage=random  loss=0.207  train_bal=0.938  | held-out[random]: cases=0.914 bal=0.957 P=0.92 S=0.99 layouts=0.83 cov=0.278 lat=55.2 peak on>=0.246 off<=0.032  (10=0.98 11=0.84)  5.01s/step
+Step 110/2000 (ep 1760)  stage=random  loss=0.203  train_bal=0.969  | held-out[random]: cases=0.898 bal=0.949 P=0.91 S=0.99 layouts=0.80 cov=0.283 lat=54.2 peak on>=0.299 off<=0.053  (10=0.98 11=0.81)  4.97s/step
+Step 120/2000 (ep 1920)  stage=random  loss=0.202  train_bal=0.906  | held-out[random]: cases=0.953 bal=0.977 P=0.96 S=0.99 layouts=0.91 cov=0.275 lat=56.3 peak on>=0.215 off<=0.031  (10=0.98 11=0.92)  4.96s/step
+Step 130/2000 (ep 2080)  stage=random  loss=0.201  train_bal=0.969  | held-out[random]: cases=0.898 bal=0.949 P=0.91 S=0.99 layouts=0.80 cov=0.283 lat=53.6 peak on>=0.349 off<=0.073  (10=0.98 11=0.81)  5.00s/step
+Step 140/2000 (ep 2240)  stage=random  loss=0.202  train_bal=0.969  | held-out[random]: cases=0.961 bal=0.980 P=0.97 S=0.99 layouts=0.92 cov=0.273 lat=55.9 peak on>=0.290 off<=0.031  (10=0.98 11=0.94)  5.04s/step
+Step 150/2000 (ep 2400)  stage=random  loss=0.202  train_bal=0.969  | held-out[random]: cases=0.914 bal=0.957 P=0.92 S=0.99 layouts=0.83 cov=0.278 lat=54.2 peak on>=0.359 off<=0.046  (10=0.98 11=0.84)  5.03s/step
+Step 160/2000 (ep 2560)  stage=random  loss=0.200  train_bal=0.969  | held-out[random]: cases=0.898 bal=0.949 P=0.92 S=0.98 layouts=0.80 cov=0.278 lat=54.0 peak on>=0.356 off<=0.050  (10=0.95 11=0.84)  5.00s/step
+Step 170/2000 (ep 2720)  stage=random  loss=0.205  train_bal=1.000  | held-out[random]: cases=0.969 bal=0.984 P=0.98 S=0.99 layouts=0.94 cov=0.268 lat=57.2 peak on>=0.216 off<=0.031  (10=0.98 11=0.95)  4.98s/step
+Step 180/2000 (ep 2880)  stage=random  loss=0.206  train_bal=0.906  | held-out[random]: cases=0.852 bal=0.926 P=0.87 S=0.98 layouts=0.72 cov=0.285 lat=52.8 peak on>=0.355 off<=0.131  (10=0.97 11=0.73)  4.96s/step

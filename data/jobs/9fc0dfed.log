@@ -1,0 +1,15 @@
+Using device: mps
+Warm-starting WaveguideRouter from data/route_d626_gen1480_weights_only.pt
+Wave transistor 0be9: config + run CA (config_plus_run_ca_sink_resistive_v15_lean) layout=random grid=64x64 hidden=16 warmup=128 route=96 steps=500 batch=16 lr=0.0001 (warmup 0 steps, optimizer fresh) sharpness=12 gradients=exact loss=class-balanced BCE fn_weight=2 train_cases=active(2) device=mps default_g=0.65 a_init_g=0.4 lean=[no-run-θ,no-decay]
+Held-out switch test (P and S read A's channel; P = A and not B, S = A and B): 128 episodes, 64 fully random solvable layouts x 2 active cases (10, 11). Train starts at stage=random. Start cases=0.961 (cases with every output right) balanced=0.980 (per output) (10=0.98 11=0.94).
+Step 1/500 (ep 16)  stage=random  loss=0.019  train_bal=1.000  | held-out[random]: cases=0.930 bal=0.965 P=0.94 S=0.99 layouts=0.86 cov=0.294 lat=62.5 peak on>=0.007 off<=0.073  (10=1.00 11=0.86)  14.00s/step
+Step 10/500 (ep 160)  stage=random  loss=0.012  train_bal=1.000  | held-out[random]: cases=0.961 bal=0.980 P=0.97 S=0.99 layouts=0.92 cov=0.291 lat=63.7 peak on>=0.008 off<=0.056  (10=1.00 11=0.92)  5.89s/step
+Step 20/500 (ep 320)  stage=random  loss=0.021  train_bal=1.000  | held-out[random]: cases=0.906 bal=0.953 P=0.91 S=0.99 layouts=0.81 cov=0.299 lat=61.1 peak on>=0.010 off<=0.074  (10=1.00 11=0.81)  5.35s/step
+Step 30/500 (ep 480)  stage=random  loss=0.042  train_bal=0.969  | held-out[random]: cases=0.969 bal=0.984 P=0.98 S=0.99 layouts=0.94 cov=0.294 lat=65.2 peak on>=0.009 off<=0.040  (10=0.98 11=0.95)  5.18s/step
+Step 40/500 (ep 640)  stage=random  loss=0.036  train_bal=0.969  | held-out[random]: cases=0.914 bal=0.957 P=0.92 S=0.99 layouts=0.83 cov=0.305 lat=60.5 peak on>=0.011 off<=0.080  (10=1.00 11=0.83)  5.13s/step
+Step 50/500 (ep 800)  stage=random  loss=0.063  train_bal=0.969  | held-out[random]: cases=0.945 bal=0.973 P=0.95 S=0.99 layouts=0.89 cov=0.301 lat=62.4 peak on>=0.009 off<=0.057  (10=1.00 11=0.89)  5.13s/step
+Step 60/500 (ep 960)  stage=random  loss=0.063  train_bal=1.000  | held-out[random]: cases=0.977 bal=0.988 P=0.98 S=0.99 layouts=0.95 cov=0.300 lat=64.4 peak on>=0.008 off<=0.044  (10=1.00 11=0.95)  5.08s/step
+Step 70/500 (ep 1120)  stage=random  loss=0.011  train_bal=1.000  | held-out[random]: cases=0.922 bal=0.961 P=0.93 S=0.99 layouts=0.84 cov=0.309 lat=60.5 peak on>=0.009 off<=0.071  (10=1.00 11=0.84)  5.06s/step
+Step 80/500 (ep 1280)  stage=random  loss=0.046  train_bal=1.000  | held-out[random]: cases=0.984 bal=0.992 P=0.99 S=0.99 layouts=0.97 cov=0.298 lat=65.5 peak on>=0.008 off<=0.040  (10=1.00 11=0.97)  5.04s/step
+Step 90/500 (ep 1440)  stage=random  loss=0.070  train_bal=0.938  | held-out[random]: cases=0.930 bal=0.965 P=0.94 S=0.99 layouts=0.86 cov=0.306 lat=61.5 peak on>=0.013 off<=0.066  (10=1.00 11=0.86)  5.02s/step
+Step 100/500 (ep 1600)  stage=random  loss=0.094  train_bal=0.938  | held-out[random]: cases=0.992 bal=0.996 P=1.00 S=0.99 layouts=0.98 cov=0.296 lat=66.8 peak on>=0.009 off<=0.037  (10=1.00 11=0.98)  5.07s/step

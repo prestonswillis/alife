@@ -1,0 +1,4 @@
+June 2026 'self-organizing' organism
+frozen from commit 0af7a28 2026-06-02 self-organizing
+files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py, oriented_conv.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

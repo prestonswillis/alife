@@ -2,3 +2,10 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+
+# local and regenerable: kept out of git
+.claude/settings.local.json
+data/.cache/
+data/viewer.log
+data/.viewer_state.json
+dist/

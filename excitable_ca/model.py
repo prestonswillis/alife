@@ -68,7 +68,8 @@ class HiddenCA(nn.Module):
     Receives local observations [h(t), wave u] and applies:
       1. Fixed periodic Sobel-x and Sobel-y, concatenated with the cell's own value.
       2. Shared 1x1 MLP with no bias on any layer.
-      3. Residual update with a learned per-channel decay.
+      3. Leaky residual update with a learned per-channel decay α
+         (Mordvintsev / Variengien-style): h ← (1 − α) h + δ.
     """
 
     decay_init_alpha = 1e-3
@@ -81,15 +82,16 @@ class HiddenCA(nn.Module):
         residual_scale: float = 0.25,
         fire_rate: float = 1.0,
         zero_init_output: bool = True,
-        use_decay: bool = True,
+        use_decay: bool = True,  # kept for call-site compat; decay is always on
     ):
         super().__init__()
+        del use_decay  # always leaky
         self.n_in = int(n_in)
         self.hidden_dim = int(hidden_dim)
         self.mlp_dim = int(mlp_dim)
         self.residual_scale = float(residual_scale)
         self.fire_rate = float(fire_rate)
-        self.use_decay = bool(use_decay)
+        self.use_decay = True
 
         in_ch = self.hidden_dim + self.n_in
         self.perception = nn.Conv2d(3 * in_ch, self.mlp_dim, kernel_size=1, bias=False)
@@ -97,11 +99,6 @@ class HiddenCA(nn.Module):
         self.mlp2 = nn.Conv2d(self.mlp_dim, self.hidden_dim, kernel_size=1, bias=False)
         raw0 = float(torch.log(torch.expm1(torch.tensor(self.decay_init_alpha))))
         self.decay_raw = nn.Parameter(torch.full((1, self.hidden_dim, 1, 1), raw0))
-        if not self.use_decay:
-            # Ablation: decay was unused for accuracy; freeze α≈0 so h is pure residual.
-            with torch.no_grad():
-                self.decay_raw.fill_(-20.0)
-            self.decay_raw.requires_grad_(False)
 
         with torch.no_grad():
             nn.init.kaiming_normal_(self.perception.weight, nonlinearity="relu")
@@ -116,8 +113,6 @@ class HiddenCA(nn.Module):
 
     def channel_decay(self) -> torch.Tensor:
         """Per-channel alpha, shape (1, hidden_dim, 1, 1), in (0, 1)."""
-        if not self.use_decay:
-            return self.decay_raw.new_zeros((1, self.hidden_dim, 1, 1))
         return F.softplus(self.decay_raw).clamp(max=1.0 - 1e-4)
 
     def forward(
@@ -126,7 +121,7 @@ class HiddenCA(nn.Module):
         u_in: torch.Tensor,
         stochastic_mask: bool = False,
     ) -> torch.Tensor:
-        """One synchronous local update: h <- (1 - alpha) h + mask * delta."""
+        """One synchronous local update: h ← (1 − α) h + mask * δ."""
         x = torch.cat([h, u_in], dim=1)
         sobel_x, sobel_y = _sobel_kernels(x.device, x.dtype)
         perceived = torch.cat(
@@ -136,7 +131,7 @@ class HiddenCA(nn.Module):
         feat = F.silu(self.perception(perceived))
         feat = F.silu(self.mlp1(feat))
         delta = self.residual_scale * torch.tanh(self.mlp2(feat))
-        retained = h if not self.use_decay else (1.0 - self.channel_decay()) * h
+        retained = (1.0 - self.channel_decay()) * h
         if stochastic_mask and self.fire_rate < 1.0:
             B, _, H, W = h.shape
             mask = (torch.rand((B, 1, H, W), device=h.device) < self.fire_rate).to(h.dtype)

@@ -1,0 +1,11 @@
+Using device: mps
+Warm-starting WaveguideRouter from data/route_7fae_gen250_0.9922_cov0.250.pt
+Restored optimizer state from the checkpoint
+Wave transistor cfcb: config + run CA (config_plus_run_ca_sink_resistive_v14) layout=random grid=64x64 hidden=16 warmup=128 route=96 steps=2000 batch=16 lr=0.0001 (warmup 50 steps, optimizer restored) sharpness=12 gradients=exact loss=class-balanced BCE fn_weight=2 train_cases=active(2) device=mps default_g=0.65 a_init_g=0.4 shunt_k=0.25*sum_neigh(u) (conductance-based lateral inhibition, E_inh=0)
+Held-out switch test (P and S read A's channel; P = A and not B, S = A and B): 128 episodes, 64 fully random solvable layouts x 2 active cases (B = 0, 1). Train starts at stage=random. Start cases=0.922 (cases with every output right) balanced=0.961 (per output) (10=0.84 11=1.00).
+Step 1/2000 (ep 16)  stage=random  loss=0.007  train_bal=1.000  | held-out[random]: cases=0.922 bal=0.961 P=0.92 S=1.00 layouts=0.84 cov=0.169 lat=67.7 peak on>=0.005 off<=0.020  (10=0.84 11=1.00)  15.02s/step
+Step 10/2000 (ep 160)  stage=random  loss=0.213  train_bal=0.969  | held-out[random]: cases=0.938 bal=0.969 P=0.94 S=1.00 layouts=0.88 cov=0.172 lat=66.7 peak on>=0.011 off<=0.020  (10=0.88 11=1.00)  6.53s/step
+Step 20/2000 (ep 320)  stage=random  loss=0.039  train_bal=1.000  | held-out[random]: cases=0.992 bal=0.996 P=0.99 S=1.00 layouts=0.98 cov=0.186 lat=61.1 peak on>=0.073 off<=0.049  (10=1.00 11=0.98)  5.93s/step
+Step 30/2000 (ep 480)  stage=random  loss=0.011  train_bal=1.000  | held-out[random]: cases=1.000 bal=1.000 P=1.00 S=1.00 layouts=1.00 cov=0.190 lat=61.7 peak on>=0.071 off<=0.034  (10=1.00 11=1.00)  5.74s/step
+Step 40/2000 (ep 640)  stage=random  loss=0.007  train_bal=1.000  | held-out[random]: cases=1.000 bal=1.000 P=1.00 S=1.00 layouts=1.00 cov=0.190 lat=64.6 peak on>=0.048 off<=0.019  (10=1.00 11=1.00)  5.59s/step
+Step 50/2000 (ep 800)  stage=random  loss=0.009  train_bal=1.000  | held-out[random]: cases=1.000 bal=1.000 P=1.00 S=1.00 layouts=1.00 cov=0.197 lat=61.8 peak on>=0.075 off<=0.036  (10=1.00 11=1.00)  5.47s/step

@@ -1,0 +1,27 @@
+Using device: mps
+Wave transistor 12b1: smooth config + modulator (free_modulator_v8) layout=fixed grid=64x64 hidden=16 mod=8 warmup=128 route=96 steps=2000 batch=16 lr=0.0003 sharpness=12 gradients=surrogate beta=1 loss=class-balanced BCE device=mps
+Held-out transistor test (P = A and not B, sharp medium): 128 episodes, fixed layout. Start acc=0.500 bal=0.667 (00=1.00 10=1.00 01=0.00 11=0.00).
+Step 1/2000 (ep 16)  loss=1.330  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=34.0 peak on>=0.995 off<=0.992  (00=1.00 10=1.00 01=0.00 11=0.00)  11.58s/step
+Step 10/2000 (ep 160)  loss=1.330  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=34.0 peak on>=0.994 off<=0.992  (00=1.00 10=1.00 01=0.00 11=0.00)  4.80s/step
+Step 20/2000 (ep 320)  loss=1.328  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=33.0 peak on>=0.991 off<=0.991  (00=1.00 10=1.00 01=0.00 11=0.00)  4.37s/step
+Step 30/2000 (ep 480)  loss=1.318  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=33.0 peak on>=0.992 off<=0.984  (00=1.00 10=1.00 01=0.00 11=0.00)  4.23s/step
+Step 40/2000 (ep 640)  loss=1.336  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=30.0 peak on>=0.997 off<=0.996  (00=1.00 10=1.00 01=0.00 11=0.00)  4.24s/step
+Step 50/2000 (ep 800)  loss=1.352  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=26.0 peak on>=0.988 off<=1.000  (00=1.00 10=1.00 01=0.00 11=0.00)  4.27s/step
+Step 60/2000 (ep 960)  loss=1.342  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=28.0 peak on>=0.997 off<=0.996  (00=1.00 10=1.00 01=0.00 11=0.00)  4.28s/step
+Step 70/2000 (ep 1120)  loss=1.351  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=27.0 peak on>=0.989 off<=0.999  (00=1.00 10=1.00 01=0.00 11=0.00)  4.29s/step
+Step 80/2000 (ep 1280)  loss=1.343  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=28.0 peak on>=0.995 off<=0.994  (00=1.00 10=1.00 01=0.00 11=0.00)  4.28s/step
+Step 90/2000 (ep 1440)  loss=1.333  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=28.0 peak on>=0.989 off<=0.993  (00=1.00 10=1.00 01=0.00 11=0.00)  4.28s/step
+Step 100/2000 (ep 1600)  loss=1.351  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=1.000 lat=28.0 peak on>=0.987 off<=0.999  (00=1.00 10=1.00 01=0.00 11=0.00)  4.27s/step
+Step 110/2000 (ep 1760)  loss=1.335  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.996 lat=32.0 peak on>=0.992 off<=0.994  (00=1.00 10=1.00 01=0.00 11=0.00)  4.28s/step
+Step 120/2000 (ep 1920)  loss=3.337  train_bal=0.167  | held-out: bal=0.167 acc=0.250 layouts=0.00 cov=0.004 lat=0.0 peak on>=0.000 off<=0.994  (00=1.00 10=0.00 01=0.00 11=0.00)  4.28s/step
+Step 130/2000 (ep 2080)  loss=3.303  train_bal=0.167  | held-out: bal=0.167 acc=0.250 layouts=0.00 cov=0.004 lat=0.0 peak on>=0.000 off<=0.975  (00=1.00 10=0.00 01=0.00 11=0.00)  4.32s/step
+Step 140/2000 (ep 2240)  loss=1.333  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.858 lat=59.0 peak on>=1.000 off<=1.000  (00=1.00 10=1.00 01=0.00 11=0.00)  4.38s/step
+Step 150/2000 (ep 2400)  loss=1.334  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.870 lat=49.0 peak on>=0.991 off<=0.994  (00=1.00 10=1.00 01=0.00 11=0.00)  4.37s/step
+Step 160/2000 (ep 2560)  loss=1.351  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.856 lat=57.0 peak on>=1.000 off<=1.000  (00=1.00 10=1.00 01=0.00 11=0.00)  4.36s/step
+Step 170/2000 (ep 2720)  loss=3.349  train_bal=0.167  | held-out: bal=0.167 acc=0.250 layouts=0.00 cov=0.005 lat=0.0 peak on>=0.000 off<=0.994  (00=1.00 10=0.00 01=0.00 11=0.00)  4.41s/step
+Step 180/2000 (ep 2880)  loss=1.344  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.890 lat=59.0 peak on>=1.000 off<=0.997  (00=1.00 10=1.00 01=0.00 11=0.00)  4.41s/step
+Step 190/2000 (ep 3040)  loss=1.318  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.830 lat=59.0 peak on>=1.000 off<=0.988  (00=1.00 10=1.00 01=0.00 11=0.00)  4.41s/step
+Step 200/2000 (ep 3200)  loss=1.351  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.822 lat=59.0 peak on>=1.000 off<=1.000  (00=1.00 10=1.00 01=0.00 11=0.00)  4.40s/step
+Step 210/2000 (ep 3360)  loss=1.351  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.821 lat=59.0 peak on>=1.000 off<=1.000  (00=1.00 10=1.00 01=0.00 11=0.00)  4.40s/step
+Step 220/2000 (ep 3520)  loss=1.351  train_bal=0.667  | held-out: bal=0.667 acc=0.500 layouts=0.00 cov=0.823 lat=59.0 peak on>=1.000 off<=1.000  (00=1.00 10=1.00 01=0.00 11=0.00)  4.40s/step
+Step 230/2000 (ep 3680)  loss=3.351  train_bal=0.167  | held-out: bal=0.167 acc=0.250 layouts=0.00 cov=0.007 lat=0.0 peak on>=0.000 off<=1.000  (00=1.00 10=0.00 01=0.00 11=0.00)  4.39s/step

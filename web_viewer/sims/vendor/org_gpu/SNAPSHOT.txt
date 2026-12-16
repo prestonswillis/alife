@@ -1,0 +1,4 @@
+Dec 2025 GPU organism: a CPPN-written CNN shares energy and grows cells
+frozen from commit 7b2bef6 2025-12-08 better model
+files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

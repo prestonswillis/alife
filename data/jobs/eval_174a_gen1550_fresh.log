@@ -1,0 +1,13 @@
+route_174a_gen1550_0.9219_cov0.442.pt  seed=777  episodes=1024
+  cases fully right : 0.938 [0.921, 0.951]
+  case 10 (pass)    : 0.990 [0.977, 0.996]
+  case 11 (divert)  : 0.885 [0.854, 0.910]
+  layouts solved    : 0.875 [0.844, 0.901]
+  correct-port peak : min 0.020  5th pct 0.185  median 0.296
+  wrong-port peak   : max 0.182  95th pct 0.056  median 0.013
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 0.957 (n=  70)   case 11 0.833 (n=  48)
+     41-55: case 10 0.993 (n= 134)   case 11 0.850 (n= 147)
+     56-70: case 10 0.994 (n= 164)   case 11 0.904 (n= 198)
+     71-86: case 10 1.000 (n= 144)   case 11 0.916 (n= 119)
+  wrote /Users/preston/Desktop/Research/data/eval_174a_gen1550_fresh.json

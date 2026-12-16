@@ -1,0 +1,2983 @@
+Using device: mps
+Headless training mode (no matplotlib graphs)
+Starting CNN Evolution Training (cargo lattice)...
+Map: Four dests far  radius=10  4 dests at 90 degrees
+Train engine=es_hyperneat world=24 max_time=20 layouts=1
+Source=center (16, 16)  orbit_radius=8 steps/rev=4 (scaled on train world)
+Episode: no dest rotate (deposit ends episode); fitness = mean over dest starts [0, 2] (east/west): 50*deps − 0.1*meanRMSD (softmin gate=1); fresh world+hidden each dest start
+CPPN genome: HyperNEAT (no ES) · NEAT pop=32 · CPPN→CNN kernels · GPU eval
+Mean genetic distance 1.517, standard deviation 0.664
+HyperNEAT: new population of 32 from /Users/preston/Desktop/Research/data/library/fbacc23d.pt (1 founder + 31 mutants) run 7cfd
+New training job 7cfd from /Users/preston/Desktop/Research/data/library/fbacc23d.pt
+
+Starting HyperNEAT (CPPN→CNN) - 100 generations
+NEAT pop=32 · CPPN heads → CargoCNN kernels (GPU)
+Eval: world=24 ticks≤20 layouts=1 pads=[0, 2] (E/W) fixed_seed=42
+Using None worker processes (maxtasksperchild=8)
+
+Generation 1/100
+Evaluating population...
+Fixed layout seed(s) for all gens: [42]
+CNN 0: fitness = 24.179789  (deps=0.50 meanRMSD=8.202114)
+CNN 1: fitness = -0.971872  (deps=0.00 meanRMSD=9.718721)
+CNN 2: fitness = 11.754553  (deps=0.25 meanRMSD=7.454469)
+CNN 3: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 4: fitness = -0.960687  (deps=0.00 meanRMSD=9.606865)
+CNN 5: fitness = -0.830000  (deps=0.00 meanRMSD=8.300000)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -0.912214  (deps=0.00 meanRMSD=9.122142)
+CNN 8: fitness = -1.159779  (deps=0.00 meanRMSD=11.597788)
+CNN 9: fitness = -0.999476  (deps=0.00 meanRMSD=9.994759)
+CNN 10: fitness = -0.991042  (deps=0.00 meanRMSD=9.910420)
+CNN 11: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 12: fitness = -0.880085  (deps=0.00 meanRMSD=8.800850)
+CNN 13: fitness = -0.809359  (deps=0.00 meanRMSD=8.093592)
+CNN 14: fitness = -0.988076  (deps=0.00 meanRMSD=9.880756)
+CNN 15: fitness = -1.063150  (deps=0.00 meanRMSD=10.631503)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -0.858239  (deps=0.00 meanRMSD=8.582387)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = 11.684877  (deps=0.25 meanRMSD=8.151226)
+CNN 20: fitness = -1.007877  (deps=0.00 meanRMSD=10.078772)
+CNN 21: fitness = -0.851807  (deps=0.00 meanRMSD=8.518070)
+CNN 22: fitness = -0.757745  (deps=0.00 meanRMSD=7.577451)
+CNN 23: fitness = 11.744585  (deps=0.25 meanRMSD=7.554149)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -0.804340  (deps=0.00 meanRMSD=8.043404)
+CNN 27: fitness = -0.902500  (deps=0.00 meanRMSD=9.025005)
+CNN 28: fitness = 11.481241  (deps=0.25 meanRMSD=10.187591)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = -0.909619  (deps=0.00 meanRMSD=9.096186)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen1_36.666840.pt
+
+ ****** Running generation 0 ****** 
+
+Population's average fitness: 2.98460 stdev: 8.56394
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.364
+Mean genetic distance 0.292, standard deviation 0.130
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec
+
+Generation 2/100
+Evaluating population...
+CNN 0: fitness = 24.179789  (deps=0.50 meanRMSD=8.202114)
+CNN 1: fitness = 11.754553  (deps=0.25 meanRMSD=7.454469)
+CNN 2: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 3: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 4: fitness = 11.469772  (deps=0.25 meanRMSD=10.302279)
+CNN 5: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 6: fitness = -1.023715  (deps=0.00 meanRMSD=10.237150)
+CNN 7: fitness = -0.924017  (deps=0.00 meanRMSD=9.240172)
+CNN 8: fitness = -0.916233  (deps=0.00 meanRMSD=9.162333)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -0.980959  (deps=0.00 meanRMSD=9.809593)
+CNN 11: fitness = -1.005037  (deps=0.00 meanRMSD=10.050373)
+CNN 12: fitness = -0.843322  (deps=0.00 meanRMSD=8.433220)
+CNN 13: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 14: fitness = 11.555945  (deps=0.25 meanRMSD=9.440549)
+CNN 15: fitness = -1.018176  (deps=0.00 meanRMSD=10.181764)
+CNN 16: fitness = -1.064836  (deps=0.00 meanRMSD=10.648356)
+CNN 17: fitness = -1.036436  (deps=0.00 meanRMSD=10.364363)
+CNN 18: fitness = -0.796135  (deps=0.00 meanRMSD=7.961348)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = -1.113253  (deps=0.00 meanRMSD=11.132531)
+CNN 21: fitness = -0.955425  (deps=0.00 meanRMSD=9.554250)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -1.014075  (deps=0.00 meanRMSD=10.140748)
+CNN 25: fitness = 11.513081  (deps=0.25 meanRMSD=9.869192)
+CNN 26: fitness = 11.480086  (deps=0.25 meanRMSD=10.199140)
+CNN 27: fitness = -0.747674  (deps=0.00 meanRMSD=7.476739)
+CNN 28: fitness = -0.806705  (deps=0.00 meanRMSD=8.067052)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -0.861590  (deps=0.00 meanRMSD=8.615904)
+CNN 31: fitness = -1.005153  (deps=0.00 meanRMSD=10.051534)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen2_36.666840.pt
+
+ ****** Running generation 1 ****** 
+
+Population's average fitness: 3.34876 stdev: 8.65324
+Best fitness: 36.66684 - size: (6, 22) - species 3 - id 12
+Average adjusted fitness: 0.087
+Mean genetic distance 0.243, standard deviation 0.096
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 3/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.179789  (deps=0.50 meanRMSD=8.202114)
+CNN 1: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 2: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 3: fitness = 11.469772  (deps=0.25 meanRMSD=10.302279)
+CNN 4: fitness = -0.916233  (deps=0.00 meanRMSD=9.162333)
+CNN 5: fitness = -0.986089  (deps=0.00 meanRMSD=9.860887)
+CNN 6: fitness = -0.911487  (deps=0.00 meanRMSD=9.114866)
+CNN 7: fitness = -1.072918  (deps=0.00 meanRMSD=10.729175)
+CNN 8: fitness = 11.562824  (deps=0.25 meanRMSD=9.371763)
+CNN 9: fitness = -1.013022  (deps=0.00 meanRMSD=10.130225)
+CNN 10: fitness = -0.965698  (deps=0.00 meanRMSD=9.656980)
+CNN 11: fitness = -1.013492  (deps=0.00 meanRMSD=10.134923)
+CNN 12: fitness = -0.911831  (deps=0.00 meanRMSD=9.118310)
+CNN 13: fitness = -0.917311  (deps=0.00 meanRMSD=9.173106)
+CNN 14: fitness = -1.017862  (deps=0.00 meanRMSD=10.178618)
+CNN 15: fitness = -1.006602  (deps=0.00 meanRMSD=10.066016)
+CNN 16: fitness = -0.977039  (deps=0.00 meanRMSD=9.770388)
+CNN 17: fitness = -0.970144  (deps=0.00 meanRMSD=9.701436)
+CNN 18: fitness = -0.855851  (deps=0.00 meanRMSD=8.558513)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = -1.014776  (deps=0.00 meanRMSD=10.147763)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -0.980048  (deps=0.00 meanRMSD=9.800483)
+CNN 25: fitness = 11.649036  (deps=0.25 meanRMSD=8.509644)
+CNN 26: fitness = -0.806171  (deps=0.00 meanRMSD=8.061710)
+CNN 27: fitness = -1.031183  (deps=0.00 meanRMSD=10.311833)
+CNN 28: fitness = -0.966388  (deps=0.00 meanRMSD=9.663882)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -0.964146  (deps=0.00 meanRMSD=9.641459)
+CNN 31: fitness = -1.002494  (deps=0.00 meanRMSD=10.024938)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen3_36.666840.pt
+
+ ****** Running generation 2 ****** 
+
+Population's average fitness: 2.55877 stdev: 8.44293
+Best fitness: 36.66684 - size: (6, 22) - species 3 - id 12
+Average adjusted fitness: 0.068
+Mean genetic distance 0.262, standard deviation 0.116
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 4/100
+Evaluating population...
+CNN 0: fitness = 24.179789  (deps=0.50 meanRMSD=8.202114)
+CNN 1: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 2: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 3: fitness = -0.916233  (deps=0.00 meanRMSD=9.162333)
+CNN 4: fitness = -0.986089  (deps=0.00 meanRMSD=9.860887)
+CNN 5: fitness = 11.562824  (deps=0.25 meanRMSD=9.371763)
+CNN 6: fitness = -0.830025  (deps=0.00 meanRMSD=8.300250)
+CNN 7: fitness = -1.000944  (deps=0.00 meanRMSD=10.009436)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -0.736922  (deps=0.00 meanRMSD=7.369222)
+CNN 10: fitness = -0.813019  (deps=0.00 meanRMSD=8.130190)
+CNN 11: fitness = -0.785349  (deps=0.00 meanRMSD=7.853488)
+CNN 12: fitness = -0.824537  (deps=0.00 meanRMSD=8.245372)
+CNN 13: fitness = -0.936963  (deps=0.00 meanRMSD=9.369627)
+CNN 14: fitness = -0.827474  (deps=0.00 meanRMSD=8.274743)
+CNN 15: fitness = -1.019809  (deps=0.00 meanRMSD=10.198093)
+CNN 16: fitness = -0.934074  (deps=0.00 meanRMSD=9.340742)
+CNN 17: fitness = -1.014352  (deps=0.00 meanRMSD=10.143524)
+CNN 18: fitness = 11.501664  (deps=0.25 meanRMSD=9.983362)
+CNN 19: fitness = -0.686710  (deps=0.00 meanRMSD=6.867098)
+CNN 20: fitness = -0.984623  (deps=0.00 meanRMSD=9.846235)
+CNN 21: fitness = 11.616087  (deps=0.25 meanRMSD=8.839127)
+CNN 22: fitness = -0.989067  (deps=0.00 meanRMSD=9.890674)
+CNN 23: fitness = -0.864141  (deps=0.00 meanRMSD=8.641407)
+CNN 24: fitness = -0.839914  (deps=0.00 meanRMSD=8.399140)
+CNN 25: fitness = -1.485815  (deps=0.00 meanRMSD=14.858154)
+CNN 26: fitness = -1.471009  (deps=0.00 meanRMSD=14.710085)
+CNN 27: fitness = 11.432465  (deps=0.25 meanRMSD=10.675351)
+CNN 28: fitness = -1.094646  (deps=0.00 meanRMSD=10.946459)
+CNN 29: fitness = 11.703078  (deps=0.25 meanRMSD=7.969217)
+CNN 30: fitness = -0.941848  (deps=0.00 meanRMSD=9.418479)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen4_36.666840.pt
+
+ ****** Running generation 3 ****** 
+
+Population's average fitness: 3.35413 stdev: 8.65363
+Best fitness: 36.66684 - size: (6, 22) - species 3 - id 12
+Average adjusted fitness: 0.087
+Mean genetic distance 0.279, standard deviation 0.130
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 5/100
+Evaluating population...
+CNN 0: fitness = 24.179789  (deps=0.50 meanRMSD=8.202114)
+CNN 1: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 2: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 3: fitness = -0.916233  (deps=0.00 meanRMSD=9.162333)
+CNN 4: fitness = -0.986089  (deps=0.00 meanRMSD=9.860887)
+CNN 5: fitness = 11.562824  (deps=0.25 meanRMSD=9.371763)
+CNN 6: fitness = -0.982111  (deps=0.00 meanRMSD=9.821114)
+CNN 7: fitness = -0.831816  (deps=0.00 meanRMSD=8.318157)
+CNN 8: fitness = -0.982849  (deps=0.00 meanRMSD=9.828485)
+CNN 9: fitness = -0.926588  (deps=0.00 meanRMSD=9.265883)
+CNN 10: fitness = -1.056429  (deps=0.00 meanRMSD=10.564291)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -0.983617  (deps=0.00 meanRMSD=9.836167)
+CNN 13: fitness = -0.744489  (deps=0.00 meanRMSD=7.444886)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 18: fitness = -0.771669  (deps=0.00 meanRMSD=7.716695)
+CNN 19: fitness = -1.007289  (deps=0.00 meanRMSD=10.072891)
+CNN 20: fitness = 11.594589  (deps=0.25 meanRMSD=9.054110)
+CNN 21: fitness = -0.801588  (deps=0.00 meanRMSD=8.015879)
+CNN 22: fitness = -0.793534  (deps=0.00 meanRMSD=7.935341)
+CNN 23: fitness = -1.073767  (deps=0.00 meanRMSD=10.737667)
+CNN 24: fitness = -0.939924  (deps=0.00 meanRMSD=9.399242)
+CNN 25: fitness = 11.257768  (deps=0.25 meanRMSD=12.422321)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = 24.171006  (deps=0.50 meanRMSD=8.289943)
+CNN 28: fitness = 11.606958  (deps=0.25 meanRMSD=8.930421)
+CNN 29: fitness = -1.053375  (deps=0.00 meanRMSD=10.533747)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen5_36.666840.pt
+
+ ****** Running generation 4 ****** 
+
+Population's average fitness: 3.74505 stdev: 9.27344
+Best fitness: 36.66684 - size: (6, 22) - species 3 - id 12
+Average adjusted fitness: 0.083
+Mean genetic distance 0.258, standard deviation 0.121
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 6/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.179789  (deps=0.50 meanRMSD=8.202114)
+CNN 1: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 2: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 3: fitness = -0.916233  (deps=0.00 meanRMSD=9.162333)
+CNN 4: fitness = -0.986089  (deps=0.00 meanRMSD=9.860887)
+CNN 5: fitness = 11.562824  (deps=0.25 meanRMSD=9.371763)
+CNN 6: fitness = -0.939717  (deps=0.00 meanRMSD=9.397168)
+CNN 7: fitness = -0.968951  (deps=0.00 meanRMSD=9.689513)
+CNN 8: fitness = -1.036530  (deps=0.00 meanRMSD=10.365304)
+CNN 9: fitness = -0.936868  (deps=0.00 meanRMSD=9.368675)
+CNN 10: fitness = -0.911828  (deps=0.00 meanRMSD=9.118280)
+CNN 11: fitness = -1.193964  (deps=0.00 meanRMSD=11.939643)
+CNN 12: fitness = 11.445426  (deps=0.25 meanRMSD=10.545743)
+CNN 13: fitness = -1.034669  (deps=0.00 meanRMSD=10.346686)
+CNN 14: fitness = 11.628751  (deps=0.25 meanRMSD=8.712491)
+CNN 15: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -0.766556  (deps=0.00 meanRMSD=7.665560)
+CNN 18: fitness = 11.573365  (deps=0.25 meanRMSD=9.266347)
+CNN 19: fitness = -1.002506  (deps=0.00 meanRMSD=10.025062)
+CNN 20: fitness = -0.898253  (deps=0.00 meanRMSD=8.982531)
+CNN 21: fitness = -0.912704  (deps=0.00 meanRMSD=9.127037)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -0.881184  (deps=0.00 meanRMSD=8.811844)
+CNN 24: fitness = -0.761767  (deps=0.00 meanRMSD=7.617675)
+CNN 25: fitness = 24.113795  (deps=0.50 meanRMSD=8.862053)
+CNN 26: fitness = -1.044352  (deps=0.00 meanRMSD=10.443519)
+CNN 27: fitness = 24.184909  (deps=0.50 meanRMSD=8.150911)
+CNN 28: fitness = 11.674442  (deps=0.25 meanRMSD=8.255575)
+CNN 29: fitness = -0.855816  (deps=0.00 meanRMSD=8.558161)
+CNN 30: fitness = 24.187590  (deps=0.50 meanRMSD=8.124104)
+CNN 31: fitness = -0.792126  (deps=0.00 meanRMSD=7.921260)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen6_36.666840.pt
+
+ ****** Running generation 5 ****** 
+
+Population's average fitness: 5.71971 stdev: 10.39617
+Best fitness: 36.66684 - size: (6, 22) - species 3 - id 12
+Average adjusted fitness: 0.152
+Mean genetic distance 0.353, standard deviation 0.151
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 7/100
+Evaluating population...
+CNN 0: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 1: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 2: fitness = -0.916233  (deps=0.00 meanRMSD=9.162333)
+CNN 3: fitness = 11.562824  (deps=0.25 meanRMSD=9.371763)
+CNN 4: fitness = 11.628751  (deps=0.25 meanRMSD=8.712491)
+CNN 5: fitness = 24.187590  (deps=0.50 meanRMSD=8.124104)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = 24.180636  (deps=0.50 meanRMSD=8.193640)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -1.229915  (deps=0.00 meanRMSD=12.299152)
+CNN 10: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 11: fitness = -1.050793  (deps=0.00 meanRMSD=10.507927)
+CNN 12: fitness = -1.035104  (deps=0.00 meanRMSD=10.351035)
+CNN 13: fitness = -1.055596  (deps=0.00 meanRMSD=10.555959)
+CNN 14: fitness = 11.606330  (deps=0.25 meanRMSD=8.936703)
+CNN 15: fitness = -0.993428  (deps=0.00 meanRMSD=9.934278)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = 11.586847  (deps=0.25 meanRMSD=9.131528)
+CNN 18: fitness = -0.786806  (deps=0.00 meanRMSD=7.868059)
+CNN 19: fitness = -0.931801  (deps=0.00 meanRMSD=9.318012)
+CNN 20: fitness = -0.984058  (deps=0.00 meanRMSD=9.840579)
+CNN 21: fitness = -0.986497  (deps=0.00 meanRMSD=9.864967)
+CNN 22: fitness = -1.401732  (deps=0.00 meanRMSD=14.017324)
+CNN 23: fitness = 11.625991  (deps=0.25 meanRMSD=8.740085)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -0.988192  (deps=0.00 meanRMSD=9.881923)
+CNN 27: fitness = -0.817850  (deps=0.00 meanRMSD=8.178498)
+CNN 28: fitness = -0.917303  (deps=0.00 meanRMSD=9.173027)
+CNN 29: fitness = -1.019022  (deps=0.00 meanRMSD=10.190217)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen7_36.666840.pt
+
+ ****** Running generation 6 ****** 
+
+Population's average fitness: 5.68595 stdev: 10.42782
+Best fitness: 36.66684 - size: (6, 22) - species 3 - id 12
+Average adjusted fitness: 0.180
+Mean genetic distance 0.423, standard deviation 0.190
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 8/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 11.653134  (deps=0.25 meanRMSD=8.468662)
+CNN 1: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 2: fitness = 11.628751  (deps=0.25 meanRMSD=8.712491)
+CNN 3: fitness = 24.180636  (deps=0.50 meanRMSD=8.193640)
+CNN 4: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 5: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 6: fitness = 11.539529  (deps=0.25 meanRMSD=9.604710)
+CNN 7: fitness = -0.914030  (deps=0.00 meanRMSD=9.140303)
+CNN 8: fitness = 23.916695  (deps=0.50 meanRMSD=10.833048)
+CNN 9: fitness = -0.953011  (deps=0.00 meanRMSD=9.530112)
+CNN 10: fitness = -0.733372  (deps=0.00 meanRMSD=7.333718)
+CNN 11: fitness = -0.804944  (deps=0.00 meanRMSD=8.049441)
+CNN 12: fitness = -1.229744  (deps=0.00 meanRMSD=12.297440)
+CNN 13: fitness = 24.094902  (deps=0.50 meanRMSD=9.050976)
+CNN 14: fitness = -0.787068  (deps=0.00 meanRMSD=7.870676)
+CNN 15: fitness = -0.987257  (deps=0.00 meanRMSD=9.872566)
+CNN 16: fitness = 11.760082  (deps=0.25 meanRMSD=7.399179)
+CNN 17: fitness = -1.071307  (deps=0.00 meanRMSD=10.713070)
+CNN 18: fitness = -0.955993  (deps=0.00 meanRMSD=9.559931)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 21: fitness = -0.787862  (deps=0.00 meanRMSD=7.878621)
+CNN 22: fitness = -0.798298  (deps=0.00 meanRMSD=7.982982)
+CNN 23: fitness = -1.000623  (deps=0.00 meanRMSD=10.006234)
+CNN 24: fitness = -0.940943  (deps=0.00 meanRMSD=9.409425)
+CNN 25: fitness = 11.402197  (deps=0.25 meanRMSD=10.978026)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = -0.897156  (deps=0.00 meanRMSD=8.971555)
+CNN 29: fitness = -0.904643  (deps=0.00 meanRMSD=9.046433)
+CNN 30: fitness = -0.839153  (deps=0.00 meanRMSD=8.391535)
+CNN 31: fitness = -0.997785  (deps=0.00 meanRMSD=9.977850)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen8_36.666840.pt
+
+ ****** Running generation 7 ****** 
+
+Population's average fitness: 6.89822 stdev: 11.18217
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.223
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/neat/genome.py:298: RuntimeWarning: Innovation number collision: innovation 55 assigned to both (9, 21) and (9, 1). Treating as disjoint genes.
+  warnings.warn(
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/site-packages/neat/genome.py:298: RuntimeWarning: Innovation number collision: innovation 55 assigned to both (9, 1) and (9, 21). Treating as disjoint genes.
+  warnings.warn(
+Mean genetic distance 0.491, standard deviation 0.178
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.004 sec (0.003 average)
+
+Generation 9/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 2: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 3: fitness = 24.094902  (deps=0.50 meanRMSD=9.050976)
+CNN 4: fitness = -0.787068  (deps=0.00 meanRMSD=7.870676)
+CNN 5: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 6: fitness = -1.131817  (deps=0.00 meanRMSD=11.318173)
+CNN 7: fitness = -1.134186  (deps=0.00 meanRMSD=11.341860)
+CNN 8: fitness = -0.980587  (deps=0.00 meanRMSD=9.805867)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -0.711724  (deps=0.00 meanRMSD=7.117241)
+CNN 11: fitness = -1.011142  (deps=0.00 meanRMSD=10.111419)
+CNN 12: fitness = 11.518877  (deps=0.25 meanRMSD=9.811228)
+CNN 13: fitness = -0.991407  (deps=0.00 meanRMSD=9.914068)
+CNN 14: fitness = -0.978746  (deps=0.00 meanRMSD=9.787462)
+CNN 15: fitness = -0.904800  (deps=0.00 meanRMSD=9.047996)
+CNN 16: fitness = -0.831106  (deps=0.00 meanRMSD=8.311064)
+CNN 17: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 18: fitness = 11.588736  (deps=0.25 meanRMSD=9.112638)
+CNN 19: fitness = -0.943095  (deps=0.00 meanRMSD=9.430954)
+CNN 20: fitness = -0.810537  (deps=0.00 meanRMSD=8.105367)
+CNN 21: fitness = -0.815589  (deps=0.00 meanRMSD=8.155887)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -0.859102  (deps=0.00 meanRMSD=8.591025)
+CNN 24: fitness = -1.003000  (deps=0.00 meanRMSD=10.029997)
+CNN 25: fitness = 24.154420  (deps=0.50 meanRMSD=8.455798)
+CNN 26: fitness = -1.037633  (deps=0.00 meanRMSD=10.376326)
+CNN 27: fitness = 11.228144  (deps=0.25 meanRMSD=12.718563)
+CNN 28: fitness = 11.332253  (deps=0.25 meanRMSD=11.677467)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -0.894275  (deps=0.00 meanRMSD=8.942750)
+CNN 31: fitness = -0.812370  (deps=0.00 meanRMSD=8.123699)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen9_36.666840.pt
+
+ ****** Running generation 8 ****** 
+
+Population's average fitness: 5.70154 stdev: 10.84198
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.175
+Mean genetic distance 0.470, standard deviation 0.206
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 10/100
+Evaluating population...
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 2: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 3: fitness = 24.094902  (deps=0.50 meanRMSD=9.050976)
+CNN 4: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 5: fitness = 11.228144  (deps=0.25 meanRMSD=12.718563)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = 11.232924  (deps=0.25 meanRMSD=12.670758)
+CNN 8: fitness = -1.303428  (deps=0.00 meanRMSD=13.034282)
+CNN 9: fitness = 11.435128  (deps=0.25 meanRMSD=10.648721)
+CNN 10: fitness = 11.234575  (deps=0.25 meanRMSD=12.654254)
+CNN 11: fitness = -1.074819  (deps=0.00 meanRMSD=10.748189)
+CNN 12: fitness = -1.003685  (deps=0.00 meanRMSD=10.036852)
+CNN 13: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 14: fitness = -0.743597  (deps=0.00 meanRMSD=7.435966)
+CNN 15: fitness = -0.869900  (deps=0.00 meanRMSD=8.699003)
+CNN 16: fitness = -0.979710  (deps=0.00 meanRMSD=9.797098)
+CNN 17: fitness = -0.723906  (deps=0.00 meanRMSD=7.239064)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = 11.376818  (deps=0.25 meanRMSD=11.231819)
+CNN 21: fitness = 11.634263  (deps=0.25 meanRMSD=8.657367)
+CNN 22: fitness = -0.915165  (deps=0.00 meanRMSD=9.151653)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = 11.601420  (deps=0.25 meanRMSD=8.985801)
+CNN 26: fitness = -0.986483  (deps=0.00 meanRMSD=9.864831)
+CNN 27: fitness = -0.782843  (deps=0.00 meanRMSD=7.828426)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = 11.524915  (deps=0.25 meanRMSD=9.750847)
+CNN 30: fitness = 11.320747  (deps=0.25 meanRMSD=11.792526)
+CNN 31: fitness = -0.996247  (deps=0.00 meanRMSD=9.962471)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen10_36.666840.pt
+
+ ****** Running generation 9 ****** 
+
+Population's average fitness: 6.82732 stdev: 10.26575
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.217
+Mean genetic distance 0.390, standard deviation 0.181
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 11/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 2: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 3: fitness = 24.094902  (deps=0.50 meanRMSD=9.050976)
+CNN 4: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 5: fitness = 11.524915  (deps=0.25 meanRMSD=9.750847)
+CNN 6: fitness = -1.003514  (deps=0.00 meanRMSD=10.035137)
+CNN 7: fitness = -0.985873  (deps=0.00 meanRMSD=9.858728)
+CNN 8: fitness = -0.801912  (deps=0.00 meanRMSD=8.019118)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -1.049738  (deps=0.00 meanRMSD=10.497379)
+CNN 11: fitness = -1.176058  (deps=0.00 meanRMSD=11.760575)
+CNN 12: fitness = -0.902868  (deps=0.00 meanRMSD=9.028683)
+CNN 13: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = 11.406330  (deps=0.25 meanRMSD=10.936701)
+CNN 16: fitness = -1.078061  (deps=0.00 meanRMSD=10.780610)
+CNN 17: fitness = -0.789454  (deps=0.00 meanRMSD=7.894543)
+CNN 18: fitness = -0.910379  (deps=0.00 meanRMSD=9.103787)
+CNN 19: fitness = -1.023983  (deps=0.00 meanRMSD=10.239834)
+CNN 20: fitness = -1.006614  (deps=0.00 meanRMSD=10.066143)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -0.956842  (deps=0.00 meanRMSD=9.568417)
+CNN 23: fitness = -1.082688  (deps=0.00 meanRMSD=10.826882)
+CNN 24: fitness = -0.972559  (deps=0.00 meanRMSD=9.725589)
+CNN 25: fitness = -1.081266  (deps=0.00 meanRMSD=10.812657)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = -0.882540  (deps=0.00 meanRMSD=8.825403)
+CNN 28: fitness = -0.970756  (deps=0.00 meanRMSD=9.707562)
+CNN 29: fitness = -1.059543  (deps=0.00 meanRMSD=10.595430)
+CNN 30: fitness = -0.945555  (deps=0.00 meanRMSD=9.455552)
+CNN 31: fitness = -0.962474  (deps=0.00 meanRMSD=9.624737)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen11_36.666840.pt
+
+ ****** Running generation 10 ****** 
+
+Population's average fitness: 4.11105 stdev: 10.34384
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.141
+Mean genetic distance 0.376, standard deviation 0.209
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 12/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 2: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 3: fitness = 24.094902  (deps=0.50 meanRMSD=9.050976)
+CNN 4: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 5: fitness = 11.524915  (deps=0.25 meanRMSD=9.750847)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -1.103941  (deps=0.00 meanRMSD=11.039413)
+CNN 8: fitness = -1.063987  (deps=0.00 meanRMSD=10.639867)
+CNN 9: fitness = -1.018931  (deps=0.00 meanRMSD=10.189312)
+CNN 10: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 11: fitness = -1.371293  (deps=0.00 meanRMSD=13.712926)
+CNN 12: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 13: fitness = -0.979528  (deps=0.00 meanRMSD=9.795278)
+CNN 14: fitness = -1.111124  (deps=0.00 meanRMSD=11.111243)
+CNN 15: fitness = -0.877614  (deps=0.00 meanRMSD=8.776139)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -0.868351  (deps=0.00 meanRMSD=8.683512)
+CNN 18: fitness = -0.922999  (deps=0.00 meanRMSD=9.229994)
+CNN 19: fitness = 11.759500  (deps=0.25 meanRMSD=7.404996)
+CNN 20: fitness = -0.889496  (deps=0.00 meanRMSD=8.894960)
+CNN 21: fitness = -1.027106  (deps=0.00 meanRMSD=10.271062)
+CNN 22: fitness = 11.697300  (deps=0.25 meanRMSD=8.027003)
+CNN 23: fitness = -0.770673  (deps=0.00 meanRMSD=7.706735)
+CNN 24: fitness = -1.094873  (deps=0.00 meanRMSD=10.948726)
+CNN 25: fitness = -1.246935  (deps=0.00 meanRMSD=12.469349)
+CNN 26: fitness = -0.751823  (deps=0.00 meanRMSD=7.518229)
+CNN 27: fitness = 11.464084  (deps=0.25 meanRMSD=10.359157)
+CNN 28: fitness = -1.247543  (deps=0.00 meanRMSD=12.475430)
+CNN 29: fitness = -0.916621  (deps=0.00 meanRMSD=9.166206)
+CNN 30: fitness = 24.172871  (deps=0.50 meanRMSD=8.271290)
+CNN 31: fitness = -0.959565  (deps=0.00 meanRMSD=9.595646)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen12_36.666840.pt
+
+ ****** Running generation 11 ****** 
+
+Population's average fitness: 5.67692 stdev: 10.88663
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.179
+Mean genetic distance 0.362, standard deviation 0.151
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 13/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 2: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 3: fitness = 24.094902  (deps=0.50 meanRMSD=9.050976)
+CNN 4: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 5: fitness = 11.524915  (deps=0.25 meanRMSD=9.750847)
+CNN 6: fitness = -0.921877  (deps=0.00 meanRMSD=9.218767)
+CNN 7: fitness = -0.971641  (deps=0.00 meanRMSD=9.716412)
+CNN 8: fitness = -1.043952  (deps=0.00 meanRMSD=10.439523)
+CNN 9: fitness = -1.001621  (deps=0.00 meanRMSD=10.016209)
+CNN 10: fitness = -0.787971  (deps=0.00 meanRMSD=7.879709)
+CNN 11: fitness = 11.673050  (deps=0.25 meanRMSD=8.269504)
+CNN 12: fitness = -0.890518  (deps=0.00 meanRMSD=8.905182)
+CNN 13: fitness = -0.997638  (deps=0.00 meanRMSD=9.976385)
+CNN 14: fitness = -0.866722  (deps=0.00 meanRMSD=8.667222)
+CNN 15: fitness = 11.747306  (deps=0.25 meanRMSD=7.526941)
+CNN 16: fitness = 11.765986  (deps=0.25 meanRMSD=7.340137)
+CNN 17: fitness = -0.827443  (deps=0.00 meanRMSD=8.274429)
+CNN 18: fitness = -0.854228  (deps=0.00 meanRMSD=8.542276)
+CNN 19: fitness = -0.854308  (deps=0.00 meanRMSD=8.543084)
+CNN 20: fitness = -0.903788  (deps=0.00 meanRMSD=9.037877)
+CNN 21: fitness = -1.011954  (deps=0.00 meanRMSD=10.119539)
+CNN 22: fitness = -0.870504  (deps=0.00 meanRMSD=8.705040)
+CNN 23: fitness = 11.559233  (deps=0.25 meanRMSD=9.407665)
+CNN 24: fitness = -1.017526  (deps=0.00 meanRMSD=10.175265)
+CNN 25: fitness = -1.038872  (deps=0.00 meanRMSD=10.388724)
+CNN 26: fitness = -1.142030  (deps=0.00 meanRMSD=11.420304)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = 11.534469  (deps=0.25 meanRMSD=9.655310)
+CNN 29: fitness = -0.968812  (deps=0.00 meanRMSD=9.688123)
+CNN 30: fitness = -0.998248  (deps=0.00 meanRMSD=9.982481)
+CNN 31: fitness = 11.443807  (deps=0.25 meanRMSD=10.561926)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen13_36.666840.pt
+
+ ****** Running generation 12 ****** 
+
+Population's average fitness: 6.11075 stdev: 10.37369
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.190
+Mean genetic distance 0.328, standard deviation 0.145
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 14/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.149400  (deps=0.50 meanRMSD=8.505995)
+CNN 2: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 3: fitness = 24.094902  (deps=0.50 meanRMSD=9.050976)
+CNN 4: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 5: fitness = 11.673050  (deps=0.25 meanRMSD=8.269504)
+CNN 6: fitness = -1.001247  (deps=0.00 meanRMSD=10.012469)
+CNN 7: fitness = 11.513132  (deps=0.25 meanRMSD=9.868684)
+CNN 8: fitness = -0.920395  (deps=0.00 meanRMSD=9.203948)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 11: fitness = -0.985346  (deps=0.00 meanRMSD=9.853462)
+CNN 12: fitness = -0.995963  (deps=0.00 meanRMSD=9.959627)
+CNN 13: fitness = -0.918835  (deps=0.00 meanRMSD=9.188347)
+CNN 14: fitness = -1.036995  (deps=0.00 meanRMSD=10.369946)
+CNN 15: fitness = -0.821731  (deps=0.00 meanRMSD=8.217315)
+CNN 16: fitness = 11.706085  (deps=0.25 meanRMSD=7.939151)
+CNN 17: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 18: fitness = 24.192333  (deps=0.50 meanRMSD=8.076667)
+CNN 19: fitness = -0.852209  (deps=0.00 meanRMSD=8.522089)
+CNN 20: fitness = -0.934432  (deps=0.00 meanRMSD=9.344321)
+CNN 21: fitness = 11.594610  (deps=0.25 meanRMSD=9.053898)
+CNN 22: fitness = -1.001247  (deps=0.00 meanRMSD=10.012469)
+CNN 23: fitness = -0.892646  (deps=0.00 meanRMSD=8.926462)
+CNN 24: fitness = -0.804390  (deps=0.00 meanRMSD=8.043904)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -0.964657  (deps=0.00 meanRMSD=9.646566)
+CNN 27: fitness = -0.969294  (deps=0.00 meanRMSD=9.692945)
+CNN 28: fitness = -0.989898  (deps=0.00 meanRMSD=9.898977)
+CNN 29: fitness = -0.884104  (deps=0.00 meanRMSD=8.841039)
+CNN 30: fitness = -1.002369  (deps=0.00 meanRMSD=10.023691)
+CNN 31: fitness = -0.843402  (deps=0.00 meanRMSD=8.434025)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen14_36.666840.pt
+
+ ****** Running generation 13 ****** 
+
+Population's average fitness: 6.50999 stdev: 11.25116
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.199
+Mean genetic distance 0.385, standard deviation 0.149
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 15/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 11.673050  (deps=0.25 meanRMSD=8.269504)
+CNN 4: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 5: fitness = 24.192333  (deps=0.50 meanRMSD=8.076667)
+CNN 6: fitness = 11.689208  (deps=0.25 meanRMSD=8.107925)
+CNN 7: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 8: fitness = 11.509171  (deps=0.25 meanRMSD=9.908289)
+CNN 9: fitness = -0.783885  (deps=0.00 meanRMSD=7.838851)
+CNN 10: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 11: fitness = 11.559211  (deps=0.25 meanRMSD=9.407895)
+CNN 12: fitness = -0.941792  (deps=0.00 meanRMSD=9.417924)
+CNN 13: fitness = -1.485815  (deps=0.00 meanRMSD=14.858154)
+CNN 14: fitness = -0.975868  (deps=0.00 meanRMSD=9.758681)
+CNN 15: fitness = -0.772071  (deps=0.00 meanRMSD=7.720714)
+CNN 16: fitness = 11.621193  (deps=0.25 meanRMSD=8.788070)
+CNN 17: fitness = -0.972882  (deps=0.00 meanRMSD=9.728822)
+CNN 18: fitness = 11.623071  (deps=0.25 meanRMSD=8.769288)
+CNN 19: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 20: fitness = -0.831950  (deps=0.00 meanRMSD=8.319495)
+CNN 21: fitness = -1.003069  (deps=0.00 meanRMSD=10.030689)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.076438  (deps=0.00 meanRMSD=10.764379)
+CNN 24: fitness = -0.985623  (deps=0.00 meanRMSD=9.856231)
+CNN 25: fitness = -0.975156  (deps=0.00 meanRMSD=9.751565)
+CNN 26: fitness = -0.750096  (deps=0.00 meanRMSD=7.500956)
+CNN 27: fitness = -1.172043  (deps=0.00 meanRMSD=11.720429)
+CNN 28: fitness = -0.936061  (deps=0.00 meanRMSD=9.360613)
+CNN 29: fitness = -0.967058  (deps=0.00 meanRMSD=9.670585)
+CNN 30: fitness = 11.574300  (deps=0.25 meanRMSD=9.257003)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen15_36.666840.pt
+
+ ****** Running generation 14 ****** 
+
+Population's average fitness: 7.28273 stdev: 10.71441
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.236
+Mean genetic distance 0.386, standard deviation 0.157
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 16/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 4: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 5: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 6: fitness = -1.005219  (deps=0.00 meanRMSD=10.052193)
+CNN 7: fitness = -0.978653  (deps=0.00 meanRMSD=9.786527)
+CNN 8: fitness = -0.863249  (deps=0.00 meanRMSD=8.632494)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -0.996418  (deps=0.00 meanRMSD=9.964180)
+CNN 11: fitness = -1.013259  (deps=0.00 meanRMSD=10.132595)
+CNN 12: fitness = -1.002613  (deps=0.00 meanRMSD=10.026134)
+CNN 13: fitness = 11.402021  (deps=0.25 meanRMSD=10.979785)
+CNN 14: fitness = -1.133945  (deps=0.00 meanRMSD=11.339455)
+CNN 15: fitness = -0.944721  (deps=0.00 meanRMSD=9.447214)
+CNN 16: fitness = -0.778288  (deps=0.00 meanRMSD=7.782879)
+CNN 17: fitness = 11.776885  (deps=0.25 meanRMSD=7.231149)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = 11.680829  (deps=0.25 meanRMSD=8.191708)
+CNN 20: fitness = -0.853934  (deps=0.00 meanRMSD=8.539344)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -0.861405  (deps=0.00 meanRMSD=8.614046)
+CNN 23: fitness = 11.699772  (deps=0.25 meanRMSD=8.002284)
+CNN 24: fitness = -1.018201  (deps=0.00 meanRMSD=10.182012)
+CNN 25: fitness = -0.959108  (deps=0.00 meanRMSD=9.591084)
+CNN 26: fitness = -0.839065  (deps=0.00 meanRMSD=8.390651)
+CNN 27: fitness = -1.000692  (deps=0.00 meanRMSD=10.006919)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = -1.095978  (deps=0.00 meanRMSD=10.959778)
+CNN 30: fitness = 24.122455  (deps=0.50 meanRMSD=8.775451)
+CNN 31: fitness = -1.018392  (deps=0.00 meanRMSD=10.183924)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen16_36.666840.pt
+
+ ****** Running generation 15 ****** 
+
+Population's average fitness: 6.11108 stdev: 10.85912
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.193
+Mean genetic distance 0.421, standard deviation 0.169
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 17/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 4: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 5: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 6: fitness = -0.974170  (deps=0.00 meanRMSD=9.741695)
+CNN 7: fitness = -0.952038  (deps=0.00 meanRMSD=9.520384)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -0.757269  (deps=0.00 meanRMSD=7.572691)
+CNN 10: fitness = -1.073269  (deps=0.00 meanRMSD=10.732694)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -0.989791  (deps=0.00 meanRMSD=9.897907)
+CNN 13: fitness = 24.131109  (deps=0.50 meanRMSD=8.688905)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -0.852277  (deps=0.00 meanRMSD=8.522767)
+CNN 16: fitness = -0.824115  (deps=0.00 meanRMSD=8.241145)
+CNN 17: fitness = -0.735195  (deps=0.00 meanRMSD=7.351952)
+CNN 18: fitness = -0.992774  (deps=0.00 meanRMSD=9.927738)
+CNN 19: fitness = -0.658084  (deps=0.00 meanRMSD=6.580841)
+CNN 20: fitness = -1.022590  (deps=0.00 meanRMSD=10.225900)
+CNN 21: fitness = -0.795076  (deps=0.00 meanRMSD=7.950765)
+CNN 22: fitness = -0.861343  (deps=0.00 meanRMSD=8.613427)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -1.081492  (deps=0.00 meanRMSD=10.814921)
+CNN 25: fitness = -0.892190  (deps=0.00 meanRMSD=8.921904)
+CNN 26: fitness = -1.001247  (deps=0.00 meanRMSD=10.012469)
+CNN 27: fitness = -0.856572  (deps=0.00 meanRMSD=8.565718)
+CNN 28: fitness = -0.849311  (deps=0.00 meanRMSD=8.493114)
+CNN 29: fitness = -0.841756  (deps=0.00 meanRMSD=8.417564)
+CNN 30: fitness = 11.569639  (deps=0.25 meanRMSD=9.303610)
+CNN 31: fitness = -1.118997  (deps=0.00 meanRMSD=11.189972)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen17_36.666840.pt
+
+ ****** Running generation 16 ****** 
+
+Population's average fitness: 4.96271 stdev: 10.85914
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.158
+Mean genetic distance 0.411, standard deviation 0.180
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 18/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 4: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 5: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 6: fitness = -0.965859  (deps=0.00 meanRMSD=9.658588)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.914896  (deps=0.00 meanRMSD=9.148955)
+CNN 9: fitness = -1.053147  (deps=0.00 meanRMSD=10.531474)
+CNN 10: fitness = 11.572523  (deps=0.25 meanRMSD=9.274770)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -0.801684  (deps=0.00 meanRMSD=8.016843)
+CNN 13: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 14: fitness = 11.619239  (deps=0.25 meanRMSD=8.807615)
+CNN 15: fitness = 24.176344  (deps=0.50 meanRMSD=8.236561)
+CNN 16: fitness = 11.690730  (deps=0.25 meanRMSD=8.092704)
+CNN 17: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 18: fitness = -0.993079  (deps=0.00 meanRMSD=9.930789)
+CNN 19: fitness = -0.982337  (deps=0.00 meanRMSD=9.823367)
+CNN 20: fitness = -0.996722  (deps=0.00 meanRMSD=9.967223)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -0.813159  (deps=0.00 meanRMSD=8.131590)
+CNN 23: fitness = -0.871757  (deps=0.00 meanRMSD=8.717566)
+CNN 24: fitness = -0.840912  (deps=0.00 meanRMSD=8.409123)
+CNN 25: fitness = -1.002633  (deps=0.00 meanRMSD=10.026334)
+CNN 26: fitness = -0.835951  (deps=0.00 meanRMSD=8.359512)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = -1.219914  (deps=0.00 meanRMSD=12.199141)
+CNN 29: fitness = 11.536966  (deps=0.25 meanRMSD=9.630337)
+CNN 30: fitness = -1.057522  (deps=0.00 meanRMSD=10.575221)
+CNN 31: fitness = 11.560860  (deps=0.25 meanRMSD=9.391403)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen18_36.666840.pt
+
+ ****** Running generation 17 ****** 
+
+Population's average fitness: 6.50133 stdev: 10.82227
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.200
+Mean genetic distance 0.386, standard deviation 0.158
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 19/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 4: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 5: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 6: fitness = 11.264311  (deps=0.25 meanRMSD=12.356888)
+CNN 7: fitness = -1.010914  (deps=0.00 meanRMSD=10.109138)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = 11.702408  (deps=0.25 meanRMSD=7.975915)
+CNN 10: fitness = -0.866168  (deps=0.00 meanRMSD=8.661681)
+CNN 11: fitness = -0.771758  (deps=0.00 meanRMSD=7.717581)
+CNN 12: fitness = -0.858821  (deps=0.00 meanRMSD=8.588214)
+CNN 13: fitness = 11.708034  (deps=0.25 meanRMSD=7.919656)
+CNN 14: fitness = -0.875158  (deps=0.00 meanRMSD=8.751576)
+CNN 15: fitness = -1.028865  (deps=0.00 meanRMSD=10.288648)
+CNN 16: fitness = -0.881448  (deps=0.00 meanRMSD=8.814482)
+CNN 17: fitness = -0.802202  (deps=0.00 meanRMSD=8.022020)
+CNN 18: fitness = 11.590375  (deps=0.25 meanRMSD=9.096245)
+CNN 19: fitness = -0.964920  (deps=0.00 meanRMSD=9.649197)
+CNN 20: fitness = -1.048750  (deps=0.00 meanRMSD=10.487500)
+CNN 21: fitness = -0.898672  (deps=0.00 meanRMSD=8.986720)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -0.804505  (deps=0.00 meanRMSD=8.045046)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.052500  (deps=0.00 meanRMSD=10.525000)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = 11.546987  (deps=0.25 meanRMSD=9.530134)
+CNN 28: fitness = -0.826061  (deps=0.00 meanRMSD=8.260606)
+CNN 29: fitness = 11.552014  (deps=0.25 meanRMSD=9.479864)
+CNN 30: fitness = 11.633270  (deps=0.25 meanRMSD=8.667298)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen19_36.666840.pt
+
+ ****** Running generation 18 ****** 
+
+Population's average fitness: 6.51695 stdev: 10.33746
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.200
+Mean genetic distance 0.396, standard deviation 0.176
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 20/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 4: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 5: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 6: fitness = -1.111743  (deps=0.00 meanRMSD=11.117431)
+CNN 7: fitness = -0.911798  (deps=0.00 meanRMSD=9.117977)
+CNN 8: fitness = -0.755448  (deps=0.00 meanRMSD=7.554479)
+CNN 9: fitness = -0.913473  (deps=0.00 meanRMSD=9.134725)
+CNN 10: fitness = -0.935142  (deps=0.00 meanRMSD=9.351419)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -1.009532  (deps=0.00 meanRMSD=10.095315)
+CNN 13: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 14: fitness = 11.712152  (deps=0.25 meanRMSD=7.878484)
+CNN 15: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 16: fitness = -0.969106  (deps=0.00 meanRMSD=9.691065)
+CNN 17: fitness = 11.459034  (deps=0.25 meanRMSD=10.409659)
+CNN 18: fitness = -0.750910  (deps=0.00 meanRMSD=7.509098)
+CNN 19: fitness = -0.741461  (deps=0.00 meanRMSD=7.414608)
+CNN 20: fitness = -0.729490  (deps=0.00 meanRMSD=7.294899)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = 11.645971  (deps=0.25 meanRMSD=8.540288)
+CNN 23: fitness = 11.685257  (deps=0.25 meanRMSD=8.147430)
+CNN 24: fitness = -1.107018  (deps=0.00 meanRMSD=11.070182)
+CNN 25: fitness = -0.983507  (deps=0.00 meanRMSD=9.835073)
+CNN 26: fitness = 11.688639  (deps=0.25 meanRMSD=8.113608)
+CNN 27: fitness = -0.977518  (deps=0.00 meanRMSD=9.775179)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = -1.035587  (deps=0.00 meanRMSD=10.355874)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen20_36.666840.pt
+
+ ****** Running generation 19 ****** 
+
+Population's average fitness: 5.73422 stdev: 10.41175
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.186
+Mean genetic distance 0.412, standard deviation 0.181
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 21/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 24.194523  (deps=0.50 meanRMSD=8.054766)
+CNN 4: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 5: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 6: fitness = -1.106818  (deps=0.00 meanRMSD=11.068180)
+CNN 7: fitness = -0.972829  (deps=0.00 meanRMSD=9.728289)
+CNN 8: fitness = -0.993909  (deps=0.00 meanRMSD=9.939091)
+CNN 9: fitness = 11.365268  (deps=0.25 meanRMSD=11.347322)
+CNN 10: fitness = 11.408483  (deps=0.25 meanRMSD=10.915168)
+CNN 11: fitness = -1.459108  (deps=0.00 meanRMSD=14.591077)
+CNN 12: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 13: fitness = -0.943076  (deps=0.00 meanRMSD=9.430763)
+CNN 14: fitness = -0.814129  (deps=0.00 meanRMSD=8.141295)
+CNN 15: fitness = -0.724063  (deps=0.00 meanRMSD=7.240634)
+CNN 16: fitness = -0.996250  (deps=0.00 meanRMSD=9.962500)
+CNN 17: fitness = -0.839485  (deps=0.00 meanRMSD=8.394846)
+CNN 18: fitness = 11.650686  (deps=0.25 meanRMSD=8.493141)
+CNN 19: fitness = 24.249477  (deps=0.50 meanRMSD=7.505227)
+CNN 20: fitness = -0.937968  (deps=0.00 meanRMSD=9.379679)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = 24.079732  (deps=0.50 meanRMSD=9.202676)
+CNN 25: fitness = -1.157768  (deps=0.00 meanRMSD=11.577677)
+CNN 26: fitness = -1.208234  (deps=0.00 meanRMSD=12.082342)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = 11.561261  (deps=0.25 meanRMSD=9.387388)
+CNN 29: fitness = -0.798235  (deps=0.00 meanRMSD=7.982355)
+CNN 30: fitness = -0.982480  (deps=0.00 meanRMSD=9.824802)
+CNN 31: fitness = -0.862449  (deps=0.00 meanRMSD=8.624486)
+Best fitness: 36.666840  (deps=0.75 meanRMSD=8.331601)
+Saved model: data/cnn_es_7cfd_gen21_36.666840.pt
+
+ ****** Running generation 20 ****** 
+
+Population's average fitness: 6.86730 stdev: 11.22533
+Best fitness: 36.66684 - size: (6, 22) - species 2 - id 12
+Average adjusted fitness: 0.226
+Mean genetic distance 0.417, standard deviation 0.171
+Population of 32 members in 3 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 22/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.216377  (deps=0.50 meanRMSD=7.836229)
+CNN 2: fitness = 24.137528  (deps=0.50 meanRMSD=8.624724)
+CNN 3: fitness = 11.802519  (deps=0.25 meanRMSD=6.974807)
+CNN 4: fitness = 24.217834  (deps=0.50 meanRMSD=7.821660)
+CNN 5: fitness = 24.249477  (deps=0.50 meanRMSD=7.505227)
+CNN 6: fitness = -0.953886  (deps=0.00 meanRMSD=9.538856)
+CNN 7: fitness = -0.988309  (deps=0.00 meanRMSD=9.883095)
+CNN 8: fitness = -1.223141  (deps=0.00 meanRMSD=12.231415)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -0.997371  (deps=0.00 meanRMSD=9.973714)
+CNN 11: fitness = 24.010040  (deps=0.50 meanRMSD=9.899596)
+CNN 12: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 13: fitness = 11.604999  (deps=0.25 meanRMSD=8.950010)
+CNN 14: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 15: fitness = -0.714575  (deps=0.00 meanRMSD=7.145753)
+CNN 16: fitness = 24.250995  (deps=0.50 meanRMSD=7.490055)
+CNN 17: fitness = -0.945383  (deps=0.00 meanRMSD=9.453827)
+CNN 18: fitness = 24.251745  (deps=0.50 meanRMSD=7.482553)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = -1.028074  (deps=0.00 meanRMSD=10.280739)
+CNN 21: fitness = -0.810783  (deps=0.00 meanRMSD=8.107832)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -0.887231  (deps=0.00 meanRMSD=8.872308)
+CNN 24: fitness = -1.065651  (deps=0.00 meanRMSD=10.656506)
+CNN 25: fitness = -1.003498  (deps=0.00 meanRMSD=10.034977)
+CNN 26: fitness = 11.408002  (deps=0.25 meanRMSD=10.919979)
+CNN 27: fitness = -0.912956  (deps=0.00 meanRMSD=9.129557)
+CNN 28: fitness = 36.683242  (deps=0.75 meanRMSD=8.167581)
+CNN 29: fitness = -0.911732  (deps=0.00 meanRMSD=9.117315)
+CNN 30: fitness = -1.295433  (deps=0.00 meanRMSD=12.954334)
+CNN 31: fitness = 11.552676  (deps=0.25 meanRMSD=9.473244)
+Best fitness: 36.683242  (deps=0.75 meanRMSD=8.167581)
+Saved model: data/cnn_es_7cfd_gen22_36.683242.pt
+
+ ****** Running generation 21 ****** 
+
+Population's average fitness: 9.23732 stdev: 12.74856
+Best fitness: 36.68324 - size: (6, 22) - species 2 - id 578
+Average adjusted fitness: 0.325
+Mean genetic distance 0.479, standard deviation 0.212
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 23/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 2: fitness = 24.251745  (deps=0.50 meanRMSD=7.482553)
+CNN 3: fitness = 36.683242  (deps=0.75 meanRMSD=8.167581)
+CNN 4: fitness = -0.872551  (deps=0.00 meanRMSD=8.725510)
+CNN 5: fitness = -0.758110  (deps=0.00 meanRMSD=7.581100)
+CNN 6: fitness = -0.860631  (deps=0.00 meanRMSD=8.606306)
+CNN 7: fitness = -0.807726  (deps=0.00 meanRMSD=8.077263)
+CNN 8: fitness = 24.231063  (deps=0.50 meanRMSD=7.689374)
+CNN 9: fitness = 24.114470  (deps=0.50 meanRMSD=8.855304)
+CNN 10: fitness = -0.746773  (deps=0.00 meanRMSD=7.467733)
+CNN 11: fitness = -1.036167  (deps=0.00 meanRMSD=10.361670)
+CNN 12: fitness = -0.703199  (deps=0.00 meanRMSD=7.031990)
+CNN 13: fitness = -0.859390  (deps=0.00 meanRMSD=8.593896)
+CNN 14: fitness = 11.704127  (deps=0.25 meanRMSD=7.958726)
+CNN 15: fitness = -0.909959  (deps=0.00 meanRMSD=9.099591)
+CNN 16: fitness = -1.004282  (deps=0.00 meanRMSD=10.042817)
+CNN 17: fitness = -0.864195  (deps=0.00 meanRMSD=8.641954)
+CNN 18: fitness = -0.965996  (deps=0.00 meanRMSD=9.659962)
+CNN 19: fitness = -1.055676  (deps=0.00 meanRMSD=10.556762)
+CNN 20: fitness = -0.789534  (deps=0.00 meanRMSD=7.895342)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -0.874839  (deps=0.00 meanRMSD=8.748392)
+CNN 23: fitness = -1.166662  (deps=0.00 meanRMSD=11.666617)
+CNN 24: fitness = 24.170961  (deps=0.50 meanRMSD=8.290393)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = 11.461237  (deps=0.25 meanRMSD=10.387630)
+CNN 28: fitness = 11.417905  (deps=0.25 meanRMSD=10.820954)
+CNN 29: fitness = -0.730654  (deps=0.00 meanRMSD=7.306544)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = -1.004910  (deps=0.00 meanRMSD=10.049101)
+Best fitness: 36.683242  (deps=0.75 meanRMSD=8.167581)
+Saved model: data/cnn_es_7cfd_gen23_36.683242.pt
+
+ ****** Running generation 22 ****** 
+
+Population's average fitness: 6.53032 stdev: 12.08467
+Best fitness: 36.68324 - size: (6, 22) - species 2 - id 578
+Average adjusted fitness: 0.203
+Mean genetic distance 0.506, standard deviation 0.248
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 24/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 36.666840  (deps=0.75 meanRMSD=8.331601)
+CNN 1: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 2: fitness = 24.251745  (deps=0.50 meanRMSD=7.482553)
+CNN 3: fitness = 36.683242  (deps=0.75 meanRMSD=8.167581)
+CNN 4: fitness = -1.213812  (deps=0.00 meanRMSD=12.138117)
+CNN 5: fitness = -0.931510  (deps=0.00 meanRMSD=9.315100)
+CNN 6: fitness = -0.818324  (deps=0.00 meanRMSD=8.183244)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.844115  (deps=0.00 meanRMSD=8.441148)
+CNN 9: fitness = -0.978540  (deps=0.00 meanRMSD=9.785401)
+CNN 10: fitness = -0.790936  (deps=0.00 meanRMSD=7.909361)
+CNN 11: fitness = 11.809416  (deps=0.25 meanRMSD=6.905842)
+CNN 12: fitness = -0.797446  (deps=0.00 meanRMSD=7.974458)
+CNN 13: fitness = -0.735749  (deps=0.00 meanRMSD=7.357487)
+CNN 14: fitness = -0.773839  (deps=0.00 meanRMSD=7.738394)
+CNN 15: fitness = -1.273453  (deps=0.00 meanRMSD=12.734527)
+CNN 16: fitness = -0.857368  (deps=0.00 meanRMSD=8.573683)
+CNN 17: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = -1.098010  (deps=0.00 meanRMSD=10.980101)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = 24.017540  (deps=0.50 meanRMSD=9.824597)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -0.805101  (deps=0.00 meanRMSD=8.051011)
+CNN 26: fitness = 24.035018  (deps=0.50 meanRMSD=9.649821)
+CNN 27: fitness = 36.681850  (deps=0.75 meanRMSD=8.181498)
+CNN 28: fitness = -0.918417  (deps=0.00 meanRMSD=9.184172)
+CNN 29: fitness = -0.919764  (deps=0.00 meanRMSD=9.197639)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = -0.934045  (deps=0.00 meanRMSD=9.340451)
+Best fitness: 36.683242  (deps=0.75 meanRMSD=8.167581)
+Saved model: data/cnn_es_7cfd_gen24_36.683242.pt
+
+ ****** Running generation 23 ****** 
+
+Population's average fitness: 6.11673 stdev: 12.90824
+Best fitness: 36.68324 - size: (6, 22) - species 2 - id 578
+Average adjusted fitness: 0.190
+Mean genetic distance 0.470, standard deviation 0.286
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 25/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 24.251745  (deps=0.50 meanRMSD=7.482553)
+CNN 2: fitness = 36.683242  (deps=0.75 meanRMSD=8.167581)
+CNN 3: fitness = 36.681850  (deps=0.75 meanRMSD=8.181498)
+CNN 4: fitness = -0.760862  (deps=0.00 meanRMSD=7.608619)
+CNN 5: fitness = -0.745491  (deps=0.00 meanRMSD=7.454915)
+CNN 6: fitness = -1.030831  (deps=0.00 meanRMSD=10.308310)
+CNN 7: fitness = -0.826771  (deps=0.00 meanRMSD=8.267707)
+CNN 8: fitness = -0.920542  (deps=0.00 meanRMSD=9.205418)
+CNN 9: fitness = -0.965790  (deps=0.00 meanRMSD=9.657900)
+CNN 10: fitness = 24.256466  (deps=0.50 meanRMSD=7.435336)
+CNN 11: fitness = -0.991272  (deps=0.00 meanRMSD=9.912718)
+CNN 12: fitness = -0.866037  (deps=0.00 meanRMSD=8.660369)
+CNN 13: fitness = 24.182170  (deps=0.50 meanRMSD=8.178295)
+CNN 14: fitness = -0.967452  (deps=0.00 meanRMSD=9.674517)
+CNN 15: fitness = -1.007534  (deps=0.00 meanRMSD=10.075338)
+CNN 16: fitness = 11.488323  (deps=0.25 meanRMSD=10.116769)
+CNN 17: fitness = -0.912302  (deps=0.00 meanRMSD=9.123018)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -1.002369  (deps=0.00 meanRMSD=10.023691)
+CNN 20: fitness = -0.830594  (deps=0.00 meanRMSD=8.305937)
+CNN 21: fitness = 23.997309  (deps=0.50 meanRMSD=10.026908)
+CNN 22: fitness = -0.938377  (deps=0.00 meanRMSD=9.383772)
+CNN 23: fitness = -0.830097  (deps=0.00 meanRMSD=8.300973)
+CNN 24: fitness = -0.860069  (deps=0.00 meanRMSD=8.600690)
+CNN 25: fitness = -1.213448  (deps=0.00 meanRMSD=12.134483)
+CNN 26: fitness = 11.493616  (deps=0.25 meanRMSD=10.063844)
+CNN 27: fitness = 11.352102  (deps=0.25 meanRMSD=11.478984)
+CNN 28: fitness = 11.632489  (deps=0.25 meanRMSD=8.675105)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = 36.754300  (deps=0.75 meanRMSD=7.456996)
+CNN 31: fitness = -1.038375  (deps=0.00 meanRMSD=10.383749)
+Best fitness: 36.754300  (deps=0.75 meanRMSD=7.456996)
+Saved model: data/cnn_es_7cfd_gen25_36.754300.pt
+
+ ****** Running generation 24 ****** 
+
+Population's average fitness: 8.07329 stdev: 13.02532
+Best fitness: 36.75430 - size: (6, 22) - species 2 - id 664
+Average adjusted fitness: 0.239
+Mean genetic distance 0.484, standard deviation 0.249
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 26/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 36.683242  (deps=0.75 meanRMSD=8.167581)
+CNN 2: fitness = 24.256466  (deps=0.50 meanRMSD=7.435336)
+CNN 3: fitness = 36.754300  (deps=0.75 meanRMSD=7.456996)
+CNN 4: fitness = 11.532104  (deps=0.25 meanRMSD=9.678956)
+CNN 5: fitness = -0.917204  (deps=0.00 meanRMSD=9.172042)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = 11.748592  (deps=0.25 meanRMSD=7.514076)
+CNN 8: fitness = -0.937592  (deps=0.00 meanRMSD=9.375923)
+CNN 9: fitness = -1.107135  (deps=0.00 meanRMSD=11.071345)
+CNN 10: fitness = -0.787986  (deps=0.00 meanRMSD=7.879858)
+CNN 11: fitness = -0.974138  (deps=0.00 meanRMSD=9.741383)
+CNN 12: fitness = -1.002462  (deps=0.00 meanRMSD=10.024617)
+CNN 13: fitness = -0.977067  (deps=0.00 meanRMSD=9.770673)
+CNN 14: fitness = -1.001122  (deps=0.00 meanRMSD=10.011222)
+CNN 15: fitness = -1.058750  (deps=0.00 meanRMSD=10.587500)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -0.950759  (deps=0.00 meanRMSD=9.507586)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = -1.009288  (deps=0.00 meanRMSD=10.092883)
+CNN 21: fitness = -0.935912  (deps=0.00 meanRMSD=9.359119)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.177321  (deps=0.00 meanRMSD=11.773210)
+CNN 26: fitness = -1.045832  (deps=0.00 meanRMSD=10.458322)
+CNN 27: fitness = 24.043564  (deps=0.50 meanRMSD=9.564364)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = -1.002369  (deps=0.00 meanRMSD=10.023691)
+CNN 30: fitness = 11.642478  (deps=0.25 meanRMSD=8.575224)
+CNN 31: fitness = -1.007471  (deps=0.00 meanRMSD=10.074712)
+Best fitness: 36.754300  (deps=0.75 meanRMSD=7.456996)
+Saved model: data/cnn_es_7cfd_gen26_36.754300.pt
+
+ ****** Running generation 25 ****** 
+
+Population's average fitness: 4.90776 stdev: 11.33611
+Best fitness: 36.75430 - size: (6, 22) - species 2 - id 664
+Average adjusted fitness: 0.159
+Mean genetic distance 0.477, standard deviation 0.245
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 27/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 36.683242  (deps=0.75 meanRMSD=8.167581)
+CNN 2: fitness = 24.256466  (deps=0.50 meanRMSD=7.435336)
+CNN 3: fitness = 36.754300  (deps=0.75 meanRMSD=7.456996)
+CNN 4: fitness = -0.811530  (deps=0.00 meanRMSD=8.115305)
+CNN 5: fitness = -0.883607  (deps=0.00 meanRMSD=8.836067)
+CNN 6: fitness = -0.805863  (deps=0.00 meanRMSD=8.058633)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.987883  (deps=0.00 meanRMSD=9.878828)
+CNN 9: fitness = 24.242872  (deps=0.50 meanRMSD=7.571284)
+CNN 10: fitness = -1.002267  (deps=0.00 meanRMSD=10.022668)
+CNN 11: fitness = -0.805977  (deps=0.00 meanRMSD=8.059774)
+CNN 12: fitness = -0.906484  (deps=0.00 meanRMSD=9.064843)
+CNN 13: fitness = -0.797330  (deps=0.00 meanRMSD=7.973301)
+CNN 14: fitness = -0.965428  (deps=0.00 meanRMSD=9.654283)
+CNN 15: fitness = 11.679211  (deps=0.25 meanRMSD=8.207890)
+CNN 16: fitness = -1.085295  (deps=0.00 meanRMSD=10.852948)
+CNN 17: fitness = 24.125297  (deps=0.50 meanRMSD=8.747033)
+CNN 18: fitness = -0.704293  (deps=0.00 meanRMSD=7.042930)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = 11.565598  (deps=0.25 meanRMSD=9.344024)
+CNN 21: fitness = 11.428081  (deps=0.25 meanRMSD=10.719194)
+CNN 22: fitness = 24.237516  (deps=0.50 meanRMSD=7.624840)
+CNN 23: fitness = -0.854978  (deps=0.00 meanRMSD=8.549779)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.022383  (deps=0.00 meanRMSD=10.223826)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = 11.569514  (deps=0.25 meanRMSD=9.304861)
+CNN 29: fitness = -1.022850  (deps=0.00 meanRMSD=10.228501)
+CNN 30: fitness = -0.954756  (deps=0.00 meanRMSD=9.547565)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 36.754300  (deps=0.75 meanRMSD=7.456996)
+Saved model: data/cnn_es_7cfd_gen27_36.754300.pt
+
+ ****** Running generation 26 ****** 
+
+Population's average fitness: 6.91285 stdev: 12.06179
+Best fitness: 36.75430 - size: (6, 22) - species 2 - id 664
+Average adjusted fitness: 0.208
+Mean genetic distance 0.488, standard deviation 0.260
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 28/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 36.683242  (deps=0.75 meanRMSD=8.167581)
+CNN 2: fitness = 24.256466  (deps=0.50 meanRMSD=7.435336)
+CNN 3: fitness = 36.754300  (deps=0.75 meanRMSD=7.456996)
+CNN 4: fitness = -0.740265  (deps=0.00 meanRMSD=7.402648)
+CNN 5: fitness = -0.732330  (deps=0.00 meanRMSD=7.323297)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -0.732725  (deps=0.00 meanRMSD=7.327250)
+CNN 8: fitness = 11.588739  (deps=0.25 meanRMSD=9.112607)
+CNN 9: fitness = -0.962644  (deps=0.00 meanRMSD=9.626436)
+CNN 10: fitness = 24.256998  (deps=0.50 meanRMSD=7.430018)
+CNN 11: fitness = -1.025220  (deps=0.00 meanRMSD=10.252201)
+CNN 12: fitness = 24.239915  (deps=0.50 meanRMSD=7.600850)
+CNN 13: fitness = 11.674857  (deps=0.25 meanRMSD=8.251435)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -0.746988  (deps=0.00 meanRMSD=7.469879)
+CNN 16: fitness = -1.162734  (deps=0.00 meanRMSD=11.627343)
+CNN 17: fitness = -1.020434  (deps=0.00 meanRMSD=10.204336)
+CNN 18: fitness = -1.027854  (deps=0.00 meanRMSD=10.278540)
+CNN 19: fitness = -1.000488  (deps=0.00 meanRMSD=10.004876)
+CNN 20: fitness = 11.397320  (deps=0.25 meanRMSD=11.026801)
+CNN 21: fitness = 11.521921  (deps=0.25 meanRMSD=9.780787)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -0.805172  (deps=0.00 meanRMSD=8.051716)
+CNN 24: fitness = -0.774279  (deps=0.00 meanRMSD=7.742792)
+CNN 25: fitness = -0.974451  (deps=0.00 meanRMSD=9.744507)
+CNN 26: fitness = -0.932072  (deps=0.00 meanRMSD=9.320718)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = 36.751332  (deps=0.75 meanRMSD=7.486683)
+CNN 29: fitness = -0.809104  (deps=0.00 meanRMSD=8.091036)
+CNN 30: fitness = -0.810651  (deps=0.00 meanRMSD=8.106507)
+CNN 31: fitness = -0.860291  (deps=0.00 meanRMSD=8.602909)
+Best fitness: 36.754300  (deps=0.75 meanRMSD=7.456996)
+Saved model: data/cnn_es_7cfd_gen28_36.754300.pt
+
+ ****** Running generation 27 ****** 
+
+Population's average fitness: 7.32148 stdev: 12.79248
+Best fitness: 36.75430 - size: (6, 22) - species 2 - id 664
+Average adjusted fitness: 0.226
+Mean genetic distance 0.606, standard deviation 0.225
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 29/100
+Evaluating population...
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 36.754300  (deps=0.75 meanRMSD=7.456996)
+CNN 2: fitness = 24.256998  (deps=0.50 meanRMSD=7.430018)
+CNN 3: fitness = 36.751332  (deps=0.75 meanRMSD=7.486683)
+CNN 4: fitness = -0.789864  (deps=0.00 meanRMSD=7.898637)
+CNN 5: fitness = -0.738411  (deps=0.00 meanRMSD=7.384109)
+CNN 6: fitness = -1.017870  (deps=0.00 meanRMSD=10.178695)
+CNN 7: fitness = 24.238851  (deps=0.50 meanRMSD=7.611487)
+CNN 8: fitness = -1.002420  (deps=0.00 meanRMSD=10.024204)
+CNN 9: fitness = -0.745899  (deps=0.00 meanRMSD=7.458987)
+CNN 10: fitness = -1.084667  (deps=0.00 meanRMSD=10.846675)
+CNN 11: fitness = -0.808954  (deps=0.00 meanRMSD=8.089542)
+CNN 12: fitness = -1.008290  (deps=0.00 meanRMSD=10.082901)
+CNN 13: fitness = 11.225609  (deps=0.25 meanRMSD=12.743910)
+CNN 14: fitness = -1.022500  (deps=0.00 meanRMSD=10.225000)
+CNN 15: fitness = -0.875344  (deps=0.00 meanRMSD=8.753445)
+CNN 16: fitness = 11.778936  (deps=0.25 meanRMSD=7.210635)
+CNN 17: fitness = 11.698895  (deps=0.25 meanRMSD=8.011052)
+CNN 18: fitness = -0.876665  (deps=0.00 meanRMSD=8.766652)
+CNN 19: fitness = -0.894132  (deps=0.00 meanRMSD=8.941321)
+CNN 20: fitness = -1.030961  (deps=0.00 meanRMSD=10.309615)
+CNN 21: fitness = -1.013123  (deps=0.00 meanRMSD=10.131234)
+CNN 22: fitness = -1.122866  (deps=0.00 meanRMSD=11.228664)
+CNN 23: fitness = -0.985463  (deps=0.00 meanRMSD=9.854634)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -0.820684  (deps=0.00 meanRMSD=8.206841)
+CNN 27: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 28: fitness = -0.993331  (deps=0.00 meanRMSD=9.933309)
+CNN 29: fitness = -0.854173  (deps=0.00 meanRMSD=8.541727)
+CNN 30: fitness = -1.218707  (deps=0.00 meanRMSD=12.187068)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 36.763174  (deps=0.75 meanRMSD=7.368264)
+Saved model: data/cnn_es_7cfd_gen29_36.763174.pt
+
+ ****** Running generation 28 ****** 
+
+Population's average fitness: 6.12012 stdev: 12.55331
+Best fitness: 36.76317 - size: (5, 19) - species 2 - id 773
+Average adjusted fitness: 0.193
+Mean genetic distance 0.591, standard deviation 0.231
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 30/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 36.754300  (deps=0.75 meanRMSD=7.456996)
+CNN 2: fitness = 24.256998  (deps=0.50 meanRMSD=7.430018)
+CNN 3: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 4: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 5: fitness = 11.768054  (deps=0.25 meanRMSD=7.319462)
+CNN 6: fitness = -0.823621  (deps=0.00 meanRMSD=8.236214)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.828291  (deps=0.00 meanRMSD=8.282906)
+CNN 9: fitness = -1.026292  (deps=0.00 meanRMSD=10.262917)
+CNN 10: fitness = -0.938628  (deps=0.00 meanRMSD=9.386278)
+CNN 11: fitness = -0.823347  (deps=0.00 meanRMSD=8.233470)
+CNN 12: fitness = -1.083248  (deps=0.00 meanRMSD=10.832478)
+CNN 13: fitness = -0.998715  (deps=0.00 meanRMSD=9.987150)
+CNN 14: fitness = -0.851077  (deps=0.00 meanRMSD=8.510766)
+CNN 15: fitness = -0.796905  (deps=0.00 meanRMSD=7.969053)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -0.788135  (deps=0.00 meanRMSD=7.881351)
+CNN 18: fitness = -0.797290  (deps=0.00 meanRMSD=7.972905)
+CNN 19: fitness = -0.774044  (deps=0.00 meanRMSD=7.740441)
+CNN 20: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 21: fitness = -0.699287  (deps=0.00 meanRMSD=6.992872)
+CNN 22: fitness = -1.019806  (deps=0.00 meanRMSD=10.198064)
+CNN 23: fitness = -0.778574  (deps=0.00 meanRMSD=7.785742)
+CNN 24: fitness = 11.651626  (deps=0.25 meanRMSD=8.483740)
+CNN 25: fitness = -0.964100  (deps=0.00 meanRMSD=9.641001)
+CNN 26: fitness = -0.921534  (deps=0.00 meanRMSD=9.215340)
+CNN 27: fitness = -0.814088  (deps=0.00 meanRMSD=8.140881)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -1.002519  (deps=0.00 meanRMSD=10.025187)
+CNN 31: fitness = -0.977846  (deps=0.00 meanRMSD=9.778462)
+Best fitness: 36.763174  (deps=0.75 meanRMSD=7.368264)
+Saved model: data/cnn_es_7cfd_gen30_36.763174.pt
+
+ ****** Running generation 29 ****** 
+
+Population's average fitness: 3.80521 stdev: 10.77197
+Best fitness: 36.76317 - size: (5, 19) - species 2 - id 773
+Average adjusted fitness: 0.131
+Mean genetic distance 0.584, standard deviation 0.242
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.004 sec (0.003 average)
+
+Generation 31/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 36.754300  (deps=0.75 meanRMSD=7.456996)
+CNN 2: fitness = 24.256998  (deps=0.50 meanRMSD=7.430018)
+CNN 3: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 4: fitness = -0.939464  (deps=0.00 meanRMSD=9.394637)
+CNN 5: fitness = -1.018807  (deps=0.00 meanRMSD=10.188073)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -1.071190  (deps=0.00 meanRMSD=10.711897)
+CNN 8: fitness = -0.985078  (deps=0.00 meanRMSD=9.850778)
+CNN 9: fitness = 11.785848  (deps=0.25 meanRMSD=7.141517)
+CNN 10: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 11: fitness = -0.781757  (deps=0.00 meanRMSD=7.817566)
+CNN 12: fitness = -0.840360  (deps=0.00 meanRMSD=8.403601)
+CNN 13: fitness = -0.776598  (deps=0.00 meanRMSD=7.765979)
+CNN 14: fitness = -0.814362  (deps=0.00 meanRMSD=8.143621)
+CNN 15: fitness = -0.889575  (deps=0.00 meanRMSD=8.895749)
+CNN 16: fitness = -0.835334  (deps=0.00 meanRMSD=8.353337)
+CNN 17: fitness = -1.204244  (deps=0.00 meanRMSD=12.042439)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = 24.114587  (deps=0.50 meanRMSD=8.854131)
+CNN 20: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 21: fitness = -1.138093  (deps=0.00 meanRMSD=11.380933)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.002152  (deps=0.00 meanRMSD=10.021519)
+CNN 24: fitness = -0.867897  (deps=0.00 meanRMSD=8.678968)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = 36.661357  (deps=0.75 meanRMSD=8.386431)
+CNN 27: fitness = 24.159017  (deps=0.50 meanRMSD=8.409832)
+CNN 28: fitness = 11.718968  (deps=0.25 meanRMSD=7.810322)
+CNN 29: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = 11.615707  (deps=0.25 meanRMSD=8.842927)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen31_49.259439.pt
+
+ ****** Running generation 30 ****** 
+
+Population's average fitness: 8.47514 stdev: 14.73551
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.186
+Mean genetic distance 0.619, standard deviation 0.230
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 32/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 24.256998  (deps=0.50 meanRMSD=7.430018)
+CNN 2: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 3: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 4: fitness = -0.947594  (deps=0.00 meanRMSD=9.475939)
+CNN 5: fitness = -1.267689  (deps=0.00 meanRMSD=12.676890)
+CNN 6: fitness = -0.875533  (deps=0.00 meanRMSD=8.755331)
+CNN 7: fitness = -0.848079  (deps=0.00 meanRMSD=8.480788)
+CNN 8: fitness = -0.808569  (deps=0.00 meanRMSD=8.085685)
+CNN 9: fitness = -0.869894  (deps=0.00 meanRMSD=8.698938)
+CNN 10: fitness = -0.831761  (deps=0.00 meanRMSD=8.317612)
+CNN 11: fitness = -0.882254  (deps=0.00 meanRMSD=8.822541)
+CNN 12: fitness = -0.792576  (deps=0.00 meanRMSD=7.925763)
+CNN 13: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 14: fitness = -0.957801  (deps=0.00 meanRMSD=9.578012)
+CNN 15: fitness = 24.186825  (deps=0.50 meanRMSD=8.131752)
+CNN 16: fitness = -1.013512  (deps=0.00 meanRMSD=10.135117)
+CNN 17: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 18: fitness = -0.782421  (deps=0.00 meanRMSD=7.824212)
+CNN 19: fitness = -0.967717  (deps=0.00 meanRMSD=9.677169)
+CNN 20: fitness = -0.807280  (deps=0.00 meanRMSD=8.072804)
+CNN 21: fitness = -0.859288  (deps=0.00 meanRMSD=8.592884)
+CNN 22: fitness = 11.561663  (deps=0.25 meanRMSD=9.383374)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -0.805433  (deps=0.00 meanRMSD=8.054326)
+CNN 25: fitness = 11.709560  (deps=0.25 meanRMSD=7.904402)
+CNN 26: fitness = -1.117963  (deps=0.00 meanRMSD=11.179630)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = -1.033676  (deps=0.00 meanRMSD=10.336759)
+CNN 29: fitness = -0.733650  (deps=0.00 meanRMSD=7.336501)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = 24.202049  (deps=0.50 meanRMSD=7.979506)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen32_49.259439.pt
+
+ ****** Running generation 31 ****** 
+
+Population's average fitness: 5.75053 stdev: 12.94238
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.129
+Mean genetic distance 0.587, standard deviation 0.286
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 33/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 24.280003  (deps=0.50 meanRMSD=7.199970)
+CNN 1: fitness = 24.256998  (deps=0.50 meanRMSD=7.430018)
+CNN 2: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 3: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 4: fitness = -0.716940  (deps=0.00 meanRMSD=7.169397)
+CNN 5: fitness = -0.939394  (deps=0.00 meanRMSD=9.393935)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = 24.250579  (deps=0.50 meanRMSD=7.494214)
+CNN 8: fitness = -0.884540  (deps=0.00 meanRMSD=8.845402)
+CNN 9: fitness = -1.248458  (deps=0.00 meanRMSD=12.484575)
+CNN 10: fitness = -0.788160  (deps=0.00 meanRMSD=7.881604)
+CNN 11: fitness = 36.770111  (deps=0.75 meanRMSD=7.298894)
+CNN 12: fitness = 36.735557  (deps=0.75 meanRMSD=7.644432)
+CNN 13: fitness = 24.199957  (deps=0.50 meanRMSD=8.000433)
+CNN 14: fitness = -1.261523  (deps=0.00 meanRMSD=12.615228)
+CNN 15: fitness = -0.908192  (deps=0.00 meanRMSD=9.081923)
+CNN 16: fitness = -0.738749  (deps=0.00 meanRMSD=7.387490)
+CNN 17: fitness = -0.912623  (deps=0.00 meanRMSD=9.126235)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -0.834802  (deps=0.00 meanRMSD=8.348022)
+CNN 20: fitness = -1.279198  (deps=0.00 meanRMSD=12.791984)
+CNN 21: fitness = -0.846887  (deps=0.00 meanRMSD=8.468869)
+CNN 22: fitness = 11.240142  (deps=0.25 meanRMSD=12.598583)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -1.027800  (deps=0.00 meanRMSD=10.277997)
+CNN 25: fitness = -0.970875  (deps=0.00 meanRMSD=9.708751)
+CNN 26: fitness = -1.057037  (deps=0.00 meanRMSD=10.570372)
+CNN 27: fitness = -1.005256  (deps=0.00 meanRMSD=10.052560)
+CNN 28: fitness = -0.898889  (deps=0.00 meanRMSD=8.988890)
+CNN 29: fitness = -1.005037  (deps=0.00 meanRMSD=10.050373)
+CNN 30: fitness = -1.002506  (deps=0.00 meanRMSD=10.025062)
+CNN 31: fitness = -0.987402  (deps=0.00 meanRMSD=9.874022)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen33_49.259439.pt
+
+ ****** Running generation 32 ****** 
+
+Population's average fitness: 7.67005 stdev: 14.89246
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.201
+Mean genetic distance 0.562, standard deviation 0.341
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 34/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 36.770111  (deps=0.75 meanRMSD=7.298894)
+CNN 3: fitness = 36.735557  (deps=0.75 meanRMSD=7.644432)
+CNN 4: fitness = -0.776578  (deps=0.00 meanRMSD=7.765777)
+CNN 5: fitness = 36.682058  (deps=0.75 meanRMSD=8.179423)
+CNN 6: fitness = -0.812069  (deps=0.00 meanRMSD=8.120690)
+CNN 7: fitness = -0.811984  (deps=0.00 meanRMSD=8.119844)
+CNN 8: fitness = 24.224565  (deps=0.50 meanRMSD=7.754354)
+CNN 9: fitness = 24.183163  (deps=0.50 meanRMSD=8.168371)
+CNN 10: fitness = -0.813564  (deps=0.00 meanRMSD=8.135641)
+CNN 11: fitness = -0.910630  (deps=0.00 meanRMSD=9.106302)
+CNN 12: fitness = -0.748672  (deps=0.00 meanRMSD=7.486716)
+CNN 13: fitness = -0.937853  (deps=0.00 meanRMSD=9.378533)
+CNN 14: fitness = -0.928707  (deps=0.00 meanRMSD=9.287070)
+CNN 15: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 16: fitness = -0.721751  (deps=0.00 meanRMSD=7.217513)
+CNN 17: fitness = -0.853099  (deps=0.00 meanRMSD=8.530990)
+CNN 18: fitness = -0.988603  (deps=0.00 meanRMSD=9.886026)
+CNN 19: fitness = 11.594119  (deps=0.25 meanRMSD=9.058805)
+CNN 20: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 21: fitness = 11.561181  (deps=0.25 meanRMSD=9.388191)
+CNN 22: fitness = -0.810196  (deps=0.00 meanRMSD=8.101959)
+CNN 23: fitness = -1.007033  (deps=0.00 meanRMSD=10.070326)
+CNN 24: fitness = -0.890500  (deps=0.00 meanRMSD=8.904998)
+CNN 25: fitness = -1.450777  (deps=0.00 meanRMSD=14.507770)
+CNN 26: fitness = 11.596144  (deps=0.25 meanRMSD=9.038557)
+CNN 27: fitness = -0.788039  (deps=0.00 meanRMSD=7.880389)
+CNN 28: fitness = -0.754666  (deps=0.00 meanRMSD=7.546665)
+CNN 29: fitness = -0.950323  (deps=0.00 meanRMSD=9.503226)
+CNN 30: fitness = -0.964718  (deps=0.00 meanRMSD=9.647178)
+CNN 31: fitness = -1.266600  (deps=0.00 meanRMSD=12.666004)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen34_49.259439.pt
+
+ ****** Running generation 33 ****** 
+
+Population's average fitness: 8.09947 stdev: 15.12370
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.186
+Mean genetic distance 0.649, standard deviation 0.320
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 35/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 36.770111  (deps=0.75 meanRMSD=7.298894)
+CNN 3: fitness = 36.735557  (deps=0.75 meanRMSD=7.644432)
+CNN 4: fitness = -0.875817  (deps=0.00 meanRMSD=8.758169)
+CNN 5: fitness = -0.885966  (deps=0.00 meanRMSD=8.859656)
+CNN 6: fitness = -0.731017  (deps=0.00 meanRMSD=7.310166)
+CNN 7: fitness = -0.971662  (deps=0.00 meanRMSD=9.716616)
+CNN 8: fitness = 11.576389  (deps=0.25 meanRMSD=9.236112)
+CNN 9: fitness = 11.695815  (deps=0.25 meanRMSD=8.041855)
+CNN 10: fitness = -1.001247  (deps=0.00 meanRMSD=10.012469)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = 11.672972  (deps=0.25 meanRMSD=8.270278)
+CNN 13: fitness = 11.750522  (deps=0.25 meanRMSD=7.494783)
+CNN 14: fitness = -0.814567  (deps=0.00 meanRMSD=8.145672)
+CNN 15: fitness = -0.875976  (deps=0.00 meanRMSD=8.759755)
+CNN 16: fitness = -1.162958  (deps=0.00 meanRMSD=11.629584)
+CNN 17: fitness = -0.660548  (deps=0.00 meanRMSD=6.605480)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -0.990343  (deps=0.00 meanRMSD=9.903434)
+CNN 20: fitness = -0.987500  (deps=0.00 meanRMSD=9.875000)
+CNN 21: fitness = -0.857172  (deps=0.00 meanRMSD=8.571717)
+CNN 22: fitness = -0.820370  (deps=0.00 meanRMSD=8.203700)
+CNN 23: fitness = -0.946873  (deps=0.00 meanRMSD=9.468729)
+CNN 24: fitness = -0.818610  (deps=0.00 meanRMSD=8.186095)
+CNN 25: fitness = -0.966891  (deps=0.00 meanRMSD=9.668910)
+CNN 26: fitness = -0.968925  (deps=0.00 meanRMSD=9.689254)
+CNN 27: fitness = -0.876482  (deps=0.00 meanRMSD=8.764818)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = 11.683369  (deps=0.25 meanRMSD=8.166311)
+CNN 31: fitness = -0.923802  (deps=0.00 meanRMSD=9.238022)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen35_49.259439.pt
+
+ ****** Running generation 34 ****** 
+
+Population's average fitness: 6.14908 stdev: 13.65985
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.145
+Mean genetic distance 0.595, standard deviation 0.335
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 36/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 36.770111  (deps=0.75 meanRMSD=7.298894)
+CNN 3: fitness = 36.735557  (deps=0.75 meanRMSD=7.644432)
+CNN 4: fitness = 11.699846  (deps=0.25 meanRMSD=8.001544)
+CNN 5: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 6: fitness = -0.997979  (deps=0.00 meanRMSD=9.979793)
+CNN 7: fitness = -0.820169  (deps=0.00 meanRMSD=8.201691)
+CNN 8: fitness = -0.803364  (deps=0.00 meanRMSD=8.033635)
+CNN 9: fitness = -0.834717  (deps=0.00 meanRMSD=8.347168)
+CNN 10: fitness = 11.757587  (deps=0.25 meanRMSD=7.424133)
+CNN 11: fitness = -1.282641  (deps=0.00 meanRMSD=12.826411)
+CNN 12: fitness = 11.562500  (deps=0.25 meanRMSD=9.375000)
+CNN 13: fitness = -0.812544  (deps=0.00 meanRMSD=8.125440)
+CNN 14: fitness = 11.613641  (deps=0.25 meanRMSD=8.863593)
+CNN 15: fitness = -0.660000  (deps=0.00 meanRMSD=6.600000)
+CNN 16: fitness = -0.731857  (deps=0.00 meanRMSD=7.318568)
+CNN 17: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 18: fitness = 11.739947  (deps=0.25 meanRMSD=7.600529)
+CNN 19: fitness = -0.719988  (deps=0.00 meanRMSD=7.199875)
+CNN 20: fitness = 36.704750  (deps=0.75 meanRMSD=7.952504)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -0.654707  (deps=0.00 meanRMSD=6.547068)
+CNN 23: fitness = -1.034223  (deps=0.00 meanRMSD=10.342235)
+CNN 24: fitness = -0.978076  (deps=0.00 meanRMSD=9.780757)
+CNN 25: fitness = -0.959222  (deps=0.00 meanRMSD=9.592224)
+CNN 26: fitness = 11.698682  (deps=0.25 meanRMSD=8.013182)
+CNN 27: fitness = -0.820193  (deps=0.00 meanRMSD=8.201933)
+CNN 28: fitness = -0.836766  (deps=0.00 meanRMSD=8.367656)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -0.896689  (deps=0.00 meanRMSD=8.966893)
+CNN 31: fitness = -0.722481  (deps=0.00 meanRMSD=7.224813)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen36_49.259439.pt
+
+ ****** Running generation 35 ****** 
+
+Population's average fitness: 7.74186 stdev: 14.51734
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.178
+Mean genetic distance 0.614, standard deviation 0.354
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 37/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 36.770111  (deps=0.75 meanRMSD=7.298894)
+CNN 3: fitness = 36.735557  (deps=0.75 meanRMSD=7.644432)
+CNN 4: fitness = -0.881786  (deps=0.00 meanRMSD=8.817858)
+CNN 5: fitness = 24.182323  (deps=0.50 meanRMSD=8.176774)
+CNN 6: fitness = -1.306178  (deps=0.00 meanRMSD=13.061779)
+CNN 7: fitness = 24.320461  (deps=0.50 meanRMSD=6.795389)
+CNN 8: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 9: fitness = 11.726749  (deps=0.25 meanRMSD=7.732507)
+CNN 10: fitness = -0.855861  (deps=0.00 meanRMSD=8.558614)
+CNN 11: fitness = -0.810681  (deps=0.00 meanRMSD=8.106808)
+CNN 12: fitness = -0.723952  (deps=0.00 meanRMSD=7.239523)
+CNN 13: fitness = 11.686053  (deps=0.25 meanRMSD=8.139468)
+CNN 14: fitness = 11.729287  (deps=0.25 meanRMSD=7.707132)
+CNN 15: fitness = -1.020859  (deps=0.00 meanRMSD=10.208589)
+CNN 16: fitness = 11.697760  (deps=0.25 meanRMSD=8.022399)
+CNN 17: fitness = -0.781022  (deps=0.00 meanRMSD=7.810217)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -0.949364  (deps=0.00 meanRMSD=9.493643)
+CNN 20: fitness = -0.765707  (deps=0.00 meanRMSD=7.657069)
+CNN 21: fitness = 24.220859  (deps=0.50 meanRMSD=7.791410)
+CNN 22: fitness = -0.807521  (deps=0.00 meanRMSD=8.075210)
+CNN 23: fitness = -0.648299  (deps=0.00 meanRMSD=6.482992)
+CNN 24: fitness = -0.940965  (deps=0.00 meanRMSD=9.409651)
+CNN 25: fitness = -0.850682  (deps=0.00 meanRMSD=8.506815)
+CNN 26: fitness = -0.979005  (deps=0.00 meanRMSD=9.790052)
+CNN 27: fitness = -1.161218  (deps=0.00 meanRMSD=11.612184)
+CNN 28: fitness = -0.783699  (deps=0.00 meanRMSD=7.836991)
+CNN 29: fitness = -0.820090  (deps=0.00 meanRMSD=8.200901)
+CNN 30: fitness = 11.727919  (deps=0.25 meanRMSD=7.720812)
+CNN 31: fitness = -0.989592  (deps=0.00 meanRMSD=9.895919)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen37_49.259439.pt
+
+ ****** Running generation 36 ****** 
+
+Population's average fitness: 10.09324 stdev: 15.91874
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.225
+Mean genetic distance 0.617, standard deviation 0.332
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 38/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 36.770111  (deps=0.75 meanRMSD=7.298894)
+CNN 3: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 4: fitness = -0.892384  (deps=0.00 meanRMSD=8.923842)
+CNN 5: fitness = -0.996703  (deps=0.00 meanRMSD=9.967026)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -0.850763  (deps=0.00 meanRMSD=8.507630)
+CNN 8: fitness = 11.659308  (deps=0.25 meanRMSD=8.406923)
+CNN 9: fitness = 11.830666  (deps=0.25 meanRMSD=6.693341)
+CNN 10: fitness = -0.888246  (deps=0.00 meanRMSD=8.882459)
+CNN 11: fitness = -0.917749  (deps=0.00 meanRMSD=9.177494)
+CNN 12: fitness = -1.097806  (deps=0.00 meanRMSD=10.978060)
+CNN 13: fitness = 11.667938  (deps=0.25 meanRMSD=8.320618)
+CNN 14: fitness = -0.992958  (deps=0.00 meanRMSD=9.929583)
+CNN 15: fitness = 24.217223  (deps=0.50 meanRMSD=7.827767)
+CNN 16: fitness = -0.774303  (deps=0.00 meanRMSD=7.743032)
+CNN 17: fitness = -0.843345  (deps=0.00 meanRMSD=8.433449)
+CNN 18: fitness = 11.551543  (deps=0.25 meanRMSD=9.484566)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -0.911322  (deps=0.00 meanRMSD=9.113221)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -0.853229  (deps=0.00 meanRMSD=8.532285)
+CNN 27: fitness = -0.809454  (deps=0.00 meanRMSD=8.094545)
+CNN 28: fitness = -0.743514  (deps=0.00 meanRMSD=7.435135)
+CNN 29: fitness = 11.672528  (deps=0.25 meanRMSD=8.274719)
+CNN 30: fitness = -0.875148  (deps=0.00 meanRMSD=8.751479)
+CNN 31: fitness = -0.759558  (deps=0.00 meanRMSD=7.595583)
+Best fitness: 49.259439  (deps=1.00 meanRMSD=7.405606)
+Saved model: data/cnn_es_7cfd_gen38_49.259439.pt
+
+ ****** Running generation 37 ****** 
+
+Population's average fitness: 7.32581 stdev: 14.92094
+Best fitness: 49.25944 - size: (5, 19) - species 2 - id 831
+Average adjusted fitness: 0.165
+Mean genetic distance 0.644, standard deviation 0.308
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 39/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 36.770111  (deps=0.75 meanRMSD=7.298894)
+CNN 3: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 4: fitness = -0.947842  (deps=0.00 meanRMSD=9.478421)
+CNN 5: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 6: fitness = 11.726449  (deps=0.25 meanRMSD=7.735505)
+CNN 7: fitness = -1.022966  (deps=0.00 meanRMSD=10.229659)
+CNN 8: fitness = -0.706492  (deps=0.00 meanRMSD=7.064922)
+CNN 9: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 10: fitness = -1.098369  (deps=0.00 meanRMSD=10.983688)
+CNN 11: fitness = -0.818307  (deps=0.00 meanRMSD=8.183066)
+CNN 12: fitness = 24.194276  (deps=0.50 meanRMSD=8.057244)
+CNN 13: fitness = -0.863230  (deps=0.00 meanRMSD=8.632297)
+CNN 14: fitness = -0.757458  (deps=0.00 meanRMSD=7.574578)
+CNN 15: fitness = -1.004100  (deps=0.00 meanRMSD=10.041001)
+CNN 16: fitness = -0.724105  (deps=0.00 meanRMSD=7.241051)
+CNN 17: fitness = -0.831860  (deps=0.00 meanRMSD=8.318603)
+CNN 18: fitness = -0.753384  (deps=0.00 meanRMSD=7.533838)
+CNN 19: fitness = -1.001247  (deps=0.00 meanRMSD=10.012469)
+CNN 20: fitness = -0.934129  (deps=0.00 meanRMSD=9.341294)
+CNN 21: fitness = 11.587507  (deps=0.25 meanRMSD=9.124934)
+CNN 22: fitness = -0.872721  (deps=0.00 meanRMSD=8.727215)
+CNN 23: fitness = 11.744550  (deps=0.25 meanRMSD=7.554497)
+CNN 24: fitness = -0.827433  (deps=0.00 meanRMSD=8.274332)
+CNN 25: fitness = -0.742773  (deps=0.00 meanRMSD=7.427728)
+CNN 26: fitness = -0.778218  (deps=0.00 meanRMSD=7.782178)
+CNN 27: fitness = -0.851350  (deps=0.00 meanRMSD=8.513500)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = 24.139931  (deps=0.50 meanRMSD=8.600692)
+CNN 30: fitness = -0.859849  (deps=0.00 meanRMSD=8.598492)
+CNN 31: fitness = -0.794516  (deps=0.00 meanRMSD=7.945159)
+Best fitness: 49.261837  (deps=1.00 meanRMSD=7.381626)
+Saved model: data/cnn_es_7cfd_gen39_49.261837.pt
+
+ ****** Running generation 38 ****** 
+
+Population's average fitness: 8.92180 stdev: 16.79760
+Best fitness: 49.26184 - size: (7, 24) - species 1 - id 1035
+Average adjusted fitness: 0.198
+Mean genetic distance 0.726, standard deviation 0.314
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 40/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 3: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 4: fitness = -0.929146  (deps=0.00 meanRMSD=9.291457)
+CNN 5: fitness = -0.903002  (deps=0.00 meanRMSD=9.030019)
+CNN 6: fitness = 11.624248  (deps=0.25 meanRMSD=8.757516)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.876536  (deps=0.00 meanRMSD=8.765364)
+CNN 9: fitness = 11.736276  (deps=0.25 meanRMSD=7.637239)
+CNN 10: fitness = -0.782911  (deps=0.00 meanRMSD=7.829106)
+CNN 11: fitness = -0.935139  (deps=0.00 meanRMSD=9.351394)
+CNN 12: fitness = -0.786628  (deps=0.00 meanRMSD=7.866285)
+CNN 13: fitness = -0.759461  (deps=0.00 meanRMSD=7.594615)
+CNN 14: fitness = -1.011072  (deps=0.00 meanRMSD=10.110715)
+CNN 15: fitness = -0.810017  (deps=0.00 meanRMSD=8.100170)
+CNN 16: fitness = -0.998628  (deps=0.00 meanRMSD=9.986277)
+CNN 17: fitness = -0.863852  (deps=0.00 meanRMSD=8.638523)
+CNN 18: fitness = 11.650552  (deps=0.25 meanRMSD=8.494476)
+CNN 19: fitness = -0.940165  (deps=0.00 meanRMSD=9.401652)
+CNN 20: fitness = -1.006585  (deps=0.00 meanRMSD=10.065854)
+CNN 21: fitness = -0.823726  (deps=0.00 meanRMSD=8.237261)
+CNN 22: fitness = -0.964769  (deps=0.00 meanRMSD=9.647688)
+CNN 23: fitness = -0.773028  (deps=0.00 meanRMSD=7.730275)
+CNN 24: fitness = -0.930103  (deps=0.00 meanRMSD=9.301031)
+CNN 25: fitness = 11.600145  (deps=0.25 meanRMSD=8.998548)
+CNN 26: fitness = -0.648767  (deps=0.00 meanRMSD=6.487675)
+CNN 27: fitness = -0.711781  (deps=0.00 meanRMSD=7.117809)
+CNN 28: fitness = -0.728094  (deps=0.00 meanRMSD=7.280936)
+CNN 29: fitness = -0.909157  (deps=0.00 meanRMSD=9.091574)
+CNN 30: fitness = 11.837186  (deps=0.25 meanRMSD=6.628143)
+CNN 31: fitness = -0.723443  (deps=0.00 meanRMSD=7.234430)
+Best fitness: 49.261837  (deps=1.00 meanRMSD=7.381626)
+Saved model: data/cnn_es_7cfd_gen40_49.261837.pt
+
+ ****** Running generation 39 ****** 
+
+Population's average fitness: 6.97367 stdev: 15.58622
+Best fitness: 49.26184 - size: (7, 24) - species 1 - id 1035
+Average adjusted fitness: 0.159
+Mean genetic distance 0.706, standard deviation 0.364
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 41/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 3: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 4: fitness = -1.223006  (deps=0.00 meanRMSD=12.230061)
+CNN 5: fitness = 36.753815  (deps=0.75 meanRMSD=7.461852)
+CNN 6: fitness = -0.900269  (deps=0.00 meanRMSD=9.002691)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -0.802052  (deps=0.00 meanRMSD=8.020515)
+CNN 10: fitness = -0.863056  (deps=0.00 meanRMSD=8.630559)
+CNN 11: fitness = -1.021508  (deps=0.00 meanRMSD=10.215081)
+CNN 12: fitness = 24.185200  (deps=0.50 meanRMSD=8.148005)
+CNN 13: fitness = -0.813854  (deps=0.00 meanRMSD=8.138539)
+CNN 14: fitness = -0.946405  (deps=0.00 meanRMSD=9.464049)
+CNN 15: fitness = 11.551610  (deps=0.25 meanRMSD=9.483901)
+CNN 16: fitness = -0.868302  (deps=0.00 meanRMSD=8.683023)
+CNN 17: fitness = -0.986923  (deps=0.00 meanRMSD=9.869226)
+CNN 18: fitness = -1.172232  (deps=0.00 meanRMSD=11.722323)
+CNN 19: fitness = 11.654630  (deps=0.25 meanRMSD=8.453696)
+CNN 20: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 21: fitness = 11.729345  (deps=0.25 meanRMSD=7.706546)
+CNN 22: fitness = -1.069473  (deps=0.00 meanRMSD=10.694730)
+CNN 23: fitness = -0.905857  (deps=0.00 meanRMSD=9.058575)
+CNN 24: fitness = -0.796620  (deps=0.00 meanRMSD=7.966198)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = 11.762957  (deps=0.25 meanRMSD=7.370427)
+CNN 29: fitness = 11.645686  (deps=0.25 meanRMSD=8.543141)
+CNN 30: fitness = 49.240555  (deps=1.00 meanRMSD=7.594447)
+CNN 31: fitness = 24.163385  (deps=0.50 meanRMSD=8.366150)
+Best fitness: 49.261837  (deps=1.00 meanRMSD=7.381626)
+Saved model: data/cnn_es_7cfd_gen41_49.261837.pt
+
+ ****** Running generation 40 ****** 
+
+Population's average fitness: 11.21383 stdev: 17.89596
+Best fitness: 49.26184 - size: (7, 24) - species 1 - id 1035
+Average adjusted fitness: 0.245
+Mean genetic distance 0.766, standard deviation 0.367
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 42/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 3: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 4: fitness = 11.775905  (deps=0.25 meanRMSD=7.240950)
+CNN 5: fitness = 24.139270  (deps=0.50 meanRMSD=8.607296)
+CNN 6: fitness = 36.681914  (deps=0.75 meanRMSD=8.180861)
+CNN 7: fitness = -0.839426  (deps=0.00 meanRMSD=8.394256)
+CNN 8: fitness = -1.027785  (deps=0.00 meanRMSD=10.277851)
+CNN 9: fitness = -0.735837  (deps=0.00 meanRMSD=7.358373)
+CNN 10: fitness = -0.838097  (deps=0.00 meanRMSD=8.380970)
+CNN 11: fitness = -1.006198  (deps=0.00 meanRMSD=10.061979)
+CNN 12: fitness = -0.784453  (deps=0.00 meanRMSD=7.844532)
+CNN 13: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 14: fitness = 11.615759  (deps=0.25 meanRMSD=8.842414)
+CNN 15: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 16: fitness = -0.839896  (deps=0.00 meanRMSD=8.398958)
+CNN 17: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -0.756181  (deps=0.00 meanRMSD=7.561815)
+CNN 20: fitness = 11.635392  (deps=0.25 meanRMSD=8.646080)
+CNN 21: fitness = -0.958895  (deps=0.00 meanRMSD=9.588955)
+CNN 22: fitness = -0.973289  (deps=0.00 meanRMSD=9.732890)
+CNN 23: fitness = 11.817500  (deps=0.25 meanRMSD=6.825000)
+CNN 24: fitness = -0.847410  (deps=0.00 meanRMSD=8.474104)
+CNN 25: fitness = -0.974777  (deps=0.00 meanRMSD=9.747767)
+CNN 26: fitness = -0.953136  (deps=0.00 meanRMSD=9.531359)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = -0.945925  (deps=0.00 meanRMSD=9.459253)
+CNN 29: fitness = -1.343239  (deps=0.00 meanRMSD=13.432385)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = -1.006923  (deps=0.00 meanRMSD=10.069231)
+Best fitness: 49.261837  (deps=1.00 meanRMSD=7.381626)
+Saved model: data/cnn_es_7cfd_gen42_49.261837.pt
+
+ ****** Running generation 41 ****** 
+
+Population's average fitness: 8.47998 stdev: 16.60688
+Best fitness: 49.26184 - size: (7, 24) - species 1 - id 1035
+Average adjusted fitness: 0.201
+Mean genetic distance 0.717, standard deviation 0.421
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 43/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 3: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 4: fitness = -1.001410  (deps=0.00 meanRMSD=10.014096)
+CNN 5: fitness = -1.030026  (deps=0.00 meanRMSD=10.300256)
+CNN 6: fitness = -0.973499  (deps=0.00 meanRMSD=9.734989)
+CNN 7: fitness = -0.853706  (deps=0.00 meanRMSD=8.537056)
+CNN 8: fitness = -1.048575  (deps=0.00 meanRMSD=10.485747)
+CNN 9: fitness = -0.908391  (deps=0.00 meanRMSD=9.083907)
+CNN 10: fitness = 11.655632  (deps=0.25 meanRMSD=8.443682)
+CNN 11: fitness = -0.863103  (deps=0.00 meanRMSD=8.631026)
+CNN 12: fitness = -1.018351  (deps=0.00 meanRMSD=10.183506)
+CNN 13: fitness = -0.779921  (deps=0.00 meanRMSD=7.799207)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -0.857032  (deps=0.00 meanRMSD=8.570324)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -0.737737  (deps=0.00 meanRMSD=7.377373)
+CNN 18: fitness = -0.848547  (deps=0.00 meanRMSD=8.485474)
+CNN 19: fitness = -0.724993  (deps=0.00 meanRMSD=7.249928)
+CNN 20: fitness = 24.128418  (deps=0.50 meanRMSD=8.715815)
+CNN 21: fitness = -1.004764  (deps=0.00 meanRMSD=10.047645)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -1.485815  (deps=0.00 meanRMSD=14.858154)
+CNN 24: fitness = -0.758783  (deps=0.00 meanRMSD=7.587830)
+CNN 25: fitness = 11.813623  (deps=0.25 meanRMSD=6.863768)
+CNN 26: fitness = -0.970369  (deps=0.00 meanRMSD=9.703694)
+CNN 27: fitness = -0.788768  (deps=0.00 meanRMSD=7.887677)
+CNN 28: fitness = -1.228304  (deps=0.00 meanRMSD=12.283036)
+CNN 29: fitness = -0.943130  (deps=0.00 meanRMSD=9.431302)
+CNN 30: fitness = -0.916811  (deps=0.00 meanRMSD=9.168106)
+CNN 31: fitness = -0.955980  (deps=0.00 meanRMSD=9.559804)
+Best fitness: 49.261837  (deps=1.00 meanRMSD=7.381626)
+Saved model: data/cnn_es_7cfd_gen43_49.261837.pt
+
+ ****** Running generation 42 ****** 
+
+Population's average fitness: 6.51327 stdev: 15.96143
+Best fitness: 49.26184 - size: (7, 24) - species 1 - id 1035
+Average adjusted fitness: 0.163
+Mean genetic distance 0.693, standard deviation 0.423
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 44/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 3: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 4: fitness = -1.136222  (deps=0.00 meanRMSD=11.362216)
+CNN 5: fitness = 11.709226  (deps=0.25 meanRMSD=7.907743)
+CNN 6: fitness = -0.746030  (deps=0.00 meanRMSD=7.460298)
+CNN 7: fitness = 11.403131  (deps=0.25 meanRMSD=10.968687)
+CNN 8: fitness = -0.876303  (deps=0.00 meanRMSD=8.763034)
+CNN 9: fitness = 24.308995  (deps=0.50 meanRMSD=6.910048)
+CNN 10: fitness = -0.888784  (deps=0.00 meanRMSD=8.887838)
+CNN 11: fitness = -0.985475  (deps=0.00 meanRMSD=9.854747)
+CNN 12: fitness = -0.807022  (deps=0.00 meanRMSD=8.070222)
+CNN 13: fitness = -0.790927  (deps=0.00 meanRMSD=7.909265)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -0.753701  (deps=0.00 meanRMSD=7.537008)
+CNN 16: fitness = -0.854700  (deps=0.00 meanRMSD=8.546998)
+CNN 17: fitness = 11.684258  (deps=0.25 meanRMSD=8.157424)
+CNN 18: fitness = 24.287010  (deps=0.50 meanRMSD=7.129897)
+CNN 19: fitness = -0.853707  (deps=0.00 meanRMSD=8.537073)
+CNN 20: fitness = 11.581446  (deps=0.25 meanRMSD=9.185545)
+CNN 21: fitness = -0.719841  (deps=0.00 meanRMSD=7.198405)
+CNN 22: fitness = -0.759534  (deps=0.00 meanRMSD=7.595336)
+CNN 23: fitness = -0.854252  (deps=0.00 meanRMSD=8.542521)
+CNN 24: fitness = 24.285739  (deps=0.50 meanRMSD=7.142608)
+CNN 25: fitness = 11.770726  (deps=0.25 meanRMSD=7.292745)
+CNN 26: fitness = 11.780715  (deps=0.25 meanRMSD=7.192854)
+CNN 27: fitness = 24.201507  (deps=0.50 meanRMSD=7.984932)
+CNN 28: fitness = 11.695110  (deps=0.25 meanRMSD=8.048905)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -0.836002  (deps=0.00 meanRMSD=8.360017)
+CNN 31: fitness = -0.821118  (deps=0.00 meanRMSD=8.211175)
+Best fitness: 49.261837  (deps=1.00 meanRMSD=7.381626)
+Saved model: data/cnn_es_7cfd_gen44_49.261837.pt
+
+ ****** Running generation 43 ****** 
+
+Population's average fitness: 10.89217 stdev: 15.96285
+Best fitness: 49.26184 - size: (7, 24) - species 1 - id 1035
+Average adjusted fitness: 0.236
+Mean genetic distance 0.762, standard deviation 0.356
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 45/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 3: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 4: fitness = 11.710996  (deps=0.25 meanRMSD=7.890040)
+CNN 5: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 6: fitness = 11.679749  (deps=0.25 meanRMSD=8.202509)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = 11.677997  (deps=0.25 meanRMSD=8.220031)
+CNN 9: fitness = -0.983356  (deps=0.00 meanRMSD=9.833565)
+CNN 10: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 11: fitness = -0.929528  (deps=0.00 meanRMSD=9.295277)
+CNN 12: fitness = -0.815088  (deps=0.00 meanRMSD=8.150884)
+CNN 13: fitness = -0.995611  (deps=0.00 meanRMSD=9.956109)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -1.002519  (deps=0.00 meanRMSD=10.025187)
+CNN 16: fitness = -0.841127  (deps=0.00 meanRMSD=8.411268)
+CNN 17: fitness = -0.895260  (deps=0.00 meanRMSD=8.952600)
+CNN 18: fitness = -0.793473  (deps=0.00 meanRMSD=7.934730)
+CNN 19: fitness = -0.921637  (deps=0.00 meanRMSD=9.216370)
+CNN 20: fitness = -0.711893  (deps=0.00 meanRMSD=7.118930)
+CNN 21: fitness = 11.242325  (deps=0.25 meanRMSD=12.576751)
+CNN 22: fitness = -0.818876  (deps=0.00 meanRMSD=8.188757)
+CNN 23: fitness = -1.035281  (deps=0.00 meanRMSD=10.352811)
+CNN 24: fitness = -0.840096  (deps=0.00 meanRMSD=8.400957)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = -0.793435  (deps=0.00 meanRMSD=7.934350)
+CNN 28: fitness = 11.708786  (deps=0.25 meanRMSD=7.912138)
+CNN 29: fitness = -0.796656  (deps=0.00 meanRMSD=7.966563)
+CNN 30: fitness = -1.002636  (deps=0.00 meanRMSD=10.026359)
+CNN 31: fitness = -0.716923  (deps=0.00 meanRMSD=7.169228)
+Best fitness: 49.261837  (deps=1.00 meanRMSD=7.381626)
+Saved model: data/cnn_es_7cfd_gen45_49.261837.pt
+
+ ****** Running generation 44 ****** 
+
+Population's average fitness: 6.92661 stdev: 15.59922
+Best fitness: 49.26184 - size: (7, 24) - species 1 - id 1035
+Average adjusted fitness: 0.161
+Mean genetic distance 0.702, standard deviation 0.390
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 46/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 36.763174  (deps=0.75 meanRMSD=7.368264)
+CNN 1: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 2: fitness = 49.240600  (deps=1.00 meanRMSD=7.593997)
+CNN 3: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 4: fitness = -0.766832  (deps=0.00 meanRMSD=7.668323)
+CNN 5: fitness = -1.102813  (deps=0.00 meanRMSD=11.028133)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = 11.754371  (deps=0.25 meanRMSD=7.456289)
+CNN 8: fitness = 49.244523  (deps=1.00 meanRMSD=7.554769)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -0.954463  (deps=0.00 meanRMSD=9.544633)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = 24.180229  (deps=0.50 meanRMSD=8.197712)
+CNN 13: fitness = -0.977646  (deps=0.00 meanRMSD=9.776456)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -1.009519  (deps=0.00 meanRMSD=10.095192)
+CNN 16: fitness = -0.837854  (deps=0.00 meanRMSD=8.378545)
+CNN 17: fitness = 36.687944  (deps=0.75 meanRMSD=8.120562)
+CNN 18: fitness = -0.835195  (deps=0.00 meanRMSD=8.351947)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 21: fitness = -0.791261  (deps=0.00 meanRMSD=7.912612)
+CNN 22: fitness = -1.055239  (deps=0.00 meanRMSD=10.552385)
+CNN 23: fitness = -0.785294  (deps=0.00 meanRMSD=7.852941)
+CNN 24: fitness = -0.827066  (deps=0.00 meanRMSD=8.270655)
+CNN 25: fitness = 24.136550  (deps=0.50 meanRMSD=8.634503)
+CNN 26: fitness = -0.926187  (deps=0.00 meanRMSD=9.261874)
+CNN 27: fitness = -1.065068  (deps=0.00 meanRMSD=10.650676)
+CNN 28: fitness = -1.006234  (deps=0.00 meanRMSD=10.062337)
+CNN 29: fitness = -1.031824  (deps=0.00 meanRMSD=10.318236)
+CNN 30: fitness = -0.980750  (deps=0.00 meanRMSD=9.807499)
+CNN 31: fitness = -0.986250  (deps=0.00 meanRMSD=9.862500)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen46_49.263858.pt
+
+ ****** Running generation 45 ****** 
+
+Population's average fitness: 11.21416 stdev: 19.46846
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.245
+Mean genetic distance 0.714, standard deviation 0.366
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 47/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.244523  (deps=1.00 meanRMSD=7.554769)
+CNN 3: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 4: fitness = -0.815696  (deps=0.00 meanRMSD=8.156961)
+CNN 5: fitness = 24.180991  (deps=0.50 meanRMSD=8.190091)
+CNN 6: fitness = -0.901938  (deps=0.00 meanRMSD=9.019381)
+CNN 7: fitness = -0.950173  (deps=0.00 meanRMSD=9.501734)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -0.968592  (deps=0.00 meanRMSD=9.685921)
+CNN 10: fitness = 24.305676  (deps=0.50 meanRMSD=6.943239)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -0.842136  (deps=0.00 meanRMSD=8.421360)
+CNN 13: fitness = 11.572838  (deps=0.25 meanRMSD=9.271618)
+CNN 14: fitness = -0.649574  (deps=0.00 meanRMSD=6.495743)
+CNN 15: fitness = -0.915444  (deps=0.00 meanRMSD=9.154439)
+CNN 16: fitness = 24.145538  (deps=0.50 meanRMSD=8.544623)
+CNN 17: fitness = -1.012743  (deps=0.00 meanRMSD=10.127427)
+CNN 18: fitness = -0.890039  (deps=0.00 meanRMSD=8.900394)
+CNN 19: fitness = -0.945995  (deps=0.00 meanRMSD=9.459946)
+CNN 20: fitness = 36.755952  (deps=0.75 meanRMSD=7.440475)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -1.119549  (deps=0.00 meanRMSD=11.195486)
+CNN 23: fitness = 11.534106  (deps=0.25 meanRMSD=9.658940)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.105180  (deps=0.00 meanRMSD=11.051804)
+CNN 26: fitness = -0.936218  (deps=0.00 meanRMSD=9.362178)
+CNN 27: fitness = -0.951183  (deps=0.00 meanRMSD=9.511828)
+CNN 28: fitness = -0.692083  (deps=0.00 meanRMSD=6.920834)
+CNN 29: fitness = -0.755470  (deps=0.00 meanRMSD=7.554700)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen47_49.263858.pt
+
+ ****** Running generation 46 ****** 
+
+Population's average fitness: 9.65852 stdev: 17.77969
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.213
+Mean genetic distance 0.703, standard deviation 0.362
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.008 sec (0.003 average)
+
+Generation 48/100
+Evaluating population...
+Using device: mps
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.244523  (deps=1.00 meanRMSD=7.554769)
+CNN 3: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 4: fitness = -0.774069  (deps=0.00 meanRMSD=7.740686)
+CNN 5: fitness = 24.168003  (deps=0.50 meanRMSD=8.319968)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.786685  (deps=0.00 meanRMSD=7.866853)
+CNN 9: fitness = -1.007182  (deps=0.00 meanRMSD=10.071817)
+CNN 10: fitness = 11.650440  (deps=0.25 meanRMSD=8.495596)
+CNN 11: fitness = -1.076630  (deps=0.00 meanRMSD=10.766299)
+CNN 12: fitness = -0.884890  (deps=0.00 meanRMSD=8.848902)
+CNN 13: fitness = -0.767703  (deps=0.00 meanRMSD=7.677032)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = 24.150643  (deps=0.50 meanRMSD=8.493569)
+CNN 16: fitness = -1.161158  (deps=0.00 meanRMSD=11.611575)
+CNN 17: fitness = -0.856687  (deps=0.00 meanRMSD=8.566870)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = 11.572002  (deps=0.25 meanRMSD=9.279980)
+CNN 20: fitness = -0.741374  (deps=0.00 meanRMSD=7.413738)
+CNN 21: fitness = -0.801347  (deps=0.00 meanRMSD=8.013475)
+CNN 22: fitness = 11.634355  (deps=0.25 meanRMSD=8.656445)
+CNN 23: fitness = 11.772631  (deps=0.25 meanRMSD=7.273691)
+CNN 24: fitness = 11.688429  (deps=0.25 meanRMSD=8.115705)
+CNN 25: fitness = 24.213096  (deps=0.50 meanRMSD=7.869045)
+CNN 26: fitness = 11.408357  (deps=0.25 meanRMSD=10.916435)
+CNN 27: fitness = -0.912613  (deps=0.00 meanRMSD=9.126134)
+CNN 28: fitness = -0.787784  (deps=0.00 meanRMSD=7.877837)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -0.714580  (deps=0.00 meanRMSD=7.145799)
+CNN 31: fitness = 49.251942  (deps=1.00 meanRMSD=7.480579)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen48_49.263858.pt
+
+ ****** Running generation 47 ****** 
+
+Population's average fitness: 11.63334 stdev: 18.00973
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.254
+Mean genetic distance 0.714, standard deviation 0.316
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 49/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.244523  (deps=1.00 meanRMSD=7.554769)
+CNN 3: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 4: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 5: fitness = -0.751456  (deps=0.00 meanRMSD=7.514557)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -0.959268  (deps=0.00 meanRMSD=9.592682)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -0.912878  (deps=0.00 meanRMSD=9.128777)
+CNN 10: fitness = -0.893026  (deps=0.00 meanRMSD=8.930265)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = 11.669860  (deps=0.25 meanRMSD=8.301403)
+CNN 13: fitness = -0.882292  (deps=0.00 meanRMSD=8.822918)
+CNN 14: fitness = 11.387761  (deps=0.25 meanRMSD=11.122394)
+CNN 15: fitness = -0.922941  (deps=0.00 meanRMSD=9.229405)
+CNN 16: fitness = 49.236663  (deps=1.00 meanRMSD=7.633374)
+CNN 17: fitness = -0.921322  (deps=0.00 meanRMSD=9.213218)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 21: fitness = -0.847648  (deps=0.00 meanRMSD=8.476477)
+CNN 22: fitness = 11.631145  (deps=0.25 meanRMSD=8.688553)
+CNN 23: fitness = 24.126021  (deps=0.50 meanRMSD=8.739785)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -0.926277  (deps=0.00 meanRMSD=9.262766)
+CNN 27: fitness = -0.841359  (deps=0.00 meanRMSD=8.413592)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = 24.113644  (deps=0.50 meanRMSD=8.863560)
+CNN 30: fitness = -0.940384  (deps=0.00 meanRMSD=9.403844)
+CNN 31: fitness = 49.227309  (deps=1.00 meanRMSD=7.726913)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen49_49.263858.pt
+
+ ****** Running generation 48 ****** 
+
+Population's average fitness: 12.77742 stdev: 20.41505
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.276
+Mean genetic distance 0.704, standard deviation 0.353
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 50/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -0.890207  (deps=0.00 meanRMSD=8.902074)
+CNN 5: fitness = -1.100918  (deps=0.00 meanRMSD=11.009176)
+CNN 6: fitness = 11.642443  (deps=0.25 meanRMSD=8.575570)
+CNN 7: fitness = -0.898959  (deps=0.00 meanRMSD=8.989587)
+CNN 8: fitness = 24.201195  (deps=0.50 meanRMSD=7.988052)
+CNN 9: fitness = 23.921602  (deps=0.50 meanRMSD=10.783976)
+CNN 10: fitness = 11.665641  (deps=0.25 meanRMSD=8.343592)
+CNN 11: fitness = -1.046794  (deps=0.00 meanRMSD=10.467939)
+CNN 12: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 13: fitness = -0.744005  (deps=0.00 meanRMSD=7.440048)
+CNN 14: fitness = 11.702263  (deps=0.25 meanRMSD=7.977368)
+CNN 15: fitness = -0.922493  (deps=0.00 meanRMSD=9.224931)
+CNN 16: fitness = -1.092888  (deps=0.00 meanRMSD=10.928883)
+CNN 17: fitness = -0.992126  (deps=0.00 meanRMSD=9.921258)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -0.770994  (deps=0.00 meanRMSD=7.709943)
+CNN 20: fitness = -0.917680  (deps=0.00 meanRMSD=9.176800)
+CNN 21: fitness = 24.257928  (deps=0.50 meanRMSD=7.420721)
+CNN 22: fitness = 24.245684  (deps=0.50 meanRMSD=7.543160)
+CNN 23: fitness = 11.648136  (deps=0.25 meanRMSD=8.518640)
+CNN 24: fitness = -1.024055  (deps=0.00 meanRMSD=10.240551)
+CNN 25: fitness = -0.889551  (deps=0.00 meanRMSD=8.895512)
+CNN 26: fitness = -1.020647  (deps=0.00 meanRMSD=10.206470)
+CNN 27: fitness = -0.983485  (deps=0.00 meanRMSD=9.834848)
+CNN 28: fitness = -0.998296  (deps=0.00 meanRMSD=9.982962)
+CNN 29: fitness = -1.062624  (deps=0.00 meanRMSD=10.626239)
+CNN 30: fitness = 49.257744  (deps=1.00 meanRMSD=7.422563)
+CNN 31: fitness = 49.232303  (deps=1.00 meanRMSD=7.676969)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen50_49.263858.pt
+
+ ****** Running generation 49 ****** 
+
+Population's average fitness: 13.17058 stdev: 19.28473
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.283
+Mean genetic distance 0.662, standard deviation 0.353
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 51/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -1.029053  (deps=0.00 meanRMSD=10.290533)
+CNN 5: fitness = -0.646262  (deps=0.00 meanRMSD=6.462620)
+CNN 6: fitness = 24.257079  (deps=0.50 meanRMSD=7.429206)
+CNN 7: fitness = -0.847765  (deps=0.00 meanRMSD=8.477654)
+CNN 8: fitness = 11.515476  (deps=0.25 meanRMSD=9.845237)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = 24.148573  (deps=0.50 meanRMSD=8.514266)
+CNN 11: fitness = -1.196046  (deps=0.00 meanRMSD=11.960462)
+CNN 12: fitness = -1.011586  (deps=0.00 meanRMSD=10.115859)
+CNN 13: fitness = -0.871033  (deps=0.00 meanRMSD=8.710332)
+CNN 14: fitness = -0.991815  (deps=0.00 meanRMSD=9.918153)
+CNN 15: fitness = -0.992015  (deps=0.00 meanRMSD=9.920151)
+CNN 16: fitness = -1.028468  (deps=0.00 meanRMSD=10.284684)
+CNN 17: fitness = 11.561925  (deps=0.25 meanRMSD=9.380753)
+CNN 18: fitness = 11.401530  (deps=0.25 meanRMSD=10.984696)
+CNN 19: fitness = 11.382727  (deps=0.25 meanRMSD=11.172732)
+CNN 20: fitness = -0.779963  (deps=0.00 meanRMSD=7.799626)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -0.995618  (deps=0.00 meanRMSD=9.956184)
+CNN 23: fitness = -1.007123  (deps=0.00 meanRMSD=10.071228)
+CNN 24: fitness = 49.237516  (deps=1.00 meanRMSD=7.624837)
+CNN 25: fitness = -0.729445  (deps=0.00 meanRMSD=7.294454)
+CNN 26: fitness = -0.986936  (deps=0.00 meanRMSD=9.869358)
+CNN 27: fitness = -1.019727  (deps=0.00 meanRMSD=10.197272)
+CNN 28: fitness = -0.947467  (deps=0.00 meanRMSD=9.474667)
+CNN 29: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 30: fitness = -0.974934  (deps=0.00 meanRMSD=9.749345)
+CNN 31: fitness = -0.780591  (deps=0.00 meanRMSD=7.805912)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen51_49.263858.pt
+
+ ****** Running generation 50 ****** 
+
+Population's average fitness: 10.02214 stdev: 18.22836
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.222
+Mean genetic distance 0.642, standard deviation 0.400
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 52/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -0.883891  (deps=0.00 meanRMSD=8.838907)
+CNN 5: fitness = 11.724973  (deps=0.25 meanRMSD=7.750275)
+CNN 6: fitness = -0.918913  (deps=0.00 meanRMSD=9.189131)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -1.022977  (deps=0.00 meanRMSD=10.229766)
+CNN 10: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 11: fitness = -1.013838  (deps=0.00 meanRMSD=10.138379)
+CNN 12: fitness = -1.005037  (deps=0.00 meanRMSD=10.050373)
+CNN 13: fitness = -0.758137  (deps=0.00 meanRMSD=7.581369)
+CNN 14: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 15: fitness = -1.150194  (deps=0.00 meanRMSD=11.501943)
+CNN 16: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 17: fitness = -0.999000  (deps=0.00 meanRMSD=9.990000)
+CNN 18: fitness = -0.763425  (deps=0.00 meanRMSD=7.634253)
+CNN 19: fitness = -0.823156  (deps=0.00 meanRMSD=8.231560)
+CNN 20: fitness = -0.754409  (deps=0.00 meanRMSD=7.544090)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -0.895481  (deps=0.00 meanRMSD=8.954810)
+CNN 24: fitness = -0.806939  (deps=0.00 meanRMSD=8.069386)
+CNN 25: fitness = -0.745280  (deps=0.00 meanRMSD=7.452799)
+CNN 26: fitness = -0.827295  (deps=0.00 meanRMSD=8.272947)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = -0.838014  (deps=0.00 meanRMSD=8.380144)
+CNN 29: fitness = -0.791727  (deps=0.00 meanRMSD=7.917274)
+CNN 30: fitness = -0.802821  (deps=0.00 meanRMSD=8.028211)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen52_49.263858.pt
+
+ ****** Running generation 51 ****** 
+
+Population's average fitness: 5.74887 stdev: 16.59172
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.137
+Mean genetic distance 0.677, standard deviation 0.382
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 53/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -1.002519  (deps=0.00 meanRMSD=10.025187)
+CNN 5: fitness = 11.716402  (deps=0.25 meanRMSD=7.835977)
+CNN 6: fitness = -0.971247  (deps=0.00 meanRMSD=9.712469)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.686304  (deps=0.00 meanRMSD=6.863040)
+CNN 9: fitness = 11.768540  (deps=0.25 meanRMSD=7.314598)
+CNN 10: fitness = -0.783953  (deps=0.00 meanRMSD=7.839529)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -1.101400  (deps=0.00 meanRMSD=11.014004)
+CNN 13: fitness = -0.990927  (deps=0.00 meanRMSD=9.909270)
+CNN 14: fitness = -0.797544  (deps=0.00 meanRMSD=7.975435)
+CNN 15: fitness = -0.945998  (deps=0.00 meanRMSD=9.459984)
+CNN 16: fitness = -0.816035  (deps=0.00 meanRMSD=8.160351)
+CNN 17: fitness = -0.816519  (deps=0.00 meanRMSD=8.165192)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -0.702431  (deps=0.00 meanRMSD=7.024309)
+CNN 20: fitness = -0.995203  (deps=0.00 meanRMSD=9.952032)
+CNN 21: fitness = 11.774054  (deps=0.25 meanRMSD=7.259456)
+CNN 22: fitness = -1.087791  (deps=0.00 meanRMSD=10.877906)
+CNN 23: fitness = 11.784576  (deps=0.25 meanRMSD=7.154236)
+CNN 24: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = 11.729429  (deps=0.25 meanRMSD=7.705713)
+CNN 27: fitness = 11.512892  (deps=0.25 meanRMSD=9.871084)
+CNN 28: fitness = -1.032497  (deps=0.00 meanRMSD=10.324974)
+CNN 29: fitness = 11.557014  (deps=0.25 meanRMSD=9.429860)
+CNN 30: fitness = -0.953407  (deps=0.00 meanRMSD=9.534074)
+CNN 31: fitness = 36.667799  (deps=0.75 meanRMSD=8.322006)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen53_49.263858.pt
+
+ ****** Running generation 52 ****** 
+
+Population's average fitness: 9.27707 stdev: 17.02141
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.210
+Mean genetic distance 0.642, standard deviation 0.377
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 54/100
+Evaluating population...
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -0.928434  (deps=0.00 meanRMSD=9.284338)
+CNN 5: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = 11.717897  (deps=0.25 meanRMSD=7.821026)
+CNN 8: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 9: fitness = -1.036479  (deps=0.00 meanRMSD=10.364792)
+CNN 10: fitness = -0.918423  (deps=0.00 meanRMSD=9.184229)
+CNN 11: fitness = -0.754819  (deps=0.00 meanRMSD=7.548194)
+CNN 12: fitness = -0.814789  (deps=0.00 meanRMSD=8.147893)
+CNN 13: fitness = 36.774475  (deps=0.75 meanRMSD=7.255255)
+CNN 14: fitness = -0.751412  (deps=0.00 meanRMSD=7.514120)
+CNN 15: fitness = -1.006905  (deps=0.00 meanRMSD=10.069054)
+CNN 16: fitness = 11.785923  (deps=0.25 meanRMSD=7.140765)
+CNN 17: fitness = -1.043489  (deps=0.00 meanRMSD=10.434890)
+CNN 18: fitness = -0.734178  (deps=0.00 meanRMSD=7.341784)
+CNN 19: fitness = -0.947287  (deps=0.00 meanRMSD=9.472866)
+CNN 20: fitness = -1.011900  (deps=0.00 meanRMSD=10.119003)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = 11.722854  (deps=0.25 meanRMSD=7.771464)
+CNN 24: fitness = 24.245950  (deps=0.50 meanRMSD=7.540495)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = 24.226186  (deps=0.50 meanRMSD=7.738142)
+CNN 27: fitness = -0.826385  (deps=0.00 meanRMSD=8.263848)
+CNN 28: fitness = -0.965802  (deps=0.00 meanRMSD=9.658019)
+CNN 29: fitness = -0.859818  (deps=0.00 meanRMSD=8.598179)
+CNN 30: fitness = -1.002519  (deps=0.00 meanRMSD=10.025187)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen54_49.263858.pt
+
+ ****** Running generation 53 ****** 
+
+Population's average fitness: 9.27844 stdev: 17.59932
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.206
+Mean genetic distance 0.610, standard deviation 0.385
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 55/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -1.001247  (deps=0.00 meanRMSD=10.012469)
+CNN 5: fitness = 36.761096  (deps=0.75 meanRMSD=7.389035)
+CNN 6: fitness = -0.972280  (deps=0.00 meanRMSD=9.722800)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = 11.694525  (deps=0.25 meanRMSD=8.054755)
+CNN 9: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 10: fitness = -0.819486  (deps=0.00 meanRMSD=8.194858)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -0.943750  (deps=0.00 meanRMSD=9.437500)
+CNN 13: fitness = -0.749418  (deps=0.00 meanRMSD=7.494180)
+CNN 14: fitness = -0.907340  (deps=0.00 meanRMSD=9.073399)
+CNN 15: fitness = -0.856933  (deps=0.00 meanRMSD=8.569334)
+CNN 16: fitness = 11.247156  (deps=0.25 meanRMSD=12.528443)
+CNN 17: fitness = -0.994798  (deps=0.00 meanRMSD=9.947980)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = -1.016319  (deps=0.00 meanRMSD=10.163190)
+CNN 20: fitness = 36.603900  (deps=0.75 meanRMSD=8.961000)
+CNN 21: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 22: fitness = 11.684380  (deps=0.25 meanRMSD=8.156198)
+CNN 23: fitness = 11.285881  (deps=0.25 meanRMSD=12.141192)
+CNN 24: fitness = -0.801506  (deps=0.00 meanRMSD=8.015058)
+CNN 25: fitness = -1.058132  (deps=0.00 meanRMSD=10.581317)
+CNN 26: fitness = -1.063533  (deps=0.00 meanRMSD=10.635334)
+CNN 27: fitness = -0.693632  (deps=0.00 meanRMSD=6.936317)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = 49.223132  (deps=1.00 meanRMSD=7.768683)
+CNN 30: fitness = -0.956841  (deps=0.00 meanRMSD=9.568411)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen55_49.263858.pt
+
+ ****** Running generation 54 ****** 
+
+Population's average fitness: 10.80326 stdev: 19.06538
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.235
+Mean genetic distance 0.637, standard deviation 0.390
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.004 sec (0.003 average)
+
+Generation 56/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -0.936716  (deps=0.00 meanRMSD=9.367157)
+CNN 5: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 6: fitness = -0.801000  (deps=0.00 meanRMSD=8.010000)
+CNN 7: fitness = 11.743741  (deps=0.25 meanRMSD=7.562586)
+CNN 8: fitness = -0.853472  (deps=0.00 meanRMSD=8.534716)
+CNN 9: fitness = 11.751327  (deps=0.25 meanRMSD=7.486732)
+CNN 10: fitness = 11.647705  (deps=0.25 meanRMSD=8.522950)
+CNN 11: fitness = 24.246194  (deps=0.50 meanRMSD=7.538061)
+CNN 12: fitness = -0.914083  (deps=0.00 meanRMSD=9.140832)
+CNN 13: fitness = -0.925959  (deps=0.00 meanRMSD=9.259589)
+CNN 14: fitness = 11.643603  (deps=0.25 meanRMSD=8.563973)
+CNN 15: fitness = -0.847335  (deps=0.00 meanRMSD=8.473350)
+CNN 16: fitness = 36.775610  (deps=0.75 meanRMSD=7.243900)
+CNN 17: fitness = -0.832974  (deps=0.00 meanRMSD=8.329736)
+CNN 18: fitness = -0.846982  (deps=0.00 meanRMSD=8.469816)
+CNN 19: fitness = 24.285720  (deps=0.50 meanRMSD=7.142795)
+CNN 20: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 21: fitness = -1.007404  (deps=0.00 meanRMSD=10.074037)
+CNN 22: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 23: fitness = -0.825896  (deps=0.00 meanRMSD=8.258963)
+CNN 24: fitness = -1.272908  (deps=0.00 meanRMSD=12.729084)
+CNN 25: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 26: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 27: fitness = -0.985831  (deps=0.00 meanRMSD=9.858308)
+CNN 28: fitness = 24.227763  (deps=0.50 meanRMSD=7.722374)
+CNN 29: fitness = 24.221140  (deps=0.50 meanRMSD=7.788604)
+CNN 30: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 31: fitness = 36.733179  (deps=0.75 meanRMSD=7.668214)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen56_49.263858.pt
+
+ ****** Running generation 55 ****** 
+
+Population's average fitness: 12.41453 stdev: 18.01994
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.271
+Mean genetic distance 0.685, standard deviation 0.388
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 57/100
+Evaluating population...
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -0.831430  (deps=0.00 meanRMSD=8.314300)
+CNN 5: fitness = -0.858427  (deps=0.00 meanRMSD=8.584271)
+CNN 6: fitness = -0.904784  (deps=0.00 meanRMSD=9.047837)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = 11.637636  (deps=0.25 meanRMSD=8.623644)
+CNN 9: fitness = -0.720758  (deps=0.00 meanRMSD=7.207576)
+CNN 10: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 11: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 12: fitness = -0.818907  (deps=0.00 meanRMSD=8.189073)
+CNN 13: fitness = 11.404975  (deps=0.25 meanRMSD=10.950248)
+CNN 14: fitness = -0.761142  (deps=0.00 meanRMSD=7.611416)
+CNN 15: fitness = 11.668504  (deps=0.25 meanRMSD=8.314956)
+CNN 16: fitness = 24.198214  (deps=0.50 meanRMSD=8.017857)
+CNN 17: fitness = -0.866534  (deps=0.00 meanRMSD=8.665338)
+CNN 18: fitness = -0.988976  (deps=0.00 meanRMSD=9.889764)
+CNN 19: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 20: fitness = 11.753625  (deps=0.25 meanRMSD=7.463753)
+CNN 21: fitness = -1.133353  (deps=0.00 meanRMSD=11.333531)
+CNN 22: fitness = -1.238972  (deps=0.00 meanRMSD=12.389720)
+CNN 23: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 24: fitness = -0.863146  (deps=0.00 meanRMSD=8.631463)
+CNN 25: fitness = -0.864610  (deps=0.00 meanRMSD=8.646101)
+CNN 26: fitness = -0.985818  (deps=0.00 meanRMSD=9.858176)
+CNN 27: fitness = -0.986817  (deps=0.00 meanRMSD=9.868175)
+CNN 28: fitness = 11.702139  (deps=0.25 meanRMSD=7.978611)
+CNN 29: fitness = 49.242946  (deps=1.00 meanRMSD=7.570543)
+CNN 30: fitness = 24.205477  (deps=0.50 meanRMSD=7.945231)
+CNN 31: fitness = -1.028899  (deps=0.00 meanRMSD=10.288985)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen57_49.263858.pt
+
+ ****** Running generation 56 ****** 
+
+Population's average fitness: 10.43751 stdev: 18.12383
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.231
+Mean genetic distance 0.617, standard deviation 0.390
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.003 sec (0.003 average)
+
+Generation 58/100
+Evaluating population...
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+Using device: mps
+CNN 0: fitness = 49.259439  (deps=1.00 meanRMSD=7.405606)
+CNN 1: fitness = 49.261837  (deps=1.00 meanRMSD=7.381626)
+CNN 2: fitness = 49.263858  (deps=1.00 meanRMSD=7.361420)
+CNN 3: fitness = 49.254277  (deps=1.00 meanRMSD=7.457226)
+CNN 4: fitness = -0.649686  (deps=0.00 meanRMSD=6.496864)
+CNN 5: fitness = -0.974054  (deps=0.00 meanRMSD=9.740544)
+CNN 6: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 7: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 8: fitness = -0.822739  (deps=0.00 meanRMSD=8.227390)
+CNN 9: fitness = 11.654084  (deps=0.25 meanRMSD=8.459160)
+CNN 10: fitness = -0.808866  (deps=0.00 meanRMSD=8.088663)
+CNN 11: fitness = -0.810203  (deps=0.00 meanRMSD=8.102031)
+CNN 12: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 13: fitness = -0.748905  (deps=0.00 meanRMSD=7.489052)
+CNN 14: fitness = 11.712333  (deps=0.25 meanRMSD=7.876673)
+CNN 15: fitness = -0.919875  (deps=0.00 meanRMSD=9.198752)
+CNN 16: fitness = -0.742579  (deps=0.00 meanRMSD=7.425792)
+CNN 17: fitness = -0.724843  (deps=0.00 meanRMSD=7.248425)
+CNN 18: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 19: fitness = 24.113626  (deps=0.50 meanRMSD=8.863740)
+CNN 20: fitness = -0.969401  (deps=0.00 meanRMSD=9.694012)
+CNN 21: fitness = -0.839083  (deps=0.00 meanRMSD=8.390833)
+CNN 22: fitness = 11.696130  (deps=0.25 meanRMSD=8.038704)
+CNN 23: fitness = 11.195764  (deps=0.25 meanRMSD=13.042362)
+CNN 24: fitness = -0.821081  (deps=0.00 meanRMSD=8.210809)
+CNN 25: fitness = 11.610097  (deps=0.25 meanRMSD=8.899027)
+CNN 26: fitness = -0.867133  (deps=0.00 meanRMSD=8.671328)
+CNN 27: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 28: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+CNN 29: fitness = -0.996664  (deps=0.00 meanRMSD=9.966644)
+CNN 30: fitness = -0.869618  (deps=0.00 meanRMSD=8.696184)
+CNN 31: fitness = -1.000000  (deps=0.00 meanRMSD=10.000000)
+Best fitness: 49.263858  (deps=1.00 meanRMSD=7.361420)
+Saved model: data/cnn_es_7cfd_gen58_49.263858.pt
+
+ ****** Running generation 57 ****** 
+
+Population's average fitness: 8.10802 stdev: 16.65037
+Best fitness: 49.26386 - size: (6, 22) - species 1 - id 1242
+Average adjusted fitness: 0.180
+Mean genetic distance 0.634, standard deviation 0.394
+Population of 32 members in 2 species (after reproduction)
+Total extinctions: 0
+Generation time: 0.002 sec (0.003 average)
+
+Generation 59/100
+Evaluating population...
+Using device: mps
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/resource_tracker.py:254: UserWarning: resource_tracker: There appear to be 6 leaked semaphore objects to clean up at shutdown
+  warnings.warn('resource_tracker: There appear to be %d '

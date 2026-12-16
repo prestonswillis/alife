@@ -1,0 +1,4 @@
+V1.0 learned CA with excitable-media interfaces (XOR)
+frozen from commit c911c2d 2026-12-04 V1.0 Learned CA with Excitable-Media Interfaces (100% XOR, full-grid scoring)
+files: excitable_ca/__init__.py, excitable_ca/media.py, excitable_ca/model.py, excitable_ca/training.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

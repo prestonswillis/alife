@@ -2300,12 +2300,12 @@ def main():
     parser.add_argument(
         "--no-run-theta",
         action="store_true",
-        help="Disable run-CA Δθ corrections (ablation: not required for 7fae accuracy)",
+        help="Deprecated no-op: run Δθ is omitted in v16",
     )
     parser.add_argument(
         "--no-ca-decay",
         action="store_true",
-        help="Disable per-channel CA decay α (ablation: not required for 7fae accuracy)",
+        help="Deprecated no-op: leaky CA residual is always on in v16",
     )
     args = parser.parse_args()
 
@@ -2335,8 +2335,8 @@ def main():
             status_writer=write_job_status,
             save_dir="data",
             device=device,
-            use_run_theta=not bool(args.no_run_theta),
-            use_ca_decay=not bool(args.no_ca_decay),
+            use_run_theta=False,
+            use_ca_decay=True,
         )
         return
 

@@ -1,0 +1,13 @@
+route_960a_gen1_1.0000_cov0.242.pt  seed=777  episodes=1024
+  cases fully right : 0.986 [0.977, 0.992]
+  case 10 (pass)    : 0.992 [0.980, 0.997]
+  case 11 (divert)  : 0.980 [0.964, 0.989]
+  layouts solved    : 0.973 [0.955, 0.984]
+  correct-port peak : min 0.004  5th pct 0.107  median 0.172
+  wrong-port peak   : max 0.104  95th pct 0.030  median 0.009
+  by route length (ticks at 1 cell/tick):
+      0-40: case 10 0.986 (n=  70)   case 11 1.000 (n=  48)
+     41-55: case 10 0.993 (n= 134)   case 11 0.973 (n= 147)
+     56-70: case 10 0.988 (n= 164)   case 11 0.980 (n= 198)
+     71-86: case 10 1.000 (n= 144)   case 11 0.983 (n= 119)
+  wrote /Users/preston/Desktop/Research/data/eval_960a_gen1_fresh.json

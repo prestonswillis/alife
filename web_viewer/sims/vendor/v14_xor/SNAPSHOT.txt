@@ -1,0 +1,4 @@
+V3 medium with a three-input XOR task (A signal; B, C controls)
+frozen from commit 842394a 2026-12-08 XOR task (A signal; B, C controls), noise and margin evaluations, brief noise table and new next steps, conductance heat map in viewer
+files: excitable_ca/__init__.py, excitable_ca/media.py, excitable_ca/model.py, excitable_ca/routing.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

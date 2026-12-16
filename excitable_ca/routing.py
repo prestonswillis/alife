@@ -20,6 +20,7 @@ import hashlib
 import math
 import os
 import re
+import sys
 import time
 import uuid
 from typing import Callable, Dict, List, Optional, Tuple
@@ -108,7 +109,8 @@ def checkpoint_id_of_file(path: str) -> str:
     return ""
 
 
-ARCH = "config_plus_run_ca_sink_resistive_v15_lean"
+# v16: Mordvintsev-style leaky CA residual always on; run Δθ head removed (cfg θ only).
+ARCH = "config_plus_run_ca_sink_resistive_v16"
 TASK = "transistor"
 BEACON_ROLES = ("P", "A", "B", "S")  # warmup beacon channels (configuration network input)
 CHANNELS = ("A", "B")                # run channels: signal + control (ports live in a_base)
@@ -152,10 +154,11 @@ class WaveguideRouter(nn.Module):
         ca_residual_scale: float = 0.1,
         final_sharpness: float = 12.0,
         use_checkpoint: bool = True,
-        use_run_theta: bool = True,
-        use_ca_decay: bool = True,
+        use_run_theta: bool = False,  # ignored: run Δθ head is omitted
+        use_ca_decay: bool = True,  # ignored: leaky residual is always on
     ):
         super().__init__()
+        del use_run_theta, use_ca_decay
         self.logic = TASK
         self.hidden_dim = int(hidden_dim)
         self.mlp_dim = int(mlp_dim)
@@ -175,9 +178,9 @@ class WaveguideRouter(nn.Module):
         self.ca_residual_scale = float(ca_residual_scale)
         self.final_sharpness = float(final_sharpness)
         self.use_checkpoint = bool(use_checkpoint)
-        # Ablations: run Δθ and CA decay were not required for accuracy on 7fae.
-        self.use_run_theta = bool(use_run_theta)
-        self.use_ca_decay = bool(use_ca_decay)
+        # v16: no run Δθ; Mordvintsev-style leaky CA residual always on.
+        self.use_run_theta = False
+        self.use_ca_decay = True
 
         self.media = ExcitableMediaSimulator(sharpness=self.final_sharpness)
         # cfg bias tracks A's mid prior, not B's bright flood medium.
@@ -191,7 +194,6 @@ class WaveguideRouter(nn.Module):
             n_in=len(BEACON_ROLES), hidden_dim=self.hidden_dim, mlp_dim=self.mlp_dim,
             residual_scale=self.ca_residual_scale,
             zero_init_output=False,
-            use_decay=self.use_ca_decay,
         )
         self.cfg_g_head = nn.Conv2d(self.hidden_dim, 4, kernel_size=1)
         self.cfg_theta_head = nn.Conv2d(self.hidden_dim, 1, kernel_size=1)
@@ -199,19 +201,14 @@ class WaveguideRouter(nn.Module):
             self.cfg_g_head.bias.fill_(self.default_logit)
             self.cfg_theta_head.bias.fill_(self.default_theta_logit)
 
-        # Network 2: run CA (the single-CA design) and its heads, added to the baseline.
+        # Network 2: run CA and Δg head only (baseline θ from config; no run Δθ).
         self.ca = HiddenCA(
             n_in=len(CHANNELS), hidden_dim=self.hidden_dim, mlp_dim=self.mlp_dim,
             residual_scale=self.ca_residual_scale,
-            use_decay=self.use_ca_decay,
         )
         self.g_head = nn.Conv2d(self.hidden_dim, 4, kernel_size=1)
-        self.theta_head = nn.Conv2d(self.hidden_dim, 1, kernel_size=1)
         with torch.no_grad():
             self.g_head.bias.zero_()
-            self.theta_head.bias.zero_()
-        if not self.use_run_theta:
-            self.theta_head.requires_grad_(False)
 
         self.decoder = OutputDecoder(
             eval_start_frac=0.0,
@@ -280,11 +277,13 @@ class WaveguideRouter(nn.Module):
         return self.cfg_g_head(h_cfg).view(B, 1, 4, H, W), self.cfg_theta_head(h_cfg)
 
     def field(self, h: torch.Tensor, a_base: torch.Tensor, th_base: torch.Tensor):
-        """A's channel now: logits a, conductance g (B, 1, 4, H, W), threshold theta (B, 1, H, W)."""
+        """A's channel now: logits a, conductance g (B, 1, 4, H, W), damping theta (B, 1, H, W).
+
+        Theta is the configured baseline only (no run-time Δθ).
+        """
         B, _, H, W = h.shape
         a = a_base + self.g_head(h).view(B, 1, 4, H, W)
-        dtheta = self.theta_head(h) if self.use_run_theta else 0.0
-        theta = self.theta_min + (self.theta_max - self.theta_min) * torch.sigmoid(th_base + dtheta)
+        theta = self.theta_min + (self.theta_max - self.theta_min) * torch.sigmoid(th_base)
         return a, self.g_max * torch.sigmoid(a), theta
 
     def encode_beacons(self, port_positions, input_positions, grid_size, device):
@@ -927,6 +926,7 @@ def routing_model_from_blob(
     supported = {
         "config_plus_run_ca_sink_resistive_v14",
         "config_plus_run_ca_sink_resistive_v15_lean",
+        "config_plus_run_ca_sink_resistive_v16",
         ARCH,
     }
     if arch not in supported:
@@ -934,10 +934,6 @@ def routing_model_from_blob(
             f"checkpoint architecture {arch!r} is not one of {sorted(supported)}; "
             "it cannot be loaded into the configuration + run-CA transistor"
         )
-    # v14 defaults: run Δθ and CA decay on. Lean v15 trains with both off.
-    lean = arch.endswith("_lean") or (
-        not spec.get("use_run_theta", True) and not spec.get("use_ca_decay", True)
-    )
     model = WaveguideRouter(
         hidden_dim=spec.get("hidden_dim", 16),
         mlp_dim=spec.get("mlp_dim", 64),
@@ -957,10 +953,13 @@ def routing_model_from_blob(
         decoder_spatial_beta=spec.get("decoder_spatial_beta", 16.0),
         ca_residual_scale=spec.get("ca_residual_scale", 0.1),
         final_sharpness=spec.get("final_sharpness", 12.0),
-        use_run_theta=spec.get("use_run_theta", not lean),
-        use_ca_decay=spec.get("use_ca_decay", not lean),
     )
-    model.load_state_dict(blob["state_dict"], strict=True)
+    # Drop legacy run θ_head weights; v16 omits that module. Decay params always expected.
+    state = {
+        k: v for k, v in blob["state_dict"].items()
+        if not k.startswith("theta_head.")
+    }
+    model.load_state_dict(state, strict=False)
     model.set_sharpness(None)
     if device is not None:
         model.to(device)
@@ -1008,6 +1007,11 @@ def train_routing_job(
     device: Optional[torch.device] = None,
     use_run_theta: bool = True,
     use_ca_decay: bool = True,
+    train_u_noise: float = 0.0,
+    train_g_noise: float = 0.0,
+    train_g_dropout: float = 0.0,
+    train_damage_prob: float = 0.0,
+    train_damage_radius: int = 8,
 ) -> Optional[str]:
     """Train the wave transistor (P fires iff A and not B) with class-balanced BCE.
 
@@ -1018,8 +1022,25 @@ def train_routing_job(
     Train and held-out both use cases="active" (10 pass + 11 divert only); 00/01 are dropped.
     layout="curriculum": fixed → random; held-out stays on random so the logged score measures
     position invariance. (jitter_* args ignored; kept for call-site compatibility.)
+
+    Optional train_* noise matches the zero-shot robustness suite (u-noise, g-noise, g-dropout,
+    mid-run A→P lesions). Held-out eval stays clean.
     """
     del curriculum_jitter_frac, curriculum_jitter_max
+    train_u_noise = float(train_u_noise)
+    train_g_noise = float(train_g_noise)
+    train_g_dropout = float(train_g_dropout)
+    train_damage_prob = float(train_damage_prob)
+    train_damage_radius = int(train_damage_radius)
+    use_train_noise = any(
+        v > 0 for v in (train_u_noise, train_g_noise, train_g_dropout, train_damage_prob)
+    )
+    if use_train_noise:
+        # scripts/eval_robustness.py (same probes as the paper stress tests).
+        _scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+        if _scripts not in sys.path:
+            sys.path.insert(0, _scripts)
+        from eval_robustness import install_tick  # type: ignore
     status = status_writer or (lambda update: None)
     run_id = run_id or uuid.uuid4().hex[:4]
     seed_int = int(run_id, 16) if all(c in "0123456789abcdef" for c in run_id.lower()) else 0
@@ -1060,6 +1081,10 @@ def train_routing_job(
             print(f"Skipping warm-start from {seed_path}: {e}")
 
     model.train()
+    if use_train_noise and train_damage_prob > 0:
+        # Tick-conditional lesions change the recomputed graph; disable activation checkpointing.
+        # (u/g noise and dropout alone keep checkpointing and fit batch 16 on MPS.)
+        model.use_checkpoint = False
     model.media.surrogate_beta = surrogate_beta
     model.media.surrogate_height = float(surrogate_height)
     optimizer = torch.optim.Adam(model.parameters(), lr=float(lr))
@@ -1093,12 +1118,13 @@ def train_routing_job(
         curriculum_layout_at(1, steps, fixed_frac=curriculum_fixed_frac)[2]
         if use_curriculum else layout
     )
-    lean_bits = []
-    if not model.use_run_theta:
-        lean_bits.append("no-run-θ")
-    if not model.use_ca_decay:
-        lean_bits.append("no-decay")
-    lean_txt = f" lean=[{','.join(lean_bits)}]" if lean_bits else ""
+    lean_txt = " arch=[leaky-CA, no-run-θ]"
+    noise_txt = ""
+    if use_train_noise:
+        noise_txt = (
+            f" train_noise=[uσ={train_u_noise:g},gσ={train_g_noise:g},"
+            f"drop={train_g_dropout:g},dmg_p={train_damage_prob:g},R={train_damage_radius}]"
+        )
     print(
         f"Wave transistor {run_id}: config + run CA ({ARCH}) layout={layout} grid={grid_size}x{grid_size} "
         f"hidden={hidden_dim} warmup={warmup_steps} route={route_steps} steps={steps} batch={train_batch_size} "
@@ -1110,7 +1136,7 @@ def train_routing_job(
             f" curriculum=fixed:{curriculum_fixed_frac:.0%}->random"
             if use_curriculum else ""
         )
-        + f" default_g={model.default_g:g} a_init_g={model.a_init_g:g}{lean_txt}"
+        + f" default_g={model.default_g:g} a_init_g={model.a_init_g:g}{lean_txt}{noise_txt}"
     )
     heldout_desc = (
         f"{heldout_n // n_train_cases} fully random solvable layouts x {n_train_cases} active cases (10, 11)"
@@ -1163,14 +1189,36 @@ def train_routing_job(
                 step_batch, grid_size, device=device, layout=train_layout,
                 route_steps=route_steps, jitter=train_jitter, cases=train_cases,
             )
-            out = model(bits, positions, port_positions=port_positions, grid_size=grid_size)
-            loss, bce_t = routing_loss(out, targets, fn_weight=float(fn_weight))
-            for group in optimizer.param_groups:
-                group["lr"] = lr_at(step, float(lr), lr_warmup_steps)
-            optimizer.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
+            restore_noise = None
+            if use_train_noise:
+                dmg_tick = None
+                if train_damage_prob > 0 and float(torch.rand((), device="cpu")) < train_damage_prob:
+                    # Lesion somewhere in the middle third of the run (same protocol as eval).
+                    lo = max(1, route_steps // 6)
+                    hi = max(lo + 1, (2 * route_steps) // 3)
+                    dmg_tick = int(torch.randint(lo, hi, (1,)).item())
+                restore_noise = install_tick(
+                    model,
+                    u_noise=train_u_noise,
+                    g_noise=train_g_noise,
+                    g_dropout=train_g_dropout,
+                    damage_tick=dmg_tick,
+                    damage_radius=train_damage_radius,
+                    damage_on_path=True,
+                    inplace_damage=False,
+                )
+            try:
+                out = model(bits, positions, port_positions=port_positions, grid_size=grid_size)
+                loss, bce_t = routing_loss(out, targets, fn_weight=float(fn_weight))
+                for group in optimizer.param_groups:
+                    group["lr"] = lr_at(step, float(lr), lr_warmup_steps)
+                optimizer.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimizer.step()
+            finally:
+                if restore_noise is not None:
+                    restore_noise()
 
             should_eval = (step == 1) or (step % max(1, int(eval_every)) == 0) or (step == steps)
             if should_eval:

@@ -1,0 +1,4 @@
+June 2026 spectral-resonance organism (split into modules)
+frozen from commit 2a9d967 2026-06-04 init
+files: Grapher.py, cnn.py, config.py, entropy.py, environment.py, evolution.py, gpu_handler.py, input_handler.py, logger.py, main.py, model_io.py, organism.py, oriented_conv.py, physics.py, renderer.py, runtime.py, seeding.py, simulation.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

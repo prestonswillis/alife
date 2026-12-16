@@ -93,11 +93,16 @@ def install_tick(
     damage_radius: int = 8,
     damage_on_path: bool = True,
     gen: Optional[torch.Generator] = None,
+    inplace_damage: bool = True,
 ) -> Callable[[], None]:
-    """Monkey-patch model._tick / forward for robustness probes. Returns a restore() callable."""
+    """Monkey-patch model._tick / forward for robustness probes. Returns a restore() callable.
+
+    inplace_damage=True (eval default) mutates a_base/th_base so the lesion persists.
+    inplace_damage=False (training) uses out-of-place updates so autograd / checkpoint stay valid.
+    """
     orig_tick = model._tick
     orig_forward = model.forward
-    state = {"t": 0, "drop": None, "path_centers": None}
+    state = {"t": 0, "drop": None, "path_centers": None, "a_base": None, "th_base": None}
 
     def make_drop(B, H, W, device):
         if g_dropout <= 0:
@@ -114,6 +119,9 @@ def install_tick(
         device = h.device
         if state["drop"] is None and g_dropout > 0:
             state["drop"] = make_drop(B, H, W, device)
+        if state["a_base"] is not None:
+            a_base = state["a_base"]
+            th_base = state["th_base"]
 
         # Optional mid-run lesion: wipe local potential, run-CA state, and baseline wires.
         if damage_tick is not None and state["t"] == int(damage_tick):
@@ -128,11 +136,20 @@ def install_tick(
             m = torch.stack(masks, dim=0)  # (B, H, W)
             m4 = m.view(B, 1, 1, H, W)
             m1 = m.view(B, 1, H, W)
-            # In-place so lesions persist across ticks (a_base/th_base are shared tensors).
-            u.mul_(1.0 - m1)
-            h.mul_(1.0 - m1)
-            a_base.mul_(1.0 - m4).add_(model.default_logit * m4)
-            th_base.mul_(1.0 - m1).add_(model.default_theta_logit * m1)
+            keep1, keep4 = (1.0 - m1), (1.0 - m4)
+            if inplace_damage:
+                # In-place so lesions persist across ticks (a_base/th_base are shared tensors).
+                u.mul_(keep1)
+                h.mul_(keep1)
+                a_base.mul_(keep4).add_(model.default_logit * m4)
+                th_base.mul_(keep1).add_(model.default_theta_logit * m1)
+            else:
+                u = u * keep1
+                h = h * keep1
+                a_base = a_base * keep4 + model.default_logit * m4
+                th_base = th_base * keep1 + model.default_theta_logit * m1
+                state["a_base"] = a_base
+                state["th_base"] = th_base
             state["last_mask"] = m
 
         _, g_a, theta_a = model.field(h, a_base, th_base)

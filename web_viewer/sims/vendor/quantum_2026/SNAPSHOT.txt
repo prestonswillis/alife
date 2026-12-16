@@ -1,0 +1,4 @@
+Quantum coevolution: two bosonic modes whose Hamiltonians evolve toward a target entanglement
+frozen from commit da6f0a2 2026-06-01 quantum
+files: checkpoint.py, config.py, device.py, physics.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

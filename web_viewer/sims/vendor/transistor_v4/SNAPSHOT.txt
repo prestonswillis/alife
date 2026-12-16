@@ -1,0 +1,6 @@
+transistor_v4 — the configuration + modulator wave transistor (arch config_modulator_v4), run 6d91
+(Dec 4, 14:06-15:04 CST). Its code was never committed. excitable_ca/routing.py is rebuilt by replaying,
+in order, every recorded edit to that file from Claude Code sessions 83f1e2b8 / a2ef477e / 3ac863cb
+(17:48-20:05 UTC) onto the 17:46 UTC printout of the file; 6d91 started at 20:06 UTC, before the next
+edit (20:50, config_modulator_v5). The checkpoint-saving and training functions past the printout are
+stubs. media.py and model.py are from 38d24db (V2.0), which already includes the 18:08 UTC media edit.

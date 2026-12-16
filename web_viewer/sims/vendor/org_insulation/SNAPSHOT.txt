@@ -1,0 +1,4 @@
+Dec 2025 organism, the commit that added insulation (approximate replay)
+frozen from commit c1e5107 2025-12-08 added insulation
+files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

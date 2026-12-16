@@ -1,0 +1,20 @@
+Using device: mps
+Learned CA Excitable XOR 3afb: grid=64x64 hidden=16 unroll=64 steps=6250 batch=16 lr=0.001 device=mps output=direct inputs=wave g=0.65 theta=0.50 port=score score_from=0.970 decay=per-channel head_std=1
+Held-out test: 32 balanced episodes (seed 20261203, randomized A/B/P positions). Silent=0.500, OR=0.750, XOR=1.000. Start acc=0.500 (00=1.00 10=0.00 01=0.00 11=1.00).
+Step 1/6250 (ep 16)  loss=1.549  acc=0.500  (00=1.00 10=0.00 01=0.00 11=1.00)  bce=1.540  lat=0.0  1.85s/step
+Step 10/6250 (ep 160)  loss=1.380  acc=0.500  (00=1.00 10=0.00 01=0.00 11=1.00)  bce=1.340  lat=0.0  1.24s/step
+Step 20/6250 (ep 320)  loss=2.230  acc=0.469  (00=1.00 10=0.38 01=0.50 11=0.00)  bce=1.112  lat=54.3  1.16s/step
+Step 30/6250 (ep 480)  loss=0.991  acc=0.344  (00=1.00 10=0.00 01=0.00 11=0.38)  bce=1.004  lat=0.0  1.18s/step
+Step 40/6250 (ep 640)  loss=0.839  acc=0.344  (00=1.00 10=0.25 01=0.00 11=0.12)  bce=0.938  lat=53.5  1.13s/step
+Step 50/6250 (ep 800)  loss=0.818  acc=0.312  (00=1.00 10=0.25 01=0.00 11=0.00)  bce=0.898  lat=55.5  1.09s/step
+Step 60/6250 (ep 960)  loss=0.762  acc=0.719  (00=1.00 10=1.00 01=0.88 11=0.00)  bce=0.752  lat=49.6  1.07s/step
+Step 70/6250 (ep 1120)  loss=0.620  acc=0.688  (00=1.00 10=0.75 01=1.00 11=0.00)  bce=0.674  lat=48.3  1.05s/step
+Step 80/6250 (ep 1280)  loss=0.557  acc=0.656  (00=1.00 10=0.75 01=0.88 11=0.00)  bce=0.644  lat=54.7  1.04s/step
+Step 90/6250 (ep 1440)  loss=0.592  acc=0.719  (00=1.00 10=0.88 01=1.00 11=0.00)  bce=0.624  lat=53.5  1.03s/step
+Step 100/6250 (ep 1600)  loss=0.605  acc=0.719  (00=1.00 10=0.88 01=1.00 11=0.00)  bce=0.620  lat=47.2  1.04s/step
+Step 110/6250 (ep 1760)  loss=0.645  acc=0.750  (00=1.00 10=1.00 01=1.00 11=0.00)  bce=0.610  lat=51.1  1.04s/step
+Step 120/6250 (ep 1920)  loss=0.537  acc=0.750  (00=1.00 10=1.00 01=1.00 11=0.00)  bce=0.574  lat=48.6  1.04s/step
+Step 130/6250 (ep 2080)  loss=0.535  acc=0.781  (00=1.00 10=1.00 01=1.00 11=0.12)  bce=0.543  lat=45.4  1.03s/step
+Step 140/6250 (ep 2240)  loss=0.404  acc=0.781  (00=1.00 10=1.00 01=1.00 11=0.12)  bce=0.512  lat=44.1  1.03s/step
+Step 150/6250 (ep 2400)  loss=0.635  acc=0.812  (00=1.00 10=0.88 01=0.75 11=0.62)  bce=0.513  lat=47.2  1.03s/step
+Step 160/6250 (ep 2560)  loss=0.321  acc=0.812  (00=1.00 10=0.88 01=1.00 11=0.38)  bce=0.431  lat=44.1  1.03s/step

@@ -1,0 +1,31 @@
+Using device: mps
+Warm-starting WaveguideRouter from /Users/preston/Desktop/Research/data/route_23ad_gen100_0.7500_cov0.869.pt
+Wave transistor 29ad: config + modulator (config_modulator_v5) mod_dim=8 mod_residual=0.1 layout=random drift_w=5 silence_w=1 fire_w=3 rollback_max=10 grid=64x64 hidden=16 warmup=64 route=96 steps=2000 batch=16 lr=0.0003 cov_target=0.15 arrival>=0.95/<=0.05 margin_w=10 drive_margin=0.1 lambda(up=0.002 down=0.5 max=1) device=mps
+Held-out transistor test (P = A and not B): 128 episodes, 32 fully random solvable held-out layouts x 4 cases. Start acc=0.750 cov=0.869 bce=0.920 (00=1.00 10=0.44 01=0.91 11=0.66).
+Step 1/2000 (ep 16)  loss=6.952  acc=0.773  cov=0.893  bce=0.899  lat=63.1  bal=0.661  layouts=0.25  peak on>=0.001 off<=0.998  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.44 01=0.91 11=0.75)  8.18s/step
+Step 10/2000 (ep 160)  loss=6.541  acc=0.711  cov=0.954  bce=1.036  lat=52.2  bal=0.589  layouts=0.16  peak on>=0.001 off<=0.999  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.34 01=0.78 11=0.72)  3.68s/step
+Step 20/2000 (ep 320)  loss=7.881  acc=0.719  cov=0.909  bce=1.110  lat=45.0  bal=0.542  layouts=0.06  peak on>=0.001 off<=0.995  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.19 01=0.91 11=0.78)  3.38s/step
+Step 30/2000 (ep 480)  loss=5.960  acc=0.742  cov=0.861  bce=1.037  lat=56.5  bal=0.516  layouts=0.03  peak on>=0.000 off<=0.991  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.06 01=0.97 11=0.94)  3.27s/step
+Step 40/2000 (ep 640)  loss=5.170  acc=0.734  cov=0.928  bce=1.022  lat=52.7  bal=0.583  layouts=0.09  peak on>=0.001 off<=0.995  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.28 01=0.91 11=0.75)  3.22s/step
+Step 50/2000 (ep 800)  loss=6.772  acc=0.734  cov=0.939  bce=1.001  lat=41.9  bal=0.562  layouts=0.06  peak on>=0.001 off<=0.993  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.22 01=0.94 11=0.78)  3.18s/step
+Step 60/2000 (ep 960)  loss=6.103  acc=0.750  cov=0.840  bce=1.007  lat=0.0  bal=0.500  layouts=0.00  peak on>=0.000 off<=0.422  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.00 01=1.00 11=1.00)  3.16s/step
+Step 70/2000 (ep 1120)  loss=6.841  acc=0.750  cov=0.863  bce=1.006  lat=57.0  bal=0.510  layouts=0.03  peak on>=0.000 off<=0.791  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.03 01=1.00 11=0.97)  3.15s/step
+Step 80/2000 (ep 1280)  loss=5.453  acc=0.727  cov=0.950  bce=1.062  lat=38.5  bal=0.589  layouts=0.09  peak on>=0.001 off<=0.991  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.31 01=0.91 11=0.69)  3.14s/step
+Step 90/2000 (ep 1440)  loss=4.920  acc=0.719  cov=0.932  bce=1.102  lat=44.3  bal=0.542  layouts=0.06  peak on>=0.001 off<=0.994  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.19 01=0.91 11=0.78)  3.13s/step
+Step 100/2000 (ep 1600)  loss=5.136  acc=0.734  cov=0.928  bce=1.038  lat=44.5  bal=0.552  layouts=0.06  peak on>=0.001 off<=0.993  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.19 01=0.94 11=0.81)  3.12s/step
+Step 110/2000 (ep 1760)  loss=7.808  acc=0.727  cov=0.949  bce=1.065  lat=38.5  bal=0.589  layouts=0.09  peak on>=0.001 off<=0.995  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.31 01=0.91 11=0.69)  3.11s/step
+Step 120/2000 (ep 1920)  loss=6.825  acc=0.750  cov=0.805  bce=0.997  lat=0.0  bal=0.500  layouts=0.00  peak on>=0.000 off<=0.000  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.00 01=1.00 11=1.00)  3.11s/step
+Step 130/2000 (ep 2080)  loss=6.816  acc=0.750  cov=0.793  bce=0.996  lat=0.0  bal=0.500  layouts=0.00  peak on>=0.000 off<=0.000  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.00 01=1.00 11=1.00)  3.11s/step
+Step 140/2000 (ep 2240)  loss=6.801  acc=0.750  cov=0.876  bce=0.992  lat=54.0  bal=0.531  layouts=0.03  peak on>=0.000 off<=0.958  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.09 01=0.97 11=0.94)  3.10s/step
+Step 150/2000 (ep 2400)  loss=6.798  acc=0.742  cov=0.894  bce=0.997  lat=47.8  bal=0.536  layouts=0.03  peak on>=0.000 off<=0.970  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.12 01=0.94 11=0.91)  3.11s/step
+Step 160/2000 (ep 2560)  loss=7.357  acc=0.758  cov=0.886  bce=0.960  lat=54.3  bal=0.536  layouts=0.06  peak on>=0.000 off<=0.947  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.09 01=0.97 11=0.97)  3.11s/step
+Step 170/2000 (ep 2720)  loss=6.803  acc=0.750  cov=0.867  bce=1.013  lat=57.0  bal=0.510  layouts=0.03  peak on>=0.000 off<=0.932  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.03 01=1.00 11=0.97)  3.12s/step
+Step 180/2000 (ep 2880)  loss=6.791  acc=0.750  cov=0.903  bce=0.985  lat=44.8  bal=0.562  layouts=0.06  peak on>=0.000 off<=0.980  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.19 01=0.97 11=0.84)  3.12s/step
+Step 190/2000 (ep 3040)  loss=6.804  acc=0.758  cov=0.907  bce=0.957  lat=45.2  bal=0.568  layouts=0.06  peak on>=0.000 off<=0.973  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.19 01=0.97 11=0.88)  3.12s/step
+Step 200/2000 (ep 3200)  loss=9.049  acc=0.750  cov=0.914  bce=1.000  lat=44.2  bal=0.552  layouts=0.06  peak on>=0.000 off<=0.968  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.16 01=0.94 11=0.91)  3.19s/step
+Step 210/2000 (ep 3360)  loss=5.686  acc=0.750  cov=0.914  bce=1.002  lat=44.2  bal=0.552  layouts=0.06  peak on>=0.000 off<=0.971  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.16 01=0.94 11=0.91)  3.21s/step
+Step 220/2000 (ep 3520)  loss=5.943  acc=0.727  cov=0.941  bce=1.052  lat=38.2  bal=0.589  layouts=0.06  peak on>=0.001 off<=0.993  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.31 01=0.91 11=0.69)  3.30s/step
+Step 230/2000 (ep 3680)  loss=6.856  acc=0.734  cov=0.846  bce=1.037  lat=57.0  bal=0.500  layouts=0.00  peak on>=0.000 off<=0.849  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.03 01=0.94 11=0.97)  3.31s/step
+Step 240/2000 (ep 3840)  loss=7.247  acc=0.750  cov=0.776  bce=1.006  lat=57.0  bal=0.510  layouts=0.00  peak on>=0.000 off<=0.787  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.03 01=1.00 11=0.97)  3.31s/step
+Step 250/2000 (ep 4000)  loss=6.800  acc=0.750  cov=0.693  bce=1.017  lat=0.0  bal=0.500  layouts=0.00  peak on>=0.000 off<=0.016  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.00 01=1.00 11=1.00)  3.30s/step
+Step 260/2000 (ep 4160)  loss=6.802  acc=0.727  cov=0.844  bce=1.080  lat=57.0  bal=0.495  layouts=0.00  peak on>=0.000 off<=0.943  lambda=0.000  lr=0.0003 rb=0  (00=1.00 10=0.03 01=0.91 11=0.97)  3.29s/step

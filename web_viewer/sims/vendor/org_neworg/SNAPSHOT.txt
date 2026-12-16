@@ -1,0 +1,4 @@
+May 2026 'new org' organism (approximate replay)
+frozen from commit 8bac980 2026-05-30 new org
+files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py, oriented_conv.py
+Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

@@ -1,0 +1,15 @@
+Using device: mps
+Wave transistor 05ad: config + run CA (config_plus_run_ca_sink_v13) layout=fixed grid=64x64 hidden=16 warmup=128 route=96 steps=2000 batch=16 lr=0.0003 sharpness=12 gradients=surrogate beta=1 height=0.3 loss=class-balanced BCE + coverage (target 0.15, lambda while arrival >= 0.95 / <= 0.05) device=mps
+Held-out switch test (P and S read A's channel; P = A and not B, S = A and B): 128 episodes, fixed layout. Start acc=0.500 bal=0.833 (00=1.00 10=0.00 01=1.00 11=0.00).
+Step 1/2000 (ep 16)  loss=0.681  train_bal=0.833  | held-out: bal=0.833 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=1.000 lat=29.0 peak on>=0.994 off<=0.999  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  13.44s/step
+Step 10/2000 (ep 160)  loss=0.673  train_bal=0.833  | held-out: bal=0.833 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=1.000 lat=29.0 peak on>=0.982 off<=0.998  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  5.56s/step
+Step 20/2000 (ep 320)  loss=0.676  train_bal=0.833  | held-out: bal=0.833 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=1.000 lat=29.0 peak on>=0.987 off<=0.998  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  5.18s/step
+Step 30/2000 (ep 480)  loss=0.674  train_bal=0.833  | held-out: bal=0.833 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=1.000 lat=29.5 peak on>=0.988 off<=0.997  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  5.00s/step
+Step 40/2000 (ep 640)  loss=0.672  train_bal=0.833  | held-out: bal=0.833 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=0.998 lat=32.0 peak on>=0.979 off<=0.990  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  4.95s/step
+Step 50/2000 (ep 800)  loss=2.018  train_bal=0.500  | held-out: bal=0.500 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=0.276 lat=0.0 peak on>=0.000 off<=0.000  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  4.91s/step
+Step 60/2000 (ep 960)  loss=0.448  train_bal=0.833  | held-out: bal=0.917 acc=0.750 P=1.00 S=0.75 layouts=0.00 cov=0.877 lat=58.0 peak on>=0.700 off<=0.970  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=1.00)  4.87s/step
+Step 70/2000 (ep 1120)  loss=2.018  train_bal=0.500  | held-out: bal=0.500 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=0.326 lat=0.0 peak on>=0.000 off<=0.000  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  4.82s/step
+Step 80/2000 (ep 1280)  loss=2.018  train_bal=0.500  | held-out: bal=0.500 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=0.004 lat=0.0 peak on>=0.000 off<=0.000  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  4.79s/step
+Step 90/2000 (ep 1440)  loss=2.018  train_bal=0.500  | held-out: bal=0.500 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=0.003 lat=0.0 peak on>=0.000 off<=0.000  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  4.81s/step
+Step 100/2000 (ep 1600)  loss=2.018  train_bal=0.500  | held-out: bal=0.500 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=0.003 lat=0.0 peak on>=0.000 off<=0.000  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  4.80s/step
+Step 110/2000 (ep 1760)  loss=2.018  train_bal=0.500  | held-out: bal=0.500 acc=0.500 P=0.75 S=0.75 layouts=0.00 cov=0.002 lat=0.0 peak on>=0.000 off<=0.000  lambda=0.000  (00=1.00 10=0.00 01=1.00 11=0.00)  4.80s/step
