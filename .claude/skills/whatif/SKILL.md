@@ -13,10 +13,10 @@ Work in `/Users/preston/Desktop/Research`. The helper `scripts/whatif.py` does t
 
 | command | what it does |
 |---|---|
-| `python3 scripts/whatif.py knobs` | every training setting an arm can change, with the defaults `main.py --train` uses |
+| `python3 scripts/whatif.py knobs` | every training setting an arm can change, with its defaults (from the experiment taking new runs, `lab/experiments/wave_switch`) |
 | `python3 scripts/whatif.py area --id S --question Q --short NAME --branch-from RUN [--answer A --answer-run RUN]` | creates (or updates) the experiment's **area** in the viewer's Explorer; it shows as *Planned* until a job is put in it |
-| `python3 scripts/whatif.py train --slug S --arm A --area S [--set k=v ...] [--model CKPT] [--run-id hex4]` | trains one arm as a normal job (shows under LIVE in the viewer), blocks until done, prints a JSON summary and records it in `data/whatif/S/arms.json` |
-| `python3 scripts/whatif.py eval CKPT [--only heldout,ablations,bradius,grid,robust,threshold,long] [--skip-existing]` | runs eval-suite categories on a checkpoint (fresh seed 777, never the training held-out seed) |
+| `python3 scripts/whatif.py train --slug S --arm A --area S [--set k=v ...] [--model CKPT] [--run-id hex4]` | trains one arm as a normal job (shows under LIVE in the viewer), blocks until done, prints a JSON summary and records it in `data/whatif/S/arms.json`. **Stops the arm by itself if it stalls** (see step 4) |
+| `python3 scripts/whatif.py eval CKPT [--only heldout,ablations,bradius,grid,robust,threshold,long] [--skip-existing]` | runs eval-suite categories on a checkpoint (fresh seed 777, never the training held-out seed); refuses a run `train` stopped as stalled |
 | `python3 scripts/whatif.py compare --control CKPT --treatment CKPT [--metric cases\|case10\|case11\|layouts] [--json out]` | markdown table: both arms, 95% Wilson intervals, Δ points, two-proportion z-test p |
 
 Facts to plan with (measured on this Mac, MPS): training ≈ **4.1 s/step** at grid 64, batch 16 (cost grows ≈ with grid²;
@@ -27,8 +27,14 @@ variance, not a constant.
 
 ## 1. Formalize the hypothesis
 
-Read enough to ground it: `config.py`, `whatif.py knobs`, the relevant part of `excitable_ca/` (model, media,
-routing), `scripts/eval_*.py` flags, and any existing evals in the viewer table for related runs. Then state:
+**Start from the experiment the user names, not the latest one.** When the user points at an experiment ("go back to
+the sheet experiment and make it grow"), build on that experiment's own code, settings and scoring, and change only
+what they asked. Do not carry over the design of the experiment you were just working on (its mesh, its loss, its
+sensing) unless they ask for it: a change of experiment is a change of direction. If a request could mean either,
+ask before building.
+
+Read enough to ground it (the switch's code is `lab/experiments/wave_switch/src/`): `config.py`, `whatif.py knobs`,
+the relevant part of `excitable_ca/` (model, media, routing), `scripts/eval_*.py` flags, and any existing evals in the viewer table for related runs. Then state:
 
 - **Question** — one sentence.
 - **H₁** (directional, falsifiable) and **H₀**.
@@ -96,15 +102,66 @@ python3 scripts/whatif.py train --slug fn-weight-4 --area fn-weight-4 --arm trea
 ```
 
 Always pass `--area <slug>` so the arms land in the experiment's area. Read each command's first output line to get its run id and tell the user the ids — they can watch them live
-under LIVE in the viewer. Then **wait for the completion notifications; don't poll**. If an arm exits non-zero,
-read `log_tail` from its summary, fix the cause if it's yours, and rerun that arm.
+under LIVE in the viewer.
+
+### Start each arm's notes
+
+As soon as you have the run ids, before waiting, write **`data/runs/<run>.md` for every arm**, so the viewer's
+notes for a run that is still training say what it is testing. Each one has:
+
+```markdown
+# Run <run> — <arm in plain words, e.g. "reaction-diffusion medium (treatment)">
+
+**Verdict:** pending — training <steps> steps; <one sentence: what this arm tests and what it is compared with>.
+
+| | |
+|---|---|
+| run | `<run>` (job `<job id>`) |
+| name | <2–4 word name for the run list> |
+| experiment | `<slug>` · <control / treatment> arm |
+| compared with | `<other arm's run>` (<its arm>) |
+| status | training, <steps> steps |
+
+## 1. Hypothesis
+Question · H₁ · H₀ · independent / dependent variables · prediction, copied from plan.md.
+
+## 2. Methods
+Arms table (arm, run id, the setting that differs, steps, warm start, seed = run id) · training protocol ·
+checkpoint-selection rule · planned evaluation and statistics · known confounds, all from plan.md.
+
+## 3. Results
+Pending: training.
+```
+
+Leave out a `family` row: the area gives the run its place in the Explorer. The write-up (step 6) replaces
+these files with the full report. Then **wait for the completion notifications; don't poll**. If an arm exits non-zero
+(other than 3, below), read `log_tail` from its summary, fix the cause if it's yours, and rerun that arm.
+
+### Stalled arms
+
+`train` stops an arm that has stalled and exits with code **3** and a summary with `"event": "stalled"` and a
+`stall` record (`reason`, `detail`, `step`, `best`). It counts an arm as stalled when either:
+
+- **hung** — its job file got no progress for 20 minutes (or 10× its usual gap between writes, if longer); or
+- **no learning** — its best score rose by less than 0.02 over the last 300 steps (or 20% of the run, if longer),
+  judged only after the experiment's planned flat phase (a curriculum's fixed-layout steps, whose held-out score
+  isn't expected to move). A score of 0.99 or more counts as solved, not stalled; an experiment whose score tops out lower (e.g. 1 − an error) sets its own mark with `stall_solved` in `whatif_job`.
+
+Tune with `--stall-steps`, `--stall-delta`, `--stall-minutes`, `--stall-solved`, or `--no-stall-stop`; state any
+change in plan.md before launching. A stalled arm is a result, not a failure to fix: **don't rerun it and don't
+evaluate it** (`whatif.py eval` refuses it). Right away, update its `data/runs/<run>.md`:
+
+- **Verdict:** `stopped — stalled at step <step> of <steps> (<reason>): <detail>.`
+- the `status` row: `stopped as stalled at step <step> of <steps>`
+- **3. Results:** what its training curve did (best score and the step it was reached, the score when stopped,
+  from the job's `hist`) and that it was stopped and not evaluated, with the stall record's numbers.
 
 Never stop, overwrite or delete jobs, checkpoints or eval files you didn't create in this experiment.
 
 ## 5. Evaluate
 
-Use the **same checkpoint-selection rule for every arm**: `best_path` from the summary (best on the training
-held-out set) unless the plan says final step. Run the categories the hypothesis needs — always `heldout`;
+Evaluate only the arms that finished; **skip stalled arms** (step 4). Use the **same checkpoint-selection rule for every
+arm**: `best_path` from the summary (best on the training held-out set) unless the plan says final step. Run the categories the hypothesis needs — always `heldout`;
 add `ablations` for mechanism claims, `robust` for robustness, `grid` for size generalisation, `threshold`/`long`
 for readout or stability claims — in the background, one call per checkpoint. Then:
 
@@ -121,12 +178,22 @@ learning speed.
 
 Write the report to **`data/runs/<treatment-run>.md`** (the viewer's notes mode shows this file for the run),
 and a short `data/runs/<control-run>.md` that points to it. Keep a copy at `data/whatif/<slug>/report.md`.
+**Keep the `| name |` row in every run's notes** (the report and each short pointer file): the viewer's run list
+takes a run's name from it, and a notes file without one shows only the run id.
 Follow the scientific method, in this order:
 
 ```markdown
 # What if <hypothesis in plain words>?
 
 **Verdict:** <supported / not supported / inconclusive> — <one sentence with the primary number>.
+
+| | |
+|---|---|
+| run | `<run>` (job `<job id>`) |
+| name | <2–4 word name for the run list> |
+| experiment | `<slug>` · <arm> arm |
+| compared with | `<other arm's run>` (<its arm>) |
+| status | finished <steps> steps, evaluated |
 
 ## 1. Hypothesis
 Question · H₁ · H₀ · independent / dependent variables · prediction (from plan.md, unchanged)
@@ -135,11 +202,12 @@ Question · H₁ · H₀ · independent / dependent variables · prediction (fro
 Arms table (arm, run id, the setting that differs, steps, warm start, seed=run id) · training protocol
 (the rest of the settings, from the summary's `settings`) · checkpoint selection · evaluation protocol
 (suite categories, episodes, fresh seed 777) · statistics (Wilson 95% intervals, two-proportion z-test,
-α = 0.05) · deviations from plan.md, if any
+α = 0.05) · the stall rule (step 4) and which arms it stopped · deviations from plan.md, if any
 
 ## 3. Results
 Primary metric first, then secondary tables (paste `compare` output) and learning-curve numbers.
-Report numbers, not adjectives.
+Report numbers, not adjectives. A stalled arm has no eval numbers: report its training curve and the stall record,
+and compare it with the other arms on the training curve only (say so; it is not the preregistered metric).
 
 ## 4. Discussion
 Does the evidence support H₁ against H₀, and how strongly (effect size and interval, not just p)?

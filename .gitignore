@@ -9,3 +9,8 @@ data/.cache/
 data/viewer.log
 data/.viewer_state.json
 dist/
+staging/
+data/.stage_backups/
+
+# 3-D scans: large, and they carry personal data about the people scanned
+data/scans/
