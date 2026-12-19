@@ -1,0 +1,9 @@
+{
+ "id": "leaky-shape",
+ "created": 1797577706.13469,
+ "question": "Does summing each cell's moves, with a leak, into its place among its neighbours let the growing mesh hold its shape?",
+ "short": "Leaky shape memory",
+ "branch_from": "1118",
+ "answer": "No: storing shape as leaky offsets stopped sliding but the mesh learned slower and then tumbled; drift follows from scoring only at the end of training runs.",
+ "answer_run": "c97d"
+}

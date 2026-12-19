@@ -1,0 +1,8 @@
+{
+ "id": "rd-nca",
+ "created": 1797476345.797076,
+ "question": "Can a neural CA steer a self-organizing reaction-diffusion medium to put its pattern where it is told?",
+ "short": "NCA steers Gray-Scott",
+ "answer": "Partly: it clears the medium outside the disc, but keeps the disc right on only 31% of new episodes.",
+ "answer_run": "268d"
+}

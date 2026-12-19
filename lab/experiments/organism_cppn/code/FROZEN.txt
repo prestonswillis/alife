@@ -1,0 +1,14 @@
+frozen from commit 9c5692a 2025-12-12 polished sim + organism
+
+Only the files the entry points import:
+
+sha256            file
+3da3f7f63f873eb3  Grapher.py
+eb1c191d8a9333e4  config.py
+eccd1ca2e4f9d2b6  gpu_handler.py
+4520287fedf9da74  input_handler.py
+df73d69e824ed8db  logger.py
+f34d66903320af15  main.py
+
+entry points: main.py
+left out (nothing above imports them): Optimized/Grapher.py, Optimized/config.py, Optimized/gpu_handler.py, Optimized/input_handler.py, Optimized/logger.py, Optimized/main.py, Optimized/test_energy_sharing.py, Optimized/visualize_cnn.py, test_energy_sharing.py, visualize_cnn.py

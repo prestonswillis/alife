@@ -1,0 +1,9 @@
+{
+ "id": "sheet-plane",
+ "created": 1797617893.4503272,
+ "question": "Does the surface score keep the sheet folded when nothing is torn?",
+ "short": "Surface score, no damage",
+ "branch_from": "3457",
+ "answer": "No: without any tearing the surface score still folds 0% of sheets, so the score, not the damage, broke the healing run.",
+ "answer_run": "f441"
+}

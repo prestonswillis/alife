@@ -1,0 +1,9 @@
+{
+ "id": "gentle-random",
+ "created": 1797490240.109922,
+ "question": "Can a CA with no medium keep its wave when moved to random layouts gently?",
+ "short": "Gentle move to random layouts",
+ "branch_from": "81f0",
+ "answer": "No: moved gently, the medium-free CA still lost its wave within 100 steps and ended at chance on new layouts.",
+ "answer_run": "fe5b"
+}

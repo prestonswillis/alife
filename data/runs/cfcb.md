@@ -6,7 +6,7 @@
 |---|---|
 | run | `cfcb` (job `62af71e5`) |
 | name | Lateral inhibition |
-| family | V3 — learned CA switch on a resistive medium |
+| family | Center–surround switch (v20 / v21) |
 | last updated | 2026-12-10 |
 | status | stopped at step 50 / 2000 |
 | best training cases | 1 |

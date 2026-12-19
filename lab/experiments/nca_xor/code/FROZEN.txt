@@ -1,0 +1,6 @@
+copied from the working tree's nca_xor/ (not committed), 2026-12-17: the code run 0d3f actually trained with (its restart added the fixed-then-random curriculum and --init-std); replaces the 2026-12-16 copy, which predated those
+
+e79037c0dfbcc22d  model.py
+76b0007fddd57080  train.py
+ddae0e741365e865  evaluate.py
+e3b0c44298fc1c14  __init__.py

@@ -1,0 +1,92 @@
+{
+ "family": "Organism — on/off cells, 8 headings",
+ "sim_family": "Organism",
+ "head": "On/off cells",
+ "question": "Do on/off cells facing 8 directions grow bigger organisms?",
+ "answer": "Yes, up to 1,961 cells, with slow decay. Faster decay broke or starved them.",
+ "answer_run": "439b",
+ "tags": [
+  "CPPN weights",
+  "8 headings",
+  "1 hidden channel",
+  "on/off sharing",
+  "insulating",
+  "sees terrain",
+  "score: size"
+ ],
+ "runs": {
+  "1f21": {
+   "best": "cnn_1f21_gen6_1796.000000.pt",
+   "version": "org_signals"
+  },
+  "439b": {
+   "best": "cnn_439b_gen2_62198.000000.pt",
+   "version": "org_advanced"
+  },
+  "5bf6": {
+   "best": "cnn_5bf6_gen4_3190.000000.pt",
+   "version": "org_advanced"
+  },
+  "7f1c": {
+   "best": "cnn_7f1c_gen7_67086.000000.pt",
+   "version": "org_alife"
+  },
+  "9ec1": {
+   "best": "cnn_9ec1_gen4_37355.000000.pt",
+   "version": "org_neworg"
+  },
+  "b991": {
+   "best": "cnn_b991_gen10_2997.000000.pt",
+   "version": "org_signals"
+  },
+  "c529": {
+   "best": "cnn_c529_gen11_3934.000000.pt",
+   "version": "org_advanced"
+  },
+  "d614": {
+   "best": "cnn_d614_gen7_15652.000000.pt",
+   "version": "org_selforg"
+  }
+ },
+ "versions": {
+  "org_signals": {
+   "source": "commit ffb099a",
+   "covers": [
+    "org_signals"
+   ]
+  },
+  "org_alife": {
+   "source": "alife repository commit 5c01dc0",
+   "covers": [
+    "org_alife"
+   ]
+  },
+  "org_neworg": {
+   "source": "commit 8bac980",
+   "covers": [
+    "org_neworg"
+   ]
+  },
+  "org_advanced": {
+   "source": "commit ed216f6",
+   "covers": [
+    "org_advanced"
+   ]
+  },
+  "org_selforg": {
+   "source": "commit 0af7a28",
+   "covers": [
+    "org_selforg"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder (this code clears data/cnn_*.pt when it starts)"
+ }
+}

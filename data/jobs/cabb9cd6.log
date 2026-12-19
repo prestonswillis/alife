@@ -1,0 +1,9 @@
+sheet_fold 3a27: growing sheet from a 3x3 triangle patch (edges over 2.0 split, up to 1024 triangles), target the cylinder at each cell address, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 300 steps
+Step 0/300 loss=nan | held-out: score=0.947 success=1.000 rmsd=0.053 seam/coverage=1.00 triangles=746  10.55s/step
+Step 25/300 loss=2.2143 | held-out: score=0.655 success=0.000 rmsd=0.345 seam/coverage=0.79 triangles=1023  1.70s/step
+Step 50/300 loss=2.8145 | held-out: score=0.632 success=0.000 rmsd=0.368 seam/coverage=0.77 triangles=1023  1.44s/step
+Step 75/300 loss=2.7060 | held-out: score=0.644 success=0.000 rmsd=0.356 seam/coverage=0.84 triangles=1024  1.34s/step
+Step 100/300 loss=2.2418 | held-out: score=0.648 success=0.000 rmsd=0.352 seam/coverage=0.85 triangles=1023  1.31s/step
+Step 125/300 loss=2.1393 | held-out: score=0.646 success=0.000 rmsd=0.354 seam/coverage=0.90 triangles=1023  1.26s/step
+Step 150/300 loss=2.2399 | held-out: score=0.624 success=0.000 rmsd=0.376 seam/coverage=0.88 triangles=1024  1.23s/step
+Step 175/300 loss=1.7552 | held-out: score=0.688 success=0.000 rmsd=0.312 seam/coverage=0.93 triangles=1024  1.22s/step

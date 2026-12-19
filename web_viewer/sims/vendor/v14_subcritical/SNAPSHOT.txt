@@ -1,4 +1,0 @@
-V3 medium with a subcritical B channel (b_g)
-frozen from commit 4fd5545 2026-12-08 Subcritical B channel (b_g, B_G = 0.35): warm start from 7fae gen250 broke case 10 and did not relearn case 11 (run 7560, stopped at step 170)
-files: excitable_ca/__init__.py, excitable_ca/media.py, excitable_ca/model.py, excitable_ca/routing.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

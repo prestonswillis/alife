@@ -1,0 +1,9 @@
+{
+ "id": "shrink-teacher",
+ "created": 1797571546.11425,
+ "question": "Does showing the growing mesh a reversed shrink of the fitted figure while it trains help it grow the figure from the seed alone?",
+ "short": "Shrink-path teacher",
+ "branch_from": "4a8c",
+ "answer": "Stopped early: the growing mesh ignored the shrink-path teacher and grew no arms; the teacher itself kept the arms fused.",
+ "answer_run": "b107"
+}

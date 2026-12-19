@@ -1,0 +1,46 @@
+{
+ "family": "V1 — learned CA with excitable-media interfaces",
+ "sim_family": "V1 — learned CA with excitable-media interfaces",
+ "head": "XOR gate",
+ "question": "Does reading the CA's raw output, instead of the medium's state, let waves compute XOR?",
+ "answer": "Yes. Medium's state: stuck at OR (75%). Raw output at the port: 81%. Anywhere on the grid: 100%.",
+ "answer_run": "8706",
+ "runs": {
+  "3afb": {
+   "best": "cnn_field_3afb_gen160_0.812500.pt",
+   "layout": "random"
+  },
+  "4deb": {
+   "best": "cnn_field_4deb_gen420_0.750000.pt",
+   "unavailable": "Its model (with prop_gen heads, Dec 3) was never committed; V1.0's code (c911c2d, Dec 4) doesn't fit its weights."
+  },
+  "65cd": {
+   "best": "cnn_field_65cd_gen600_0.750000.pt",
+   "layout": "random"
+  },
+  "8706": {
+   "best": "cnn_field_8706_gen1610_1.000000.pt",
+   "layout": "random"
+  }
+ },
+ "versions": {
+  "v1_xor": {
+   "source": "commit c911c2d",
+   "covers": [
+    "v1_xor"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--model"
+  ],
+  "data": "own"
+ }
+}

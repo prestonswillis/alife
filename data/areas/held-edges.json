@@ -1,0 +1,7 @@
+{
+ "id": "held-edges",
+ "created": 1797555317.101336,
+ "question": "When a sheet's edges can't stretch, does a sheet of triangles still gather into a cylinder as reliably as a sheet of squares?",
+ "short": "Sheets that can't stretch",
+ "branch_from": "6077"
+}

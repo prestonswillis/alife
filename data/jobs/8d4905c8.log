@@ -1,0 +1,17 @@
+nca_xor 0d3f: grid 64, 96 steps/episode, hidden 16, 8 layouts x 4 cases per batch, lr 0.002, device mps
+Step 0/1000 loss=nan | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.58s/step
+Step 25/1000 loss=0.6933 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.75s/step
+Step 50/1000 loss=0.6934 | held-out: cases=0.500 layouts=0.000 (00=0.00 01=1.00 10=1.00 11=0.00)  1.73s/step
+Step 75/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.73s/step
+Step 100/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=0.00 01=1.00 10=1.00 11=0.00)  1.70s/step
+Step 125/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=0.00 01=1.00 10=1.00 11=0.00)  1.67s/step
+Step 150/1000 loss=0.6933 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.63s/step
+Step 175/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.61s/step
+Step 200/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.58s/step
+Step 225/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.55s/step
+Step 250/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.54s/step
+Step 275/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.52s/step
+Step 300/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=0.00 01=1.00 10=1.00 11=0.00)  1.52s/step
+Step 325/1000 loss=0.6934 | held-out: cases=0.500 layouts=0.000 (00=0.00 01=1.00 10=1.00 11=0.00)  1.51s/step
+Step 350/1000 loss=0.6931 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.51s/step
+Step 375/1000 loss=0.6932 | held-out: cases=0.500 layouts=0.000 (00=1.00 01=0.00 10=0.00 11=1.00)  1.54s/step

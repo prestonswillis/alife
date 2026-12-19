@@ -1,0 +1,11 @@
+{
+ "family": "area:nca-xor",
+ "sim_family": "Neural CA alone, no medium",
+ "head": "XOR without a medium",
+ "question": "Can a neural CA compute XOR on its own, with no medium, wherever its inputs and output are placed?",
+ "runs": {
+  "0d3f": {
+   "layout": "random"
+  }
+ }
+}

@@ -6,7 +6,7 @@
 |---|---|
 | run | `bad5` (no job file: before the job system) |
 | name | Plus-shaped organism · 15 cells |
-| family | Organism — growing to a fixed size |
+| family | Organism — terrain sight and memory |
 | last updated | 2025-12-10 |
 | status | done at generation 19 / 19 |
 | best training fitness | 1,255 cell-ticks |

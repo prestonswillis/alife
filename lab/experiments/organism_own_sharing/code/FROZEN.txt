@@ -1,0 +1,14 @@
+frozen from commit c1e5107 2025-12-08 added insulation, folder Optimized/
+
+Only the files the entry points import:
+
+sha256            file
+3da3f7f63f873eb3  Grapher.py
+2690c3ccb2241fef  config.py
+68cc1b5e978414f0  gpu_handler.py
+4520287fedf9da74  input_handler.py
+df73d69e824ed8db  logger.py
+40ffc9008549e9c2  main.py
+
+entry points: main.py
+left out (nothing above imports them): test_energy_sharing.py

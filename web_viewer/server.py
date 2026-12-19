@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Optional
+from typing import Any, Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -39,7 +39,7 @@ import time as _time
 import uuid as _uuid
 
 BOOT_ID = _uuid.uuid4().hex[:8]
-_STATE = os.path.join(ROOT, "data", ".viewer_state.json")
+_STATE = os.environ.get("WEB_VIEWER_STATE") or os.path.join(ROOT, "data", ".viewer_state.json")  # a test server keeps its own
 
 
 def _save_state() -> None:
@@ -90,6 +90,7 @@ class InputsBody(BaseModel):
 class StepBody(BaseModel):
     n: int = Field(1, ge=1, le=96)
     light: bool = True  # play path: skip heavy panel payload
+    past_end: bool = False  # keep ticking after the episode's last tick instead of stopping there
 
 
 class LayoutBody(BaseModel):
@@ -162,10 +163,6 @@ class EvalRunBody(BaseModel):
     run: str
 
 
-class RandomizeBody(BaseModel):
-    seed: Optional[int] = None
-
-
 @app.on_event("shutdown")
 def _shutdown():
     evals.stop_all()  # don't leave a running eval step behind when the server stops
@@ -208,7 +205,7 @@ def lattice():
 @app.post("/api/tick")
 def tick(body: StepBody = StepBody()):
     """Step + binary frame in one response for smooth play."""
-    packet = session.tick_packet(body.n, light=body.light)
+    packet = session.tick_packet(body.n, light=body.light, past_end=body.past_end)
     return Response(
         content=packet,
         media_type="application/octet-stream",
@@ -237,10 +234,16 @@ def load(body: LoadBody):
     return {"ok": True, "path": path, "frame": session.frame()}
 
 
-@app.post("/api/randomize")
-def randomize(body: RandomizeBody = RandomizeBody()):
-    info = session.load_random_weights(body.seed)
-    return {"ok": True, **info, "frame": session.frame()}
+class ControlBody(BaseModel):
+    id: str
+    value: Optional[Any] = None
+
+
+@app.post("/api/control")
+def control(body: ControlBody):
+    """One of the loaded experiment's own controls (its info["controls"])."""
+    session.control(body.id, body.value)
+    return {"ok": True, "frame": session.frame()}
 
 
 @app.post("/api/inputs")
@@ -470,7 +473,9 @@ def run_notes(run: Optional[str] = None):
 
 @app.get("/api/evals")
 def evals_list(run: Optional[str] = None):
-    return {"run": run, "rows": evals.list_evals(run), "job": evals.status(run),
+    table = evals.lab_table(run) if run else None  # an experiment's own sections and columns
+    return {"run": run, "rows": table["rows"] if table else evals.list_evals(run), "job": evals.status(run),
+            "sections": table["sections"] if table else None, "columns": table["columns"] if table else None,
             "ckpt": os.path.basename(session.ckpt_path) if session.ckpt_path else None}
 
 
@@ -517,15 +522,17 @@ def main():
     port = int(os.environ.get("WEB_VIEWER_PORT", "8765"))
     print(f"Wave switch web viewer → http://{host}:{port}")
     if os.environ.get("WEB_VIEWER_RELOAD", "1") == "0":
-        uvicorn.run(app, host=host, port=port, log_level="info")
+        uvicorn.run(app, host=host, port=port, log_level="info", timeout_graceful_shutdown=2)
         return
-    # Restart on any change to the viewer's or the model's Python. Training/eval jobs run in their own
-    # sessions, so they keep going; the loaded checkpoint is reopened from data/.viewer_state.json.
+    # Restart on any change to the viewer's Python. Experiments run in their own processes with their own code,
+    # so they need no restart here; training/eval jobs run in their own sessions and keep going. The loaded
+    # checkpoint is reopened from data/.viewer_state.json.
     here = os.path.dirname(os.path.abspath(__file__))
     os.chdir(ROOT)  # uvicorn takes reload patterns relative to the working directory
     uvicorn.run("web_viewer.server:app", host=host, port=port, log_level="info", app_dir=ROOT, reload=True,
-                reload_dirs=[here, os.path.join(ROOT, "excitable_ca")],
-                reload_excludes=["web_viewer/sims/vendor", "*.pt", "*.pkl"])
+                reload_dirs=[here], reload_excludes=["*.pt", "*.pkl"],
+                # a restart waits at most 2 s for requests still running (a busy one is cut off; the page asks again)
+                timeout_graceful_shutdown=2)
 
 
 if __name__ == "__main__":

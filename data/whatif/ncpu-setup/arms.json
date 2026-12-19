@@ -1,0 +1,50 @@
+{
+  "setup": {
+    "event": "finished",
+    "exit": -15,
+    "slug": "ncpu-setup",
+    "arm": "setup",
+    "run": "af13",
+    "minutes": 47.4,
+    "job": "/Users/preston/Desktop/Research/data/jobs/58e4476b.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/58e4476b.log",
+    "overrides": {
+      "steps": 3000,
+      "fixed_batch_size": 16,
+      "medium": "ncpu",
+      "lr": 0.0001,
+      "ncpu_setup_steps": 128
+    },
+    "best_path": null,
+    "best_cases": 0.0546875,
+    "final_path": "/Users/preston/Desktop/Research/data/route_af13_gen1200_0.0547_cov0.956.pt",
+    "settings": {
+      "grid_size": 64,
+      "steps": 3000,
+      "batch_size": 16,
+      "lr": 0.0001,
+      "warmup_steps": 128,
+      "route_steps": 96,
+      "hidden_dim": 16,
+      "mlp_dim": 64,
+      "ca_residual_scale": 0.1,
+      "layout": "curriculum",
+      "curriculum_fixed_frac": 0.5,
+      "default_g": 0.65,
+      "a_init_g": 0.4,
+      "fn_weight": 2.0,
+      "surrogate_beta": null,
+      "surrogate_height": 0.3,
+      "lr_warmup_steps": 50,
+      "eval_every": 10,
+      "save_every": 25,
+      "heldout_n": 128,
+      "use_run_theta": false,
+      "use_ca_decay": true,
+      "fixed_batch_size": 16,
+      "medium": "ncpu",
+      "ncpu_setup_steps": 128
+    },
+    "log_tail": "p\nStep 1170/3000 (ep 18720)  stage=fixed  loss=0.991  train_bal=0.500  | held-out[random]: cases=0.047 bal=0.492 P=0.48 S=0.51 layouts=0.00 cov=0.952 lat=0.0 peak on>=-0.701 off<=0.709  (10=0.05 11=0.05)  2.31s/step\nStep 1180/3000 (ep 18880)  stage=fixed  loss=0.990  train_bal=0.500  | held-out[random]: cases=0.070 bal=0.488 P=0.48 S=0.50 layouts=0.00 cov=0.955 lat=0.0 peak on>=-0.701 off<=0.717  (10=0.05 11=0.09)  2.31s/step\nStep 1190/3000 (ep 19040)  stage=fixed  loss=0.990  train_bal=0.500  | held-out[random]: cases=0.055 bal=0.492 P=0.48 S=0.51 layouts=0.00 cov=0.954 lat=0.0 peak on>=-0.709 off<=0.718  (10=0.05 11=0.06)  2.31s/step\nStep 1200/3000 (ep 19200)  stage=fixed  loss=0.990  train_bal=0.656  | held-out[random]: cases=0.055 bal=0.488 P=0.47 S=0.51 layouts=0.00 cov=0.956 lat=0.0 peak on>=-0.714 off<=0.716  (10=0.05 11=0.06)  2.30s/step\nStep 1210/3000 (ep 19360)  stage=fixed  loss=0.990  train_bal=0.500  | held-out[random]: cases=0.055 bal=0.488 P=0.47 S=0.51 layouts=0.00 cov=0.957 lat=0.0 peak on>=-0.714 off<=0.714  (10=0.05 11=0.06)  2.30s/step\nStep 1220/3000 (ep 19520)  stage=fixed  loss=0.990  train_bal=0.500  | held-out[random]: cases=0.055 bal=0.488 P=0.47 S=0.51 layouts=0.00 cov=0.957 lat=0.0 peak on>=-0.713 off<=0.713  (10=0.05 11=0.06)  2.30s/step\nStep 1230/3000 (ep 19680)  stage=fixed  loss=0.990  train_bal=0.500  | held-out[random]: cases=0.055 bal=0.492 P=0.48 S=0.51 layouts=0.00 cov=0.956 lat=0.0 peak on>=-0.713 off<=0.712  (10=0.05 11=0.06)  2.30s/step\n"
+  }
+}

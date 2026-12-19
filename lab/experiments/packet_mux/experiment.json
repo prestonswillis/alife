@@ -1,0 +1,39 @@
+{
+ "family": "Excitable packet multiplexer (pre-V1)",
+ "sim_family": "Excitable packet multiplexer",
+ "head": "Pulse multiplexer",
+ "question": "Can a learned field steer pulses through an excitable medium?",
+ "answer": "Yes. A hand-set gate routed nothing; a learned gate routed every pulse by step 39.",
+ "answer_run": "0f45",
+ "runs": {
+  "0f45": {
+   "best": "cnn_field_0f45_gen200_1.000000.pt"
+  },
+  "3cb2": {
+   "best": "cnn_field_3cb2_gen200_1.000000.pt"
+  },
+  "97b0": {
+   "best": "cnn_field_97b0_gen200_0.500000.pt"
+  },
+  "dc00": {
+   "best": "cnn_field_dc00_gen195_0.968750.pt"
+  }
+ },
+ "versions": {
+  "mux": {
+   "source": "commit e65e91f",
+   "covers": [
+    "mux"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/excitable_train.py"
+  ],
+  "flags": [
+   "--steps"
+  ],
+  "data": "own"
+ }
+}

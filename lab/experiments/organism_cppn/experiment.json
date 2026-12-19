@@ -1,0 +1,22 @@
+{
+  "family": "Organism — CPPN-written weights",
+  "head": "CPPN weights",
+  "question": "Does a CPPN writing the weights beat evolving them directly?",
+  "answer": "It gave the first clean shape, an 80-cell insulated disc. Headings and decay changed too.",
+  "answer_run": "6b9d",
+  "tags": [
+    "CPPN weights",
+    "3 hidden channels",
+    "own sharing rate",
+    "insulating",
+    "sees terrain",
+    "score: size"
+  ],
+  "runs": {
+    "6b9d": {
+      "best": "history/cnn_6b9d_gen3_13559.000000.pt",
+      "score": 13559.0
+    }
+  },
+  "code": "9c5692a (Dec 2025)"
+}

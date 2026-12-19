@@ -1,4 +1,0 @@
-V3 variant: bistable n = 2 medium on v17
-frozen from commit 9ab59b1 2026-12-08 Bistable medium (solved >90%): f7ff run 679f2532 held-out cases 0.945 at gen430 (medium t~0.73; n/g_max/beacon ramp to n=2,g_max=2,beacon_g=1.2), plus full-ramp 0.906 checkpoints and job log.
-files: excitable_ca/__init__.py, excitable_ca/media.py, excitable_ca/model.py, excitable_ca/routing.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

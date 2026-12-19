@@ -1,0 +1,9 @@
+{
+ "id": "lineage-tags",
+ "created": 1797569850.255391,
+ "question": "Do the arms separate from the torso if each new cell copies one parent's tag instead of averaging?",
+ "short": "Copied body-map tags",
+ "branch_from": "4a8c",
+ "answer": "Stopped early from the viewer: copying one parent's tag did not separate the arms by step 875 (53% of the arm gap bridged at step 800).",
+ "answer_run": "a370"
+}

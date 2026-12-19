@@ -1,0 +1,9 @@
+{
+  "family": "Stability — bistable medium",
+  "head": "Bistable medium",
+  "question": "Does a bistable medium make the switch more stable?",
+  "answer": "Yes: 99.6% of new layouts (best before: 99.5%), and 100% in training for 350 steps. It lights 92% of the grid.",
+  "answer_run": "f7ff",
+  "runs": {"f7ff": {"best": "route_f7ff_gen1950_1.0000_cov0.918.pt", "fresh": 0.99609375}},
+  "code": "9ab59b1 (branch bistable-v17)"
+}

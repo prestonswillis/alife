@@ -6,7 +6,7 @@
 |---|---|
 | run | `bb4e` (job `5777d21e`) |
 | name | Shared B · from scratch |
-| family | V3 variant — shared B channel (v17 / v18) |
+| family | V3 variant — B on A's wires (v17 / v18) |
 | last updated | 2026-12-08 |
 | status | stopped at step 440 / 2000 |
 | best training cases | 0.5781 |

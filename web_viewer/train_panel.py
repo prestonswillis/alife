@@ -1,4 +1,7 @@
-"""Train / runs panel helpers — mirrors main.Renderer job + checkpoint indexing."""
+"""Train / runs panel helpers: job files, their checkpoints, the Library.
+
+Generic: what a run trains for, its cases and its verdict come from its experiment (lab/experiments/<id>/
+experiment.py train_panel, in the panel's "lab" field), never from here."""
 from __future__ import annotations
 
 import glob
@@ -8,7 +11,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from excitable_ca.routing import LOGIC_TARGETS, SINK_TARGET, TASK, checkpoint_id_of_file
+from lab import host as lab
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -16,12 +19,27 @@ JOBS_DIR = os.path.join(DATA, "jobs")
 LIBRARY_DIR = os.path.join(DATA, "library")
 LIBRARY_INDEX = os.path.join(LIBRARY_DIR, "index.json")
 
-CHECKPOINT_NAME_PATTERN = re.compile(
-    r"^route_([a-f0-9]+)_gen(\d+)_([-\d.]+)(?:_cov[-\d.]+)?\.pt$"
-)
+CHECKPOINT_NAME_PATTERN = lab.CKPT_NAME  # <prefix>_<run>_gen<N>[_<score>...].pt
 
 
-def _pid_alive(pid: Any) -> bool:
+_started_memo: Dict[int, Any] = {}
+
+
+def _proc_started(pid: int) -> Optional[float]:
+    """When process pid started (epoch seconds), or None if unknown."""
+    import subprocess
+    from datetime import datetime
+    try:
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=2).stdout.strip()
+        return datetime.strptime(" ".join(out.split()), "%a %b %d %H:%M:%S %Y").timestamp() if out else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _pid_alive(pid: Any, job_path: Optional[str] = None) -> bool:
+    """Is the job's process running? With job_path, also that this process is the job's: a job file that
+    still says "running" after its process died must not come back to life when the system reuses its pid
+    for another process (that one started after the job last wrote its file)."""
     try:
         pid = int(pid)
     except (TypeError, ValueError):
@@ -30,11 +48,23 @@ def _pid_alive(pid: Any) -> bool:
         return False
     try:
         os.kill(pid, 0)
-        return True
     except PermissionError:
-        return True
+        pass
     except OSError:
         return False
+    if job_path:
+        try:
+            mtime = os.path.getmtime(job_path)
+        except OSError:
+            return True
+        hit = _started_memo.get(pid)
+        if hit is None or time.time() - hit[1] > 30:
+            hit = (_proc_started(pid), time.time())
+            _started_memo[pid] = hit
+        started = hit[0]
+        if started is not None and started > mtime + 120:
+            return False  # the pid now belongs to a process that started after this job went quiet
+    return True
 
 
 def _json_safe(obj: Any) -> Any:
@@ -47,38 +77,6 @@ def _json_safe(obj: Any) -> Any:
     if isinstance(obj, list):
         return [_json_safe(v) for v in obj]
     return obj
-
-
-def _job_logic(data: Dict[str, Any]) -> str:
-    logic = str(data.get("logic") or "").lower()
-    return logic if logic in LOGIC_TARGETS else TASK
-
-
-def route_cases(logic: str = TASK) -> List[Tuple[str, str]]:
-    import torch
-
-    out = []
-    fn = LOGIC_TARGETS.get(logic, LOGIC_TARGETS[TASK])
-    for name in ("10", "11"):
-        a, b = (torch.tensor(float(c)) for c in name)
-        to_p = float(fn(a, b)) > 0.5
-        to_s = float(SINK_TARGET(a, b)) > 0.5
-        out.append((name, "->P" if to_p else ("->S" if to_s else "none")))
-    return out
-
-
-def route_verdict(quad, coverage=None, logic: str = TASK) -> Tuple[str, str]:
-    del logic
-    if not quad:
-        return "waiting for first step", "muted"
-    scores = (quad[1], quad[3]) if len(quad) >= 4 else tuple(quad)[:2]
-    n = max(1, len(scores))
-    solved = sum(1 for v in scores if v is not None and float(v) >= 0.99)
-    if solved < n:
-        return f"SWITCH {solved}/{n} cases solved", "bad" if solved < max(1, n - 1) else "warn"
-    if coverage is None:
-        return "SWITCH solved (A->P, B diverts to S)", "good"
-    return f"SWITCH solved (cov {float(coverage):.2f})", "good"
 
 
 # ---- parse-once memo: a job/library file is only re-read when its mtime or size changes ----
@@ -123,7 +121,7 @@ def panel_from_job(path: str) -> Dict[str, Any]:
         if sig is not None:
             _panel_memo[path] = (sig, dict(panel), raw_status)
     panel.pop("_raw_status", None)
-    panel["alive"] = _pid_alive(panel.get("pid"))
+    panel["alive"] = _pid_alive(panel.get("pid"), path)
     panel["status"] = "stopped" if raw_status in ("starting", "running") and not panel["alive"] else raw_status
     return panel
 
@@ -131,9 +129,7 @@ def panel_from_job(path: str) -> Dict[str, Any]:
 def _panel_from_job_uncached(path: str) -> Dict[str, Any]:
     panel: Dict[str, Any] = {
         "run": "—", "status": "starting", "gen": 0, "total": 0,
-        "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
-        "train_loss": None, "hist": [], "notes": "", "kind": "route",
-        "quad": [], "logic": TASK, "path": path, "pid": None, "alive": False,
+        "best": 0.0, "hist": [], "notes": "", "kind": None, "logic": None, "path": path, "pid": None, "alive": False,
         "stage": None, "layout": None, "source": None,
     }
     try:
@@ -146,9 +142,9 @@ def _panel_from_job_uncached(path: str) -> Dict[str, Any]:
         if data.get(key) is not None:
             panel[key] = str(data[key])
     panel["_raw_status"] = panel["status"]
-    panel["logic"] = _job_logic(data)
+    panel["logic"] = data.get("logic")
     panel["pid"] = data.get("pid")
-    panel["alive"] = _pid_alive(data.get("pid"))
+    panel["alive"] = _pid_alive(data.get("pid"), path)
     if panel["status"] in ("starting", "running") and not panel["alive"]:
         panel["status"] = "stopped"
     for key in ("gen", "total"):
@@ -157,33 +153,22 @@ def _panel_from_job_uncached(path: str) -> Dict[str, Any]:
                 panel[key] = int(data[key])
             except (TypeError, ValueError):
                 pass
-    for key in ("best", "deps", "rmsd", "train_loss", "pmin", "pmax"):
+    for key in ("best",):
         if key in data:
             try:
                 panel[key] = float(data[key])
             except (TypeError, ValueError):
                 pass
+    # Every job's history row starts [step, score, ...]; what follows is the experiment's own (its train_panel).
     hist = []
-    quad = []
     for row in data.get("hist") or []:
-        if not isinstance(row, (list, tuple)) or len(row) < 6:
+        if not isinstance(row, (list, tuple)) or len(row) < 2:
             continue
-        if len(row) >= 11:
-            quad_vals = (float(row[7]), float(row[9]))
-            train_l = float(row[10])
-        elif len(row) >= 9:
-            quad_vals = (float(row[6]), float(row[7]))
-            train_l = float(row[8])
-        else:
-            quad_vals = None
-            train_l = float("nan")
-        hist.append([
-            int(row[0]), float(row[1]), float(row[2]), float(row[3]),
-            float(row[4]), float(row[5]), train_l,
-        ])
-        quad.append(list(quad_vals) if quad_vals is not None else None)
+        try:
+            hist.append([int(row[0]), float(row[1])])
+        except (TypeError, ValueError):
+            continue
     panel["hist"] = hist
-    panel["quad"] = quad
     return _json_safe(panel)
 
 
@@ -204,7 +189,11 @@ def indexed_gens(run_id: str, hist: Optional[List] = None, limit: int = 200) -> 
                 m = CHECKPOINT_NAME_PATTERN.match(name)
                 if not m:
                     continue
-                r, g, fit = m.group(1), int(m.group(2)), float(m.group(3))
+                try:
+                    fit = float(m.group(3)) if m.group(3) else 0.0
+                except ValueError:
+                    fit = 0.0
+                r, g = m.group(1), int(m.group(2))
                 path = os.path.join(DATA, name)
                 prev = by_run.setdefault(r, {}).get(g)
                 if prev is None or fit > prev[0]:
@@ -219,18 +208,20 @@ def indexed_gens(run_id: str, hist: Optional[List] = None, limit: int = 200) -> 
         h = hist_by_gen.get(g)
         fit_file, path = files[g]
         fit = float(h[1]) if h is not None else float(fit_file or 0.0)
-        deps = float(h[2]) if h is not None else 0.0
-        rmsd = float(h[3]) if h is not None else 0.0
-        train_l = float(h[6]) if h is not None and len(h) > 6 else None
-        cid = checkpoint_id_of_file(path) or f"{run_id}-{g}"
-        rows.append({
-            "gen": g, "fit": fit, "deps": deps, "rmsd": rmsd,
-            "train_loss": train_l, "path": path, "id": cid,
-            "name": os.path.basename(path),
-        })
+        rows.append({"gen": g, "fit": fit, "path": path, "id": f"{run_id}-{g}", "name": os.path.basename(path)})
     if limit and len(rows) > limit:
         rows = rows[-limit:]
     return _json_safe(rows)
+
+
+def listed(job: Dict[str, Any], alive: bool = False) -> bool:
+    """A job the viewer lists: one training now, one whose job file names its experiment, or one whose run an
+    experiment owns (and so can play). Whatever its kind."""
+    if alive or job.get("experiment"):
+        return True
+    from lab import host as lab
+    run = job.get("run")
+    return bool(run) and run not in ("—", "…") and lab.owner_of_run(str(run)) is not None
 
 
 def live_jobs() -> List[Dict[str, Any]]:
@@ -245,12 +236,12 @@ def live_jobs() -> List[Dict[str, Any]]:
             data = _load_json_cached(path)
         except (OSError, json.JSONDecodeError):
             continue
-        if not isinstance(data, dict) or data.get("kind") not in (None, "route"):
+        if not isinstance(data, dict):
             continue
         if str(data.get("status", "")) not in ("starting", "running"):
             continue
-        if not _pid_alive(data.get("pid")):
-            continue
+        if not _pid_alive(data.get("pid"), path):
+            continue  # every job training now is listed, whatever it trains
         live.append({
             "id": name.replace(".json", ""),
             "path": path,
@@ -267,7 +258,7 @@ def live_jobs() -> List[Dict[str, Any]]:
     return _json_safe(live)
 
 
-def past_jobs(limit: int = 80) -> List[Dict[str, Any]]:
+def past_jobs(limit: int = 300) -> List[Dict[str, Any]]:
     if not os.path.isdir(JOBS_DIR):
         return []
     jobs = []
@@ -276,7 +267,11 @@ def past_jobs(limit: int = 80) -> List[Dict[str, Any]]:
             continue
         path = os.path.abspath(os.path.join(JOBS_DIR, name))
         panel = panel_from_job(path)
-        if panel.get("kind") != "route":
+        try:
+            job = _load_json_cached(path)
+        except (OSError, json.JSONDecodeError):
+            job = {}
+        if not listed(job if isinstance(job, dict) else {}, alive=bool(panel.get("alive"))):
             continue
         if panel["status"] in ("starting", "running") and panel.get("alive"):
             continue
@@ -352,12 +347,7 @@ def find_job_path_for_run(run_id: str) -> Optional[str]:
 
 
 def enrich_panel(panel: Dict[str, Any]) -> Dict[str, Any]:
-    logic = panel.get("logic") or TASK
-    quads = panel.get("quad") or []
-    quad_now = next((q for q in reversed(quads) if q), None)
-    verdict, tone = route_verdict(quad_now, coverage=panel.get("deps"), logic=logic)
-    cases = [{"name": n, "want": w, "score": (quad_now[i] if quad_now and i < len(quad_now) else None)}
-             for i, (n, w) in enumerate(route_cases(logic))]
+    verdict, tone, cases = "", "", []  # an experiment's own train_panel says these (panel["lab"])
     gens = indexed_gens(str(panel.get("run") or ""), panel.get("hist") or [])
     panel = dict(panel)
     panel["verdict"] = verdict
@@ -365,12 +355,7 @@ def enrich_panel(panel: Dict[str, Any]) -> Dict[str, Any]:
     panel["cases"] = cases
     panel["gens"] = gens
     panel["series"] = {
-        "cases": [h[1] for h in panel.get("hist") or []],
-        "bce": [h[2] for h in panel.get("hist") or []],
-        "cov": [h[3] for h in panel.get("hist") or []],
-        "train_loss": [h[6] if len(h) > 6 else None for h in panel.get("hist") or []],
-        "q10": [(q[0] if q else None) for q in quads],
-        "q11": [(q[1] if q else None) for q in quads],
+        "score": [h[1] for h in panel.get("hist") or []],
         "steps": [h[0] for h in panel.get("hist") or []],
     }
     return _json_safe(panel)

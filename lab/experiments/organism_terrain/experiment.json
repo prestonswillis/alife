@@ -1,0 +1,38 @@
+{
+ "family": "Organism — terrain sight and memory",
+ "sim_family": "Organism",
+ "head": "Terrain + memory",
+ "question": "Does giving cells terrain sight and memory change how they grow?",
+ "answer": "It stops growth: a 15-cell plus, instead of about 300 cells. Decay changed too.",
+ "answer_run": "bad5",
+ "tags": [
+  "direct weights",
+  "Sobel filters",
+  "3 hidden channels",
+  "own sharing rate",
+  "sees terrain",
+  "score: size"
+ ],
+ "runs": {
+  "bad5": {
+   "best": "cnn_bad5_gen19_1255.000000.pt"
+  }
+ },
+ "versions": {
+  "org_updates": {
+   "source": "commit b5a98af, folder Optimized",
+   "covers": [
+    "org_updates"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder (this code clears data/cnn_*.pt when it starts)"
+ }
+}

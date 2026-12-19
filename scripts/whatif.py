@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Experiment helper for the /whatif skill: train arms, run evals, compare them.
 
-    # Train one arm (blocks until done; prints a JSON summary). Any train_routing_job argument can be set.
+Generic: it knows nothing about any model. The experiment that takes new runs (lab/experiments/<id> with
+"new_runs": true in its experiment.json, or --experiment) says, through its experiment.py, which settings an arm
+can change (whatif_knobs, whatif_defaults), how one arm trains (whatif_job) and which experiment replays the run
+(whatif_replay). Each launch freezes that experiment's src/ as a code version first (lab/freeze.py), and the arm
+trains with exactly that frozen code; the job file records the experiment and version, so the viewer replays it.
+
+    # Train one arm (blocks until done; prints a JSON summary). Any setting from `knobs` can be set.
     python3 scripts/whatif.py train --slug fn-weight --arm treatment --set fn_weight=4 --set steps=300
 
     # Run part or all of the eval suite on a checkpoint (blocks; prints the files written).
@@ -10,11 +16,11 @@
     # Compare two checkpoints' saved evals (markdown table, two-proportion z-tests).
     python3 scripts/whatif.py compare --control CKPT_A --treatment CKPT_B
 
-    # List the settings an arm can change, with the defaults main.py --train uses.
+    # List the settings an arm can change, with their defaults.
     python3 scripts/whatif.py knobs
 
 Every arm is a normal training job: it writes data/jobs/<id>.json + .log, so it shows under LIVE in the
-web viewer, and its checkpoints are data/route_<run>_gen<N>_*.pt like any other run.
+web viewer, and its checkpoints land in data/ like any other run's.
 """
 from __future__ import annotations
 
@@ -30,41 +36,32 @@ import subprocess
 import sys
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "lab"))
+from lab import host as lab  # noqa: E402
 DATA = os.path.join(ROOT, "data")
 JOBS = os.path.join(DATA, "jobs")
 AREAS = os.path.join(DATA, "areas")  # planned areas the viewer's Explorer draws (one JSON per idea)
 WHATIF = os.path.join(DATA, "whatif")
 
+# eval categories --only accepts: matched against the experiment's eval_suite labels
 CATEGORIES = ("heldout", "ablations", "bradius", "grid", "robust", "threshold", "long")
 
 
+def experiment(args) -> str:
+    eid = getattr(args, "experiment", None) or lab.new_runs_experiment()
+    if not eid or eid not in lab.experiments():
+        raise SystemExit("no experiment to train with: pass --experiment, or mark one \"new_runs\": true")
+    for fn in ("whatif_knobs", "whatif_defaults", "whatif_job", "whatif_replay"):
+        if not lab.has(eid, fn):
+            raise SystemExit(f"experiment {eid} has no {fn}() in its experiment.py, so whatif can't train it")
+    return eid
+
+
 # ---------------------------------------------------------------- training
-
-def default_kwargs() -> Dict[str, Any]:
-    """The arguments main.py --train passes to train_routing_job (kept in step with main.py)."""
-    import config as c
-
-    return dict(
-        grid_size=c.GRID_SIZE, steps=c.TRAINING_STEPS, batch_size=c.BATCH_SIZE, lr=c.LEARNING_RATE,
-        warmup_steps=c.WARMUP_STEPS, route_steps=c.ROUTE_STEPS, hidden_dim=c.HIDDEN_DIM, mlp_dim=c.MLP_DIM,
-        ca_residual_scale=c.CA_RESIDUAL_SCALE, layout=c.LAYOUT, curriculum_fixed_frac=c.CURRICULUM_FIXED_FRAC,
-        default_g=c.DEFAULT_G, a_init_g=c.A_INIT_G, fn_weight=c.FN_WEIGHT,
-        surrogate_beta=(c.SURROGATE_BETA if c.SURROGATE_BETA > 0 else None), surrogate_height=c.SURROGATE_HEIGHT,
-        lr_warmup_steps=c.LR_WARMUP_STEPS, eval_every=c.EVAL_EVERY, save_every=c.SAVE_EVERY,
-        heldout_n=c.HELDOUT_N, use_run_theta=False, use_ca_decay=True,
-    )
-
-
-def train_params() -> Dict[str, Any]:
-    from excitable_ca.routing import train_routing_job
-
-    skip = {"status_writer", "save_dir", "run_id", "device"}
-    return {k: p.default for k, p in inspect.signature(train_routing_job).parameters.items() if k not in skip}
-
 
 def parse_set(items: List[str]) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
@@ -99,70 +96,145 @@ def write_status(path: str, update: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def cmd_run(args) -> None:
-    """Child process: actually trains (stdout goes to the job log)."""
-    from excitable_ca.routing import train_routing_job
-
-    kw = json.loads(args.kwargs_json)
-    status_path = args.status
-    best = train_routing_job(**kw, status_writer=lambda u: write_status(status_path, u), save_dir="data",
-                             run_id=args.run_id)
-    write_status(status_path, {"best_path": best})
-
-
 def cmd_train(args) -> None:
-    params = train_params()
+    eid = experiment(args)
+    knobs = lab.call(eid, "whatif_knobs")
     overrides = parse_set(args.set)
-    unknown = sorted(set(overrides) - set(params) - {"seed_path"})
+    unknown = sorted(set(overrides) - set(knobs) - {"seed_path"})
     if unknown:
         raise SystemExit(f"unknown setting(s): {', '.join(unknown)}  (see: whatif.py knobs)")
-    kw = {**default_kwargs(), **overrides}
+    kw = {**lab.call(eid, "whatif_defaults"), **overrides}
     if args.model:
-        kw["seed_path"] = args.model
+        kw["seed_path"] = os.path.abspath(args.model)
     run_id = args.run_id or uuid.uuid4().hex[:4]  # the run id is also the training seed (int(run_id, 16))
-    if glob.glob(os.path.join(DATA, f"route_{run_id}_gen*.pt")):
+    if lab.checkpoints(run_id):
         raise SystemExit(f"run id {run_id} already has checkpoints; pick another")
     os.makedirs(JOBS, exist_ok=True)
     job_id = uuid.uuid4().hex[:8]
     status = os.path.join(JOBS, f"{job_id}.json")
     log = os.path.join(JOBS, f"{job_id}.log")
-    source = os.path.basename(kw.get("seed_path") or "") or "fresh waveguide router"
+    import freeze  # lab/freeze.py
+    replay = lab.call(eid, "whatif_replay", kw=kw)
+    version = freeze.freeze_src(eid, into=replay)  # the arm trains with this frozen code, and replays with it
+    spec = lab.call(eid, "whatif_job", kw=kw, status=status, run_id=run_id)
     write_status(status, {
-        "run": run_id, "status": "starting", "gen": 0, "total": int(kw["steps"]), "best": 0.0, "hist": [],
-        "kind": "route", "source": source, "logic": "transistor", "layout": kw["layout"],
+        "run": run_id, "status": "starting", "gen": 0, "total": int(kw.get("steps") or 0), "best": 0.0, "hist": [],
+        **(spec.get("job") or {}),
         "notes": f"whatif {args.slug} · {args.arm}",
         "whatif": {"slug": args.slug, "arm": args.arm, "overrides": overrides},
         **({"area": args.area} if args.area else {}),
+        "experiment": replay, "version": version,
     })
-    cmd = [sys.executable, "-u", os.path.abspath(__file__), "_run", "--status", status, "--run-id", run_id,
-           "--kwargs-json", json.dumps(kw)]
+    c = lab.command(replay, spec, version)
     with open(log, "w", encoding="utf-8") as lf:
-        proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT,
-                                start_new_session=True)
+        proc = subprocess.Popen(c["argv"], cwd=c["cwd"], env=c["env"], stdin=subprocess.DEVNULL, stdout=lf,
+                                stderr=subprocess.STDOUT, start_new_session=True)
     write_status(status, {"pid": proc.pid})
     print(json.dumps({"event": "started", "slug": args.slug, "arm": args.arm, "run": run_id, "job": status,
-                      "log": log, "pid": proc.pid, "overrides": overrides}), flush=True)
+                      "log": log, "pid": proc.pid, "overrides": overrides, "replay": f"{replay}@{version}"}),
+          flush=True)
+    if args.stall_solved is None:  # the experiment knows what a solved score looks like for its own score
+        args.stall_solved = float(spec.get("stall_solved") or 0.99)
     t0 = time.time()
-    code = proc.wait()
-    ckpts = sorted(glob.glob(os.path.join(DATA, f"route_{run_id}_gen*.pt")),
-                   key=lambda p: int(re.search(r"_gen(\d+)", p).group(1)))
+    code, stall = _wait(proc, status, args, int(spec.get("stall_from") or 0))
+    ckpts = sorted(lab.checkpoints(run_id), key=lambda p: int(re.search(r"_gen(\d+)", p).group(1)))
     try:
         with open(status, encoding="utf-8") as f:
             st = json.load(f)
     except (OSError, ValueError):
         st = {}
+    if stall:  # stopped here: the job file says so, for the viewer and for `whatif.py eval`
+        write_status(status, {"status": "stalled", "stall": stall})
+        st = {**st, "status": "stalled", "stall": stall}
     summary = {
-        "event": "finished", "exit": code, "slug": args.slug, "arm": args.arm, "run": run_id,
+        "event": "stalled" if stall else "finished", "exit": code, "slug": args.slug, "arm": args.arm, "run": run_id,
         "minutes": round((time.time() - t0) / 60, 1), "job": status, "log": log, "overrides": overrides,
         "best_path": st.get("best_path"), "best_cases": st.get("best"), "final_path": ckpts[-1] if ckpts else None,
         "settings": kw,
+        **({"stall": stall} if stall else {}),
     }
-    if code != 0:
+    if code != 0 and not stall:
         with open(log, encoding="utf-8", errors="replace") as f:
             summary["log_tail"] = f.read()[-1500:]
     _record(args.slug, args.arm, summary)
     print(json.dumps(summary), flush=True)
-    sys.exit(code)
+    sys.exit(STALLED_EXIT if stall else code)
+
+
+# ---------------------------------------------------------------- stalled runs
+
+STALLED_EXIT = 3  # `train` exits with this when it stopped a stalled arm
+
+
+def _stalled(st: Dict[str, Any], quiet: float, gap: float, args, start: int = 0) -> Optional[Dict[str, Any]]:
+    """Why this job counts as stalled now, or None. Uses only what every job file has: when it last changed, and
+    history rows that start [step, score]. The score is judged only from step `start` on (the experiment's
+    whatif_job says until when its score isn't expected to move)."""
+    rows = [(int(r[0]), float(r[1])) for r in st.get("hist") or [] if isinstance(r, (list, tuple)) and len(r) >= 2]
+    hung = max(args.stall_minutes * 60, 10 * gap)  # gap: the job's typical seconds between progress writes
+    if quiet > hung:
+        return {"reason": "hung", "detail": f"no progress written for {quiet / 60:.0f} min",
+                "step": rows[-1][0] if rows else st.get("gen"), "best": max((v for _, v in rows), default=None)}
+    rows = [r for r in rows if r[0] >= start]  # the score only counts once it is expected to move
+    if len(rows) < 3:
+        return None
+    total = int(st.get("total") or 0)
+    window = max(args.stall_steps, int(0.2 * total))
+    now = rows[-1][0]
+    before = [v for k, v in rows if k <= now - window]
+    recent = [v for k, v in rows if k > now - window]
+    if not before or not recent:
+        return None  # not enough history yet to judge a whole window
+    best_before, best_recent = max(before), max(recent)
+    if max(best_before, best_recent) >= args.stall_solved:
+        return None  # solved and holding: converged, not stalled
+    if best_recent < best_before + args.stall_delta:
+        return {"reason": "no learning",
+                "detail": f"best score {best_recent:.3f} over the last {window} steps vs {best_before:.3f} before "
+                          f"(needs +{args.stall_delta:g})", "step": now, "best": max(best_before, best_recent)}
+    return None
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    """SIGTERM the job's process group (it runs in its own session), then SIGKILL if it lingers."""
+    import signal
+    for sig, wait in ((signal.SIGTERM, 30), (signal.SIGKILL, 10)):
+        if proc.poll() is not None:
+            return
+        try:
+            os.killpg(proc.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            return
+        try:
+            proc.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def _wait(proc: subprocess.Popen, status: str, args, start: int = 0) -> Tuple[int, Optional[Dict[str, Any]]]:
+    """Wait for the job; stop it if it stalls (unless --no-stall-stop). Returns (exit code, why it was stopped)."""
+    seen: List[float] = []  # when the job file changed, as watched here
+    while True:
+        try:
+            return proc.wait(timeout=30), None
+        except subprocess.TimeoutExpired:
+            pass
+        if args.no_stall_stop:
+            continue
+        try:
+            m = os.path.getmtime(status)
+            with open(status, encoding="utf-8") as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not seen or m != seen[-1]:
+            seen.append(m)
+        gaps = sorted(b - a for a, b in zip(seen, seen[1:]))
+        why = _stalled(st, time.time() - m, gaps[len(gaps) // 2] if gaps else 0.0, args, start)
+        if why:
+            print(json.dumps({"event": "stalling", **why}), flush=True)
+            _stop(proc)
+            return proc.wait(), why
 
 
 def cmd_area(args) -> None:
@@ -217,30 +289,51 @@ def _category(label: str) -> str:
     return "threshold" if label == "threshold" else "long"
 
 
-def cmd_eval(args) -> None:
-    from web_viewer import evals
+def _stalled_job(run: str) -> Optional[Dict[str, Any]]:
+    """The stall record of the run's job, if whatif stopped it as stalled."""
+    for p in glob.glob(os.path.join(JOBS, "*.json")):
+        try:
+            with open(p, encoding="utf-8") as f:
+                j = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(j, dict) and j.get("run") == run and j.get("status") == "stalled":
+            return j.get("stall") or {"reason": "stalled", "detail": ""}
+    return None
 
+
+def cmd_eval(args) -> None:
     ckpt = os.path.abspath(args.checkpoint)
-    m = re.match(r"route_([^_]+)_gen\d+", os.path.basename(ckpt))
-    if not m:
-        raise SystemExit("checkpoint name must look like route_<run>_gen<N>_*.pt")
+    run = lab.run_of(ckpt)
+    eid = lab.owner_of_run(run) if run else None
+    if not eid:
+        raise SystemExit("no experiment owns this checkpoint's run, so it has no evaluations")
+    stalled = _stalled_job(run)
+    if stalled and not args.force:
+        raise SystemExit(f"run {run} was stopped as stalled ({stalled.get('reason')}: {stalled.get('detail')}); "
+                         "its checkpoints aren't evaluated (pass --force to evaluate anyway)")
     only = set(args.only.split(",")) if args.only else set(CATEGORIES)
     bad = only - set(CATEGORIES)
     if bad:
         raise SystemExit(f"unknown categories {sorted(bad)}; choose from {', '.join(CATEGORIES)}")
-    steps = [s for s in evals.suite(m.group(1), ckpt) if _category(s[0]) in only]
+    version = lab.version_of(eid, run)
+    steps = [st for st in lab.call(eid, "eval_suite", version=version, ckpt=ckpt, run=run, data=DATA)
+             if _category(st["label"]) in only]
     written, failed = [], []
-    for i, (label, argv, out) in enumerate(steps, 1):
+    for i, st in enumerate(steps, 1):
+        out = st["out"]
         if args.skip_existing and os.path.isfile(out):
             written.append(out)
             continue
         t0 = time.time()
-        r = subprocess.run([sys.executable, "-u", *argv, "--json", out], cwd=ROOT,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        c = lab.command(eid, st, version)
+        r = subprocess.run(c["argv"], cwd=c["cwd"], env=c["env"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True)
         ok = r.returncode == 0
         (written if ok else failed).append(out)
-        print(json.dumps({"step": i, "of": len(steps), "label": label, "ok": ok, "secs": round(time.time() - t0),
-                          "file": os.path.basename(out), **({} if ok else {"tail": r.stdout[-800:]})}), flush=True)
+        print(json.dumps({"step": i, "of": len(steps), "label": st["label"], "ok": ok,
+                          "secs": round(time.time() - t0), "file": os.path.basename(out),
+                          **({} if ok else {"tail": r.stdout[-800:]})}), flush=True)
     print(json.dumps({"event": "evals_done", "written": [os.path.basename(p) for p in written],
                       "failed": [os.path.basename(p) for p in failed]}), flush=True)
 
@@ -250,8 +343,10 @@ def cmd_eval(args) -> None:
 def _rows_for(ckpt: str) -> Dict[str, Dict[str, Any]]:
     from web_viewer import evals
 
-    base = os.path.basename(ckpt)
-    run, gen = re.match(r"route_([^_]+)_gen(\d+)", base).groups()
+    m = lab.CKPT_NAME.match(os.path.basename(ckpt))
+    if not m:
+        raise SystemExit(f"not a checkpoint name: {os.path.basename(ckpt)}")
+    run, gen = m.group(1), m.group(2)
     out = {}
     for r in evals.list_evals(run):
         if r["gen"] == int(gen):
@@ -303,10 +398,11 @@ def cmd_compare(args) -> None:
             json.dump(rows, f, indent=2)
 
 
-def cmd_knobs(_args) -> None:
-    defaults = default_kwargs()
-    for k, v in train_params().items():
-        print(f"{k:24} {defaults.get(k, v)!r}" + ("" if k in defaults else "   (train_routing_job default)"))
+def cmd_knobs(args) -> None:
+    eid = experiment(args)
+    print(f"# settings of {eid} (lab/experiments/{eid}/experiment.py whatif_knobs)")
+    for k, (v, where) in lab.call(eid, "whatif_knobs").items():
+        print(f"{k:24} {v!r}   ({where})")
 
 
 def main() -> None:
@@ -315,7 +411,17 @@ def main() -> None:
     t = sub.add_parser("train", help="train one experiment arm (blocking)")
     t.add_argument("--slug", required=True, help="experiment name, e.g. fn-weight-4")
     t.add_argument("--arm", required=True, help="control / treatment / treatment-2 ...")
-    t.add_argument("--set", action="append", default=[], help="key=value override for train_routing_job")
+    t.add_argument("--set", action="append", default=[], help="key=value override of one of the knobs")
+    t.add_argument("--experiment", help="which experiment's code trains it (default: the one taking new runs)")
+    t.add_argument("--stall-steps", type=int, default=300,
+                   help="stop when the best score hasn't risen for this many steps (or 20%% of the run, if more)")
+    t.add_argument("--stall-delta", type=float, default=0.02, help="how much it must rise in that window")
+    t.add_argument("--stall-minutes", type=float, default=20.0,
+                   help="stop when the job writes no progress for this long (or 10x its usual gap, if more)")
+    t.add_argument("--stall-solved", type=float, default=None,
+                   help="a score this high counts as solved, not stalled (default: the experiment's whatif_job "
+                        "stall_solved, else 0.99)")
+    t.add_argument("--no-stall-stop", action="store_true", help="never stop the arm early")
     t.add_argument("--model", help="warm-start checkpoint (seed_path)")
     t.add_argument("--run-id", help="4-hex run id; also fixes the training seed")
     t.add_argument("--area", help="the planned area (whatif.py area --id) this arm belongs to")
@@ -328,15 +434,11 @@ def main() -> None:
     a.add_argument("--answer", help="one-sentence finding, once the experiment is written up")
     a.add_argument("--answer-run", dest="answer_run", help="the run whose score the area shows")
     a.set_defaults(fn=cmd_area)
-    r = sub.add_parser("_run")
-    r.add_argument("--status", required=True)
-    r.add_argument("--run-id", required=True)
-    r.add_argument("--kwargs-json", required=True)
-    r.set_defaults(fn=cmd_run)
     e = sub.add_parser("eval", help="run eval suite categories on a checkpoint (blocking)")
     e.add_argument("checkpoint")
     e.add_argument("--only", help=f"comma list of: {', '.join(CATEGORIES)} (default all)")
     e.add_argument("--skip-existing", action="store_true")
+    e.add_argument("--force", action="store_true", help="evaluate even a run whatif stopped as stalled")
     e.set_defaults(fn=cmd_eval)
     c = sub.add_parser("compare", help="markdown comparison of two checkpoints' evals")
     c.add_argument("--control", required=True)
@@ -345,6 +447,7 @@ def main() -> None:
     c.add_argument("--json")
     c.set_defaults(fn=cmd_compare)
     k = sub.add_parser("knobs", help="list trainable settings and defaults")
+    k.add_argument("--experiment", help="default: the one taking new runs")
     k.set_defaults(fn=cmd_knobs)
     args = ap.parse_args()
     args.fn(args)

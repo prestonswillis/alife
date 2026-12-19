@@ -1,0 +1,15 @@
+frozen from commit da6f0a2 2026-06-01 quantum
+
+Only the files the entry points import:
+
+sha256            file
+3da3f7f63f873eb3  Grapher.py
+670dfb1246043569  config.py
+eccd1ca2e4f9d2b6  gpu_handler.py
+a093fd86872c2017  input_handler.py
+848f1b21569f44b9  logger.py
+1271612b2f9d85d6  main.py
+ca7d0fbba59ff309  oriented_conv.py
+
+entry points: main.py
+left out (nothing above imports them): Optimized/Grapher.py, Optimized/config.py, Optimized/gpu_handler.py, Optimized/input_handler.py, Optimized/logger.py, Optimized/main.py, Optimized/test_energy_sharing.py, Optimized/visualize_cnn.py, quantum/__init__.py, quantum/__main__.py, quantum/basin.py, quantum/checkpoint.py, quantum/config.py, quantum/conftest.py, quantum/device.py, quantum/evolution.py, quantum/grapher.py, quantum/physics.py, quantum/sim.py, quantum/test_e2e_physics.py, quantum/test_quantum.py, quantum/viz.py, test_energy_sharing.py, test_main.py, visualize_cnn.py

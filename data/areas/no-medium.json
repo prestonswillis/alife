@@ -1,0 +1,9 @@
+{
+ "id": "no-medium",
+ "created": 1797483454.997696,
+ "question": "Does the switch need its resistive medium to learn, or can its cells do the job alone?",
+ "short": "Switch without a medium",
+ "branch_from": "7fae",
+ "answer": "Yes, for this task and budget: two medium-free CAs never learned it (0% and 24%, chance) while the switch with its medium reached 56%.",
+ "answer_run": "7af0"
+}

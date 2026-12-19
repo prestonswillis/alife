@@ -1,0 +1,9 @@
+{
+ "id": "morphogens",
+ "created": 1797575424.115835,
+ "question": "Do hidden channels that spread to neighbours, fade, or both help the growing mesh shape the cylinder?",
+ "short": "Spreading, leaking channels",
+ "branch_from": "1118",
+ "answer": "Only slightly: spreading channels improved the fit by 0.0045 radii and spreading with a leak gave the steadiest shape, both well short of the 0.01 aimed for.",
+ "answer_run": "a80f"
+}

@@ -1,0 +1,522 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.4em}{0.5em}
+\titlespacing*{\subsection}{0pt}{1.0em}{0.35em}
+\setlist{itemsep=0.25em,leftmargin=*}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{1.2em}
+\usepackage[font=small,labelfont=bf,skip=6pt]{caption}
+
+\input{numbers.tex}
+
+\definecolor{learned}{HTML}{1F5FA8}
+\definecolor{fixedc}{HTML}{555555}
+\definecolor{notreq}{HTML}{C0602A}
+
+\title{\vspace{-1.2em}
+Towards self-organized signal switching\\[0.35em]
+\large Using neural cellular automata to configure a fixed-rule resistive medium}
+\author{Preston Willis\\
+\small Independent researcher \quad \texttt{prestonswillis@gmail.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.8em}
+
+\begin{abstract}
+\noindent
+One of the striking abilities of living tissue is to build functional wiring from local interactions, then use that wiring to process signals.
+Here we ask a narrow version of that question in simulation: can shared local rules
+\emph{grow} the parameters of a simple fixed medium so that the medium routes and switches signals between terminals whose positions change every episode?
+We train two neural cellular automata (together 17{,}738 parameters) that set the per-cell conductances and damping of a $96\times96$ resistive update with no learned parameters of its own.
+Ports $A$, $B$, $P$ and $S$ are placed at random. During configuration all four are held as beacons; during the run, $P$ and $S$ are not re-shown---only $A$ and $B$ are injected as inputs.
+Ablations on an earlier full model showed that run-time damping corrections and the small CA decay $\alpha$ were unused, so the model reported here is trained without them.
+On \NEpisodes{} held-out episodes, both outputs are correct in \FullCases{} of cases.
+Further ablations show that configuration, run-time conductance corrections, and the spatial spread of the control channel are all required for diverting---while also revealing that diverting today depends on a grid-wide control flood rather than a local junction.
+\end{abstract}
+
+\section{Introduction}
+
+Living systems do not ship with a finished wiring diagram.
+Gradients and local exchanges between cells shape both morphology and the pathways along which later signals will travel~\cite{sansom2009,levin2003}.
+Even after an organism is ``grown,'' those pathways remain plastic: networks reorganize after injury~\cite{ward2005}, and cortex can take on new sensory roles when another modality is lost~\cite{gougoux2005}.
+Growth, learning, and computation look less like separate modules than like facets of one self-organizing process.
+
+Modern machine learning mostly takes the opposite route.
+We hand-design a static graph of connections and then optimize its weights.
+Architecture search and growing networks~\cite{stanley2002,miller2020} soften that rigidity, but usually treat development as a search heuristic rather than as the computation itself.
+A parallel line of work asks whether \emph{morphogenesis} can be learned as local rules: neural cellular automata (neural CA) grow and repair patterns from neighbour interactions alone~\cite{mordvintsev2020,nichele2017}, classify digits without a centralized readout architecture~\cite{randazzo2020}, and synthesize textures~\cite{niklasson2021}.
+
+Separately, wave and reaction--diffusion media have long been used as unconventional computers---finding paths in mazes~\cite{steinbock1995}, realizing logic gates in capillary geometries~\cite{toth1995}, and, more recently, having their continuous parameters trained by backpropagation~\cite{hughes2019,wright2022}.
+In the classical chemical-computing work the guiding geometry is designed by hand; in the differentiable-physics work the trained field is typically frozen after learning.
+
+This paper sits between those lines.
+We keep a \emph{fixed} local medium---a saturating resistive update with no learned weights---and ask a neural CA to \emph{configure} that medium from terminal beacons, then keep adjusting it while signals travel.
+The task is a two-output switch on random layouts: pass the signal to port $P$ when control $B$ is off, and divert it to sink $S$ when $B$ is on.
+The developmental phase (configuration) and the computing phase (run) share the same kind of local rule, but play different roles, much as Variengien et al.~\cite{variengien2021} observed a developmental then computational regime in neural CA cart-pole control.
+
+We do not claim a general self-organizing computer.
+We claim a concrete empirical result: with under 18k parameters, local rules can draw and maintain a conductance field that implements a switch at unseen random port placements, and ablations tell us which pieces of that story are load-bearing---including an uncomfortable one about how ``local'' the divert really is.
+
+\section{The switching task}
+
+We work on a $64\times64$ torus.
+Four terminals---signal $A$, control $B$, pass port $P$, and sink $S$---are drawn uniformly each episode, subject to separation and path-length constraints so that both $A\!\to\!B\!\to\!P$ and $A\!\to\!B\!\to\!S$ fit in a 96-tick run.
+Only two active cases are scored:
+\begin{itemize}
+  \item \textbf{Case 10} ($A$ on, $B$ off): $P$ should fire and $S$ should stay quiet.
+  \item \textbf{Case 11} ($A$ and $B$ on): $S$ should fire and $P$ should stay quiet.
+\end{itemize}
+A port ``fires'' if the maximum of $A$'s potential over its $3\times3$ neighbourhood and over the full run is at least $0.05$.
+Idle cases ($A$ off) are not trained: the interesting behaviour is whether $B$ can divert an active signal.
+
+This is deliberately a toy problem, chosen for the same reason cart-pole is used in control demos: few inputs and outputs, easy visualization, and a clear success criterion.
+Unlike cart-pole, the \emph{geometry} of the problem changes every episode.
+The model cannot memorize a fixed wire from $A$ to $P$; it must rebuild a usable field from beacons.
+
+\section{The medium}
+
+Each cell holds a potential $u\in[0,1]$ per channel.
+Every tick, all cells update synchronously:
+\begin{equation}
+u_{t+1}(x)=\frac{I_t(x)}{I_t(x)+1+\theta(x)},
+\qquad
+I_t(x)=\sum_{d\in\{L,R,U,D\}} g_d(x)\,u_t(x+d),
+\end{equation}
+where $g_d(x)$ is the conductance from neighbour $d$ into $x$ and $\theta(x)$ is a local damping term.
+A held source clamps its $3\times3$ block to $u=1$.
+
+``Resistive'' here names the form of the update---a conductance-weighted neighbour sum---not a claim about a physical material.
+The update has no refractory period and no all-or-none spike; it is not an excitable medium in the classical sense~\cite{adamatzky2005}.
+Crucially, the medium itself has \emph{no learned parameters}.
+Learning only chooses $g$ and $\theta$ for $A$'s channel.
+$B$'s channel (and the beacon channels during configuration) use fixed isotropic values $g=0.65$, $\theta=0.5$.
+The two channels do not mix inside the update; coupling from $B$ to $A$ happens only through the learned run-time automaton described next.
+
+\section{Model}
+
+The architecture has two phases (Fig.~\ref{fig:arch}), both using the same local neural-CA update (Fig.~\ref{fig:nca}) in the style of Mordvintsev et al.~\cite{mordvintsev2020}, without stochastic cell updates or alive masking.
+
+\paragraph{Configuration (128 ticks).}
+Four beacon channels mark $P$, $A$, $B$ and $S$ on the fixed medium.
+A configuration CA (16 hidden channels) reads those beacons.
+At the end of warmup, $1\times1$ heads map its state once to $A$'s baseline conductances (four directions) and damping.
+This is the developmental phase: from beacons alone, grow a spatial field that knows where the ports are.
+
+\paragraph{Run (96 ticks).}
+$A$ and $B$ are held as sources when their bits are on.
+A second CA starts from zero, reads both medium channels each tick, and a conductance head adds corrections $\Delta g$ to $A$'s baseline each tick.
+There is no run-time damping head and no learned per-channel decay $\alpha$: both were ablated away on a prior checkpoint without hurting accuracy, then removed from training (orange in Figs.~\ref{fig:arch}--\ref{fig:nca}).
+Ports read only $A$'s channel.
+This is the computing phase: reshape the field while the wave travels, especially when $B$ should divert.
+
+Both automata share the same local recipe: identity and Sobel perception over a $3\times3$ neighbourhood, then $1\times1$ MLPs with a residual update.
+All spatial mixing is in the fixed Sobels; the learned layers are pointwise.
+Parameter count remains 17{,}738 including frozen unused heads kept for checkpoint compatibility; the active path is configuration $g,\theta$ plus run-time $\Delta g$ only.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, inner sep=3pt, fill=white},
+  learnedbox/.style={box, draw=learned, line width=0.9pt},
+  fixedbox/.style={box, draw=fixedc},
+  databox/.style={box, draw=fixedc, dashed},
+  arr/.style={-{Stealth[length=2mm]}, fixedc},
+  node distance=5mm and 6mm]
+  \node[databox] (beac) {Beacons\\$P,A,B,S$ held};
+  \node[fixedbox, right=of beac] (m1) {Medium, fixed\\$g{=}0.65$, $\theta{=}0.5$};
+  \node[learnedbox, right=of m1] (cca) {Configuration CA\\16 ch, 8{,}976 params};
+  \node[learnedbox, right=of cca] (bh) {Baseline heads\\applied once, tick 128};
+  \node[databox, right=of bh] (base) {$A$'s baseline\\$g$ (4 dirs), $\theta$};
+  \draw[arr] (beac) -- (m1); \draw[arr] (m1) -- (cca); \draw[arr] (cca) -- (bh); \draw[arr] (bh) -- (base);
+  \node[databox, below=15mm of beac] (inp) {Inputs $A$, $B$\\held if on};
+  \node[fixedbox, right=of inp] (m2) {Medium\\$A$: model's field\\$B$: fixed $g{=}0.65$};
+  \node[learnedbox, right=of m2] (rca) {Run CA\\16 ch, 8{,}592 params};
+  \node[learnedbox, right=of rca] (rh) {Run heads\\$\Delta g$, \colorbox{notreq!14}{$\Delta\theta$} for $A$};
+  \node[font=\tiny\itshape, text=notreq, right=0.5mm of rh, align=left] {$\Delta\theta$ not\\trained};
+  \node[databox, below=9mm of m2] (out) {Readout: max of $A$ in $3{\times}3$ windows at $P$ and $S$; active if $\ge 0.05$};
+  \draw[arr] (inp) -- (m2);
+  \draw[arr] (m2) -- (rca);
+  \draw[arr] (rca) -- (rh);
+  \draw[arr] (base.south) -- ++(0,-5mm) -| node[pos=0.25, above, font=\scriptsize]{baseline} (rh.north);
+  \draw[arr] (rh.south) -- ++(0,-4mm) -| node[pos=0.25, below, font=\scriptsize]{$A$'s field for the next tick} ([xshift=6mm]m2.south);
+  \draw[arr] ([xshift=-12mm]m2.south) -- ([xshift=-12mm]m2.south |- out.north);
+  \begin{scope}[on background layer]
+    \node[fill=black!4, rounded corners, inner xsep=6pt, inner ysep=4pt, fit=(beac)(base)(cca)] (band1) {};
+    \node[font=\scriptsize\bfseries, anchor=south west] at (band1.north west) {1. Configuration: 128 ticks, before any input};
+    \node[fill=black!4, rounded corners, inner xsep=6pt, inner ysep=4pt, fit=(inp)(rh)(m2)(out)] (band2) {};
+    \node[font=\scriptsize\bfseries, anchor=south west] at (band2.north west) {2. Run: 96 ticks};
+  \end{scope}
+\end{tikzpicture}
+\caption{Architecture. Blue outlines are learned, grey are fixed rules, dashed are signals. Each run tick,
+the medium advances using $A$'s current field, the run CA reads both channels, and the run heads set $A$'s
+field for the next tick: $g = 0.78\,\sigma(a_{\text{base}} + \Delta a)$ (lean: no run $\Delta\theta$).
+The run CA is the only connection from $B$'s channel to $A$'s.}
+\label{fig:arch}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=7mm, inner sep=2.5pt, fill=white},
+  learnedbox/.style={box, draw=learned, line width=0.9pt},
+  fixedbox/.style={box, draw=fixedc},
+  databox/.style={box, draw=fixedc, dashed},
+  op/.style={draw=fixedc, circle, inner sep=1pt, minimum size=4.5mm, fill=white},
+  arr/.style={-{Stealth[length=1.6mm]}, fixedc},
+  notreqbox/.style={fill=notreq!14},
+  notreqtag/.style={font=\tiny\itshape, text=notreq},
+  x=0.9cm]
+  \node[databox, minimum width=17mm] (h) at (0, 0.55) {$h_t$\\16 ch};
+  \node[databox, minimum width=17mm] (u) at (0,-0.55) {$u_t$\\$n$ medium ch};
+  \node[fixedbox, minimum width=15mm] (id) at (2.35, 0.85) {identity};
+  \node[fixedbox, minimum width=15mm] (sx) at (2.35, 0)    {Sobel-$x$};
+  \node[fixedbox, minimum width=15mm] (sy) at (2.35,-0.85) {Sobel-$y$};
+  \node[op] (cat) at (4.05, 0) {$\Vert$};
+  \node[learnedbox] (c1) at (5.45, 0) {$1{\times}1$, $\to64$\\SiLU};
+  \node[learnedbox] (c2) at (7.6, 0) {$1{\times}1$, $64{\to}64$\\SiLU};
+  \node[learnedbox] (c3) at (9.85, 0) {$1{\times}1$, $64{\to}16$};
+  \node[fixedbox]   (th) at (11.75, 0) {$0.1\tanh$};
+  \node[op] (plus) at (13.0, 0) {$+$};
+  \node[databox, minimum width=12mm] (hn) at (14.2, 0) {$h_{t+1}$};
+  \node[learnedbox, notreqbox] (dec) at (13.0,-1.85) {$\times(1-\alpha)$, decay $\alpha$ (16)};
+  \node[notreqtag, right=0.5mm of dec] {not trained};
+  \node[learnedbox, minimum width=21mm] (hg) at (16.6, 0.5)  {conductance head\\$1{\times}1$, $16\to4$};
+  \node[learnedbox, notreqbox, minimum width=21mm] (ht) at (16.6,-0.5) {damping head\\$1{\times}1$, $16\to1$};
+  \node[notreqtag, below=0.5mm of ht] {not trained in the run CA};
+  \begin{scope}[on background layer]
+    \node[draw=fixedc, densely dotted, rounded corners, inner sep=3pt, fit=(id)(sx)(sy),
+      label={[font=\scriptsize]above:periodic, per channel}] {};
+  \end{scope}
+  \foreach \s in {id,sx,sy} {
+    \draw[arr] (h.east) -- (\s.west);
+    \draw[arr] (u.east) -- (\s.west);
+    \draw[arr] (\s.east) -- (cat);
+  }
+  \node[font=\tiny, below=0.5mm of cat] {$3(16{+}n)$};
+  \draw[arr] (cat) -- (c1);
+  \draw[arr] (c1) -- (c2); \draw[arr] (c2) -- (c3); \draw[arr] (c3) -- (th); \draw[arr] (th) -- (plus);
+  \draw[arr] (plus) -- (hn);
+  \draw[arr] (h.west) -- ++(-0.3,0) |- (dec.west);
+  \draw[arr] (dec.north) -- (plus.south);
+  \draw[arr] (hn.east) -- ++(0.35,0) |- (hg.west);
+  \draw[arr] (hn.east) -- ++(0.35,0) |- (ht.west);
+  \draw[arr, densely dashed] (hn.north) -- ++(0,1.05) -| node[pos=0.25, above, font=\tiny]{becomes $h_t$ at the next tick} (h.north);
+\end{tikzpicture}
+\caption{One update of either automaton, applied identically at every cell. The configuration CA reads
+$n=4$ beacon channels and the run CA reads $n=2$ ($A$, $B$). All convolutions are $1\times1$ without bias;
+the only spatial operations are the fixed Sobel filters. Orange marks parts this lean model does not train
+(run $\Delta\theta$ and CA decay $\alpha$). Parameters: $3(16{+}n)\cdot64 + 64\cdot64 + 64\cdot16 + 16$,
+i.e.\ 8{,}976 (config) and 8{,}592 (run), plus small heads.}
+\label{fig:nca}
+\end{figure}
+
+\section{Training procedure}
+
+The whole 224-tick trajectory is differentiated end-to-end (backpropagation through time), as in growing neural CA~\cite{mordvintsev2020}.
+The training readout replaces hard maxima with smooth maxima over space and time; evaluation uses the hard threshold $0.05$.
+
+\paragraph{Loss.}
+We use class-balanced binary cross-entropy on the two port logits, with false negatives weighted $2\times$ relative to correct quiet ports.
+With equal weights, an earlier run collapsed to ``never fire $P$''---a quiet policy that looks half-right on a two-port task.
+The double weight on missed fires was enough to escape that basin.
+
+\paragraph{Curriculum.}
+Training begins on one fixed transistor layout and then moves to fully random solvable layouts.
+Held-out evaluation is always on random layouts, so the logged score measures position invariance rather than memorization of the curriculum start.
+This is curriculum learning in the usual sense~\cite{bengio2009}: an easier geometry first, then the distribution we care about.
+
+\paragraph{Optimization.}
+Adam, one reported lean run at $96\times96$.
+A lean $64\times64$ curriculum (no run $\Delta\theta$, no CA decay) was first trained and fine-tuned to monitor score $0.992$; those weights were then curriculum-trained at $96\times96$ with learning rate $3\times10^{-4}$ (fixed layout then random).
+The checkpoint evaluated here is the $96\times96$ peak (monitor score $0.992$ on the training held-out set of 128 episodes at step 1510).
+Medium constants were chosen, not swept.
+
+\section{Results}
+
+\subsection{From configuration to a working switch}
+
+On \NEpisodes{} episodes (\NLayouts{} layouts $\times$ 2 cases) from a seed unused in training or checkpoint selection, both ports are correct in \FullCases{} of episodes (\FullTen{} in case 10, \FullEleven{} in case 11).
+Both cases succeed together in \FullLayouts{} of layouts.
+At ports that should fire, the median peak is \PeakOnMedian{}; at ports that should stay off, 95\% of peaks are below \PeakOffPninetyfive{}.
+
+Fig.~\ref{fig:run} shows one evaluation layout in both cases, starting from the \emph{same} configured conductance field.
+With $B$ off, $A$'s potential follows high-conductance paths to $P$ and leaves $S$ dark.
+With $B$ on, the run CA reshapes $A$'s field while $B$'s potential spreads, and activity collects at $S$ instead.
+Fig.~\ref{fig:layouts} repeats the pattern across the first evaluation layouts; errors, when they occur, are in case 11 and often sit just over the activity threshold at the wrong port.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{fig_run.pdf}
+\caption{Trained model on an evaluation layout. Cyan marks the active output (peak $\ge 0.05$) at tick 96.
+Potential clipped at 0.6; conductance is the mean over four directions.
+Peaks $(P,S)$: $(0.081,\,0.009)$ in case 10 and $(0.024,\,0.21)$ in case 11.}
+\label{fig:run}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{fig_layouts.pdf}
+\caption{$A$'s potential at tick 96 on evaluation layouts 0--5 and on layout 12 (first error).
+Peaks are maxima over the full 96-tick window.}
+\label{fig:layouts}
+\end{figure}
+
+\subsection{What the ablations remove}
+
+Table~\ref{tab:abl} reports test-time ablations on the same \NEpisodes{} episodes---no retraining.
+Turning off the configuration CA leaves a spatially uniform baseline and no information about $P$ or $S$; no layout is solved.
+Turning off the run CA leaves the configured baseline alone: case 10 often still works ($\sim$83\%), but case 11 collapses to zero---diverting needs run-time corrections.
+Removing $B$'s held source, or blocking spread on $B$'s channel so its potential never leaves its $3\times3$ block, likewise kills diverting while leaving case 10 intact.
+Zeroing the run conductance head has the same pattern.
+Flattening the configured damping $\theta$ collapses diverting (case 11 $\approx 0.09$), so baseline $\theta$ is load-bearing even though run-time $\Delta\theta$ is not.
+Run damping corrections are already absent here; ablating them is a no-op and matches the earlier full-model finding that motivated removing them (and CA decay) from training.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\input{ablation_table.tex}
+\caption{Test-time ablations (fraction correct). Always activating $P$ and never $S$ would score $0.5$ of episodes and $0$ layouts.}
+\label{tab:abl}
+\end{table}
+
+Taken together, the ablations sketch a division of labour that matches the developmental/computational split: configuration draws a passable field for case 10; the run CA, reading a \emph{spreading} $B$ wave, rewrites conductances for case 11.
+
+\section{Noise, dropout, and mid-run damage}
+
+The lean model was trained in a noise-free simulator.
+Following Variengien et al.~\cite{variengien2021}, we nevertheless probe test-time robustness on 256 held-out episodes (seed 777; baseline on this subset: $\RobustBaseline{}$ cases).
+None of these perturbations appeared in training.
+
+\paragraph{Additive potential noise.}
+Each run tick we add $\mathcal{N}(0,\sigma)$ to every cell of $u$ and clamp to $[0,1]$ (Fig.~\ref{fig:robust-noise}).
+Even $\sigma=0.005$ collapses case 10 to $0$ and drops overall cases to $\UNoiseSmall{}$; $\sigma\geq0.02$ yields zero correct episodes.
+Case 11 remains high at the smallest $\sigma$ ($\UNoiseSmallEleven{}$ at $0.005$), but the switch as a whole is not noise-tolerant under this protocol.
+
+\paragraph{Conductance noise vs.\ dropout.}
+Multiplicative noise on $A$'s $g$ is milder than $u$-noise: $\sigma=0.05$ matches baseline ($\RobustBaseline{}$), $\sigma=0.10$ stays near it ($0.941$), and $\sigma=0.20$ falls to $0.883$.
+Permanent random \emph{dropout} of cells' conductances is harsher: zeroing 5\% of cells drops to $0.875$; 10\% to $0.680$; 25\% to $0.270$; 50\% is essentially dead (Table~\ref{tab:robust}, Fig.~\ref{fig:robust-dropout}).
+
+\paragraph{Lesions on the $A\to P$ corridor.}
+At a chosen run tick we wipe $u$, the run-CA state $h$, and the baseline logits $a_{\mathrm{base}}$ inside a disk centered on the torus midpoint between $A$ and $P$, resetting that patch toward the isotropic prior (Fig.~\ref{fig:robust-damage}).
+This is a self-repair probe: the run CA may still rewrite $\Delta g$ from context outside the lesion.
+Accuracy remains high for compact lesions---$0.934$ / $0.914$ / $0.816$ for radii $6$ / $8$ / $12$ at tick 32.
+Earlier or later lesions (ticks 16 and 48, $R=8$) behave similarly ($0.910$ and $0.906$).
+We do \emph{not} claim regenerating morphogenesis of the kind neural CA are known for~\cite{mordvintsev2020}: the lesioned baseline stays reset; whatever recovery exists is in the soft $\Delta g$ and in paths that never entered the disk.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_robust_noise.pdf}
+\caption{Case 11 potential with and without additive $u$-noise (test-time only).}
+\label{fig:robust-noise}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_robust_dropout.pdf}
+\caption{Permanent 25\% cell dropout on $A$'s conductances for case 11.}
+\label{fig:robust-dropout}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_robust_damage.pdf}
+\caption{Mid-run lesion on the $A\to P$ midpoint: baseline $g$ wiped in the red disk, then the run continues.
+Bottom row: potential just after the lesion, eight ticks later, and at tick 96.}
+\label{fig:robust-damage}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\input{robust_table.tex}
+\caption{Test-time robustness on 256 episodes (fraction correct). Lean checkpoint; trained without noise, dropout, or damage.}
+\label{tab:robust}
+\end{table}
+
+\section{Limits of the present switch}
+
+High accuracy on the training distribution is not the whole story.
+
+\paragraph{The answer is not held.}
+If we continue the medium past the trained 96-tick window and score single ticks, both cases stay high for a short time, then case 10 collapses (Fig.~\ref{fig:limits}a): by tick 144 it is near zero, while case 11 decays more slowly.
+Training never rewarded persistence beyond the scored window.
+
+\paragraph{Diverting is not a local gate.}
+With $B$'s isotropic $g=0.65$, potential on $B$'s channel is unstable at zero and floods the torus within the run.
+Restricting $B$'s conduction to a radius of 4, 8, 16 or 24 steps around $B$ drops case-11 accuracy to \RadFour{}, \RadEight{}, \RadSixteen{} and \RadTwentyFour{} (Fig.~\ref{fig:limits}b).
+The control signal that enables diverting is effectively global.
+That undercuts any description of the system as a compact junction transistor, however accurate the behavioural switch is on unconstrained $B$.
+
+\paragraph{Other grid sizes.}
+The same $96\times96$ weights transfer without retraining to $48\times48$ (\GridFortyEight{}), $64\times64$ (\GridSixtyFour{}), and $128\times128$ (\GridOneTwentyEight{}) episode accuracy on 512 fresh episodes (Fig.~\ref{fig:limits}c).
+Zero-shot transfer \emph{into} $96\times96$ from the earlier $64\times64$ lean checkpoint was only \GridNinetySixZeroShot{}---so training at the larger size was necessary, but the resulting weights generalize across nearby sizes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_limits.pdf}
+\caption{(a)~Fraction correct when ports are scored at a single tick of a longer run (256 episodes, every 8 ticks; dashed line = trained window end).
+(b)~Case 11 when $B$ may conduct only within a given distance of $B$.
+(c)~Accuracy of the $96\times96$ lean weights on other grid sizes (no retraining; $*$ = trained size).}
+\label{fig:limits}
+\end{figure}
+
+\section{Related work}
+
+Wave computing in excitable and chemical media~\cite{adamatzky2005,steinbock1995,toth1995} showed that geometry can implement logic; the geometry was engineered.
+Hughes et al.~\cite{hughes2019} and Wright et al.~\cite{wright2022} showed that continuous physical parameters can be trained with backpropagation; those parameters are usually static after training.
+Neural CA~\cite{mordvintsev2020,randazzo2020,niklasson2021,nichele2017} showed that local learned rules can grow, repair, and classify.
+Variengien et al.~\cite{variengien2021} used a neural CA as a deep $Q$-network for cart-pole and emphasized robustness, regeneration after damage, and a developmental then computational regime on a \emph{fixed} input/output layout.
+
+Our setting combines pieces of each: a fixed medium (wave-computing flavour), learned local configuration (neural CA flavour), and a control task whose terminals move (harder geometrically than cart-pole's fixed sensors).
+Unlike Variengien et al., we did not train with damage or noise; the stress tests above are zero-shot and show a different profile---fragile to additive $u$-noise, moderately tolerant of mild multiplicative $g$-noise and compact path lesions, brittle under conductance dropout.
+Matching their train-time damage/noise regime is taken up in the Discussion.
+
+\section{Discussion}
+
+We set out to bridge growth and computation in a small, measurable way.
+A neural CA grows a conductance field from beacons; another reshapes that field while a fixed resistive medium carries the signal; together they implement a switch at random port placements with \FullCases{} held-out episode accuracy.
+
+The same experiments that support that claim also bound it.
+Diverting currently leans on a grid-wide control flood; the correct output is a transient in a trained window; additive potential noise quickly destroys case 10; one seed and one hyperparameter choice produced the reported model.
+Those are not footnotes---they are part of what the system is.
+
+Natural next steps track the three limits above.
+
+\paragraph{Long-run training.}
+Score at the end of the run (or a late window), and sample run length $T$ per batch from a range rather than fixing $T{=}96$, so the loss rewards a held answer across horizons instead of a one-tick spike inside a trained window.
+A short-to-long curriculum on $T$ is the natural schedule; changing the residual/leak integration is optional and only warranted if long unrolls prove unstable.
+
+\paragraph{Multi-size training.}
+Train across grid sizes in one run (or a size curriculum), not only transfer from a single trained resolution.
+Zero-shot into $96\times96$ from $64\times64$ failed until we trained at $96$; joint or staged multi-size training should make large grids a training distribution rather than a one-off resize, and should be checked with more seeds.
+
+\paragraph{Resilience training.}
+Train with the robustness protocols rather than probing them zero-shot---in the spirit of Variengien et al.~\cite{variengien2021}: mid-run circular lesions on the CA/medium state, and noisy updates or mild conductance dropout---not only additive $u$-noise.
+A first attempt that bundled several noise types collapsed; the next try should start from lesions and dropout alone, then add harder noise.
+Forcing $B$ to act within a radius so that diverting cannot rely on a grid-wide flood remains a separate architectural goal.
+
+Whether a self-configuring medium of this kind could map onto analog resistive hardware or light-addressed chemical media remains open; we have not studied a physical embodiment.
+
+The broader hope is the same one voiced for neural CA controllers~\cite{variengien2021}: that development and computation can share a substrate.
+Here the substrate is a dumb medium plus local learned rules that draw and redraw its wires.
+That is a narrow bridge, but it is one we can measure.
+
+\section*{Acknowledgments}
+Independent work. Feedback on whether a switch that still depends on a global control flood is interesting on its own---or whether a local mechanism should be required before publication---would be especially useful.
+
+\renewcommand{\bibsection}{\section*{References}}
+{\footnotesize
+\setlength{\bibsep}{2pt}
+\begin{thebibliography}{99}
+
+\bibitem{adamatzky2005}
+A.~Adamatzky, B.~De~Lacy Costello, and T.~Asai.
+\newblock \emph{Reaction-Diffusion Computers}.
+\newblock Elsevier, 2005.
+
+\bibitem{bengio2009}
+Y.~Bengio, J.~Louradour, R.~Collobert, and J.~Weston.
+\newblock Curriculum learning.
+\newblock In \emph{ICML}, 2009.
+
+\bibitem{gougoux2005}
+F.~Gougoux, F.~Zatorre, M.~Lassonde, P.~Voss, and R.~J. Zatorre.
+\newblock A functional neuroimaging study of sound localization: visual cortex activity predicts performance in early-blind individuals.
+\newblock \emph{PLoS Biology}, 3(2):e27, 2005.
+
+\bibitem{hughes2019}
+T.~W. Hughes, I.~A.~D. Williamson, M.~Minkov, and S.~Fan.
+\newblock Wave physics as an analog recurrent neural network.
+\newblock \emph{Science Advances}, 5(12):eaay6946, 2019.
+
+\bibitem{levin2003}
+M.~Levin.
+\newblock Bioelectromagnetics in morphogenesis.
+\newblock \emph{Bioelectromagnetics}, 24(5):295--315, 2003.
+
+\bibitem{miller2020}
+J.~F. Miller.
+\newblock Evolving developmental neural networks to solve multiple problems.
+\newblock In \emph{Artificial Life Conference Proceedings}. MIT Press, 2020.
+
+\bibitem{mordvintsev2020}
+A.~Mordvintsev, E.~Randazzo, E.~Niklasson, and M.~Levin.
+\newblock Growing neural cellular automata.
+\newblock \emph{Distill}, 2020.
+\newblock doi:10.23915/distill.00023.
+
+\bibitem{nichele2017}
+S.~Nichele, J.~Ose, S.~Risi, and G.~Tufte.
+\newblock CA-NEAT: evolved compositional pattern producing networks for cellular automata morphogenesis and replication.
+\newblock \emph{IEEE Transactions on Cognitive and Developmental Systems}, 10(3):687--700, 2017.
+
+\bibitem{niklasson2021}
+E.~Niklasson, A.~Mordvintsev, E.~Randazzo, and M.~Levin.
+\newblock Self-organising textures.
+\newblock \emph{Distill}, 2021.
+
+\bibitem{randazzo2020}
+E.~Randazzo, A.~Mordvintsev, E.~Niklasson, and M.~Levin.
+\newblock Self-classifying MNIST digits.
+\newblock \emph{Distill}, 2020.
+
+\bibitem{sansom2009}
+S.~N. Sansom and F.~J. Livesey.
+\newblock Gradients in the brain: the control of the development of form and function in the cerebral cortex.
+\newblock \emph{Cold Spring Harbor Perspectives in Biology}, 1(2):a002519, 2009.
+
+\bibitem{stanley2002}
+K.~O. Stanley and R.~Miikkulainen.
+\newblock Evolving neural networks through augmenting topologies.
+\newblock \emph{Evolutionary Computation}, 10(2):99--127, 2002.
+
+\bibitem{steinbock1995}
+O.~Steinbock, \'A.~T\'oth, and K.~Showalter.
+\newblock Navigating complex labyrinths: optimal paths from chemical waves.
+\newblock \emph{Science}, 267(5199):868--871, 1995.
+
+\bibitem{toth1995}
+\'A.~T\'oth and K.~Showalter.
+\newblock Logic gates in excitable media.
+\newblock \emph{Journal of Chemical Physics}, 103(6):2058--2066, 1995.
+
+\bibitem{variengien2021}
+A.~Variengien, S.~Pontes-Filho, T.~Glover, and S.~Nichele.
+\newblock Towards self-organized control: Using neural cellular automata to robustly control a cart-pole agent.
+\newblock \emph{Innovations in Machine Intelligence}, 2021.
+\newblock Also arXiv:2107.03864.
+
+\bibitem{ward2005}
+N.~S. Ward.
+\newblock Neural plasticity and recovery of function.
+\newblock \emph{Progress in Brain Research}, 150:527--535, 2005.
+
+\bibitem{wright2022}
+L.~G. Wright, T.~Onodera, et~al.
+\newblock Deep physical neural networks trained with backpropagation.
+\newblock \emph{Nature}, 601:549--555, 2022.
+
+\end{thebibliography}
+}
+
+\end{document}

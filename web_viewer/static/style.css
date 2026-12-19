@@ -435,6 +435,8 @@ main.dashboard-main {
   overflow: hidden;
 }
 
+.stage > #grid.is-turnable { image-rendering: auto; cursor: grab; touch-action: none; }  /* a 3-D view: drag to turn */
+.stage > #grid.is-turnable.is-turning { cursor: grabbing; }
 .stage > #grid {
   display: block;
   width: 100%;
@@ -768,7 +770,8 @@ main.dashboard-main {
   transition: opacity 0.15s ease;
 }
 .is-booting-frame .stage-loading,
-.stage.is-loading .stage-loading {
+.stage.is-loading .stage-loading,
+.is-loading > .sim-loader {
   opacity: 1;
   pointer-events: auto;
   transition: none; /* appear instantly; fade only on the way out */
@@ -1102,58 +1105,6 @@ main.dashboard-main {
 }
 .ws-tip.show { opacity: 1; }
 
-/* ---- B input switch ---- */
-.b-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  height: 1.75rem;
-  padding: 0 0.4rem;
-  border: 0;
-  border-radius: 0.3rem;
-  background: transparent;
-  color: var(--c-b);
-  font-family: var(--bs-font-monospace);
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.b-switch:hover { background: rgba(255, 255, 255, 0.06); }
-.b-switch:focus-visible { outline: 2px solid rgba(var(--ws-accent-rgb), 0.6); outline-offset: 1px; }
-.b-switch-track {
-  position: relative;
-  width: 1.9rem;
-  height: 1.05rem;
-  border-radius: 999px;
-  background: #30363d;
-  border: 1px solid #3d444d;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-.b-switch-knob {
-  position: absolute;
-  top: 50%;
-  left: 0.1rem;
-  width: 0.75rem;
-  height: 0.75rem;
-  margin-top: -0.375rem;
-  border-radius: 50%;
-  background: #8b949e;
-  transition: transform 0.15s ease, background-color 0.15s ease;
-}
-.b-switch[aria-checked="true"] .b-switch-track {
-  background: rgba(var(--c-b-rgb), 0.35);
-  border-color: var(--c-b);
-}
-.b-switch[aria-checked="true"] .b-switch-knob {
-  transform: translateX(0.85rem);
-  background: var(--c-b);
-}
-.b-switch.is-busy { cursor: progress; }
-.b-switch.is-busy-visible::after { display: none; } /* the knob moving is feedback enough */
-@media (prefers-reduced-motion: reduce) {
-  .b-switch-track, .b-switch-knob { transition: none; }
-}
-
 
 /* ---- Sim loading: grey square grid, each cell breathing on its own sine wave (drawn in app.js) ---- */
 .stage-loading {
@@ -1370,12 +1321,12 @@ body.graph-resizing, body.graph-resizing * { cursor: col-resize !important; user
 .graph-preview { margin: 0; }
 .graph-preview canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 5px; background: #0d1118;
   image-rendering: pixelated; }
-.graph-preview.is-loading canvas { background: linear-gradient(100deg, #0d1118 30%, #161d28 50%, #0d1118 70%) 0 0 / 200% 100%;
-  animation: gp-shimmer 1.1s linear infinite; }
+.graph-preview .gp-stage { position: relative; border-radius: 5px; overflow: hidden; }
+/* while it loads: the sim stage's own loading overlay (attachLoader in app.js), smaller pill to fit */
+.graph-preview .sim-loader .stage-loading-label { font-size: 0.68rem; padding: 0.3rem 0.6rem; }
 .graph-preview.is-none canvas { display: none; }
 .graph-preview .gp-cap { font-size: 0.7rem; color: #8b949e; margin-top: 4px; font-family: var(--bs-font-monospace); }
 .graph-preview .gp-cap.bad { color: #f07178; }
-@keyframes gp-shimmer { to { background-position: -200% 0; } }
 
 .graph-legend { display: inline-flex; align-items: center; gap: 12px; font-size: 0.7rem; color: #8b949e; white-space: nowrap; }
 /* the key floats in the graph panel's bottom-right corner, over the graph */

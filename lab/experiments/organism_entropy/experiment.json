@@ -1,0 +1,37 @@
+{
+ "family": "Organism — entropy score",
+ "sim_family": "Organism",
+ "head": "Entropy score",
+ "question": "What grows when the score is entropy instead of size?",
+ "answer": "No body: one 16-cell line wrapped around the world.",
+ "answer_run": "728a",
+ "tags": [
+  "CPPN weights",
+  "8 headings",
+  "3 hidden channels",
+  "sees terrain",
+  "score: entropy"
+ ],
+ "runs": {
+  "728a": {
+   "best": "cnn_728a_gen100_3177.468162.pt"
+  }
+ },
+ "versions": {
+  "org_spectral": {
+   "source": "commit 2a9d967",
+   "covers": [
+    "org_spectral"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder (this code clears data/cnn_*.pt when it starts)"
+ }
+}

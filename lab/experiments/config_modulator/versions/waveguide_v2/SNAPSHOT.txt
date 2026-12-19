@@ -1,0 +1,5 @@
+waveguide_v2 — the OR waveguide router (task waveguide_or_beacon_v2), runs 4873 and 0954 (Dec 4).
+Its code was never committed. excitable_ca/routing.py is recovered verbatim from a Claude Code session
+transcript (83f1e2b8, 2026-12-04 17:46), which printed lines 1-556 of the working file; it stops before
+routing_blob_from_model (checkpoint saving), so the file ends there. media.py and model.py are from
+c911c2d (V1.0, 2026-12-04 03:44), the commit that file was built on.

@@ -1,4 +1,0 @@
-V3 variant: scalar conductance (v18)
-frozen from commit 829455d 2026-12-10 On scalar-bistable-ramp: scalar-bistable-ramp WIP before brief-v3 coverage min
-files: excitable_ca/__init__.py, excitable_ca/media.py, excitable_ca/model.py, excitable_ca/routing.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

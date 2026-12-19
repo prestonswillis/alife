@@ -1,0 +1,11 @@
+{
+ "family": "area:no-medium",
+ "sim_family": "Switch task on a plain neural CA, no medium",
+ "head": "Switch without a medium",
+ "question": "Does the switch need its resistive medium to learn, or can its cells do the job alone?",
+ "runs": {
+  "7af0": {
+   "layout": "random"
+  }
+ }
+}

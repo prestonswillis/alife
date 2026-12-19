@@ -1,0 +1,14 @@
+sheet_fold 4d09: triangular sheet (edges held) 24x16, sense neighbours, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps
+Step 0/1500 loss=nan | held-out: score=0.000 success=0.000 rmsd=1.668 seam=22.99  2.74s/step
+Step 25/1500 loss=22.4428 | held-out: score=0.000 success=0.000 rmsd=1.506 seam=20.53  2.11s/step
+Step 50/1500 loss=24.2757 | held-out: score=0.000 success=0.000 rmsd=1.564 seam=21.49  2.13s/step
+Step 75/1500 loss=21.9985 | held-out: score=0.000 success=0.000 rmsd=1.443 seam=20.09  2.13s/step
+Step 100/1500 loss=21.7037 | held-out: score=0.000 success=0.000 rmsd=1.437 seam=20.13  2.14s/step
+Step 125/1500 loss=24.0638 | held-out: score=0.000 success=0.000 rmsd=1.570 seam=21.53  2.13s/step
+Step 150/1500 loss=23.8080 | held-out: score=0.000 success=0.000 rmsd=1.567 seam=21.46  2.12s/step
+Step 175/1500 loss=23.9718 | held-out: score=0.000 success=0.000 rmsd=1.584 seam=21.77  2.12s/step
+Step 200/1500 loss=22.9538 | held-out: score=0.000 success=0.000 rmsd=1.552 seam=20.11  2.14s/step
+Step 225/1500 loss=24.5234 | held-out: score=0.000 success=0.000 rmsd=1.579 seam=21.50  2.15s/step
+Step 250/1500 loss=24.3965 | held-out: score=0.000 success=0.000 rmsd=1.579 seam=21.49  2.12s/step
+Step 275/1500 loss=24.6617 | held-out: score=0.000 success=0.000 rmsd=1.579 seam=21.49  2.10s/step
+Step 300/1500 loss=24.7182 | held-out: score=0.000 success=0.000 rmsd=1.579 seam=21.49  2.08s/step

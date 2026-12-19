@@ -1,0 +1,195 @@
+{
+  "control": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "sheet-fold",
+    "arm": "control",
+    "run": "49f1",
+    "minutes": 4.0,
+    "job": "/Users/preston/Desktop/Research/data/jobs/2ab0f0d8.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/2ab0f0d8.log",
+    "overrides": {
+      "steps": 1500,
+      "sense": "self"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_49f1_gen1500_0.0000.pt",
+    "best_cases": 0.0,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_49f1_gen1500_0.0000.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "self",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56
+    }
+  },
+  "treatment-2": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "sheet-fold",
+    "arm": "treatment-2",
+    "run": "d96e",
+    "minutes": 5.5,
+    "job": "/Users/preston/Desktop/Research/data/jobs/8c6542c1.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/8c6542c1.log",
+    "overrides": {
+      "steps": 1500,
+      "sense": "neighbours"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_d96e_gen625_0.9321.pt",
+    "best_cases": 0.9321143627166748,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_d96e_gen625_0.9321.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.932 over the last 300 steps vs 0.913 before (needs +0.02)",
+      "step": 725,
+      "best": 0.9321143627166748
+    }
+  },
+  "treatment": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "sheet-fold",
+    "arm": "treatment",
+    "run": "7fbc",
+    "minutes": 8.5,
+    "job": "/Users/preston/Desktop/Research/data/jobs/59f947a5.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/59f947a5.log",
+    "overrides": {
+      "steps": 1500,
+      "sense": "neighbours"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_7fbc_gen1225_0.9678.pt",
+    "best_cases": 0.9677941203117371,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_7fbc_gen1225_0.9678.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.968 over the last 300 steps vs 0.953 before (needs +0.02)",
+      "step": 1275,
+      "best": 0.9677941203117371
+    }
+  },
+  "treatment-r2": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "sheet-fold",
+    "arm": "treatment-r2",
+    "run": "513a",
+    "minutes": 3.5,
+    "job": "/Users/preston/Desktop/Research/data/jobs/bba1d085.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/bba1d085.log",
+    "overrides": {
+      "steps": 1500,
+      "sense": "neighbours"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_513a_gen300_0.7603.pt",
+    "best_cases": 0.7602792978286743,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_513a_gen300_0.7603.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.760 over the last 300 steps vs 0.746 before (needs +0.02)",
+      "step": 525,
+      "best": 0.7602792978286743
+    }
+  },
+  "treatment-r1": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "sheet-fold",
+    "arm": "treatment-r1",
+    "run": "ca89",
+    "minutes": 8.7,
+    "job": "/Users/preston/Desktop/Research/data/jobs/654ed6b2.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/654ed6b2.log",
+    "overrides": {
+      "steps": 1500,
+      "sense": "neighbours"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_ca89_gen1400_0.9746.pt",
+    "best_cases": 0.9745639562606812,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_ca89_gen1400_0.9746.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56
+    }
+  }
+}

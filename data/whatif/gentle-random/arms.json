@@ -1,0 +1,51 @@
+{
+  "gentle": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "gentle-random",
+    "arm": "gentle",
+    "run": "fe5b",
+    "minutes": 43.3,
+    "job": "/Users/preston/Desktop/Research/data/jobs/6cd3151c.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/6cd3151c.log",
+    "overrides": {
+      "steps": 1500,
+      "medium": "ncpu",
+      "lr": 3e-05,
+      "layout": "mixed",
+      "mixed_fixed_start": 0.5,
+      "mixed_ramp_frac": 0.5
+    },
+    "best_path": "data/route_fe5b_gen10_0.3359_cov0.300.pt",
+    "best_cases": 0.3359375,
+    "final_path": "/Users/preston/Desktop/Research/data/route_fe5b_gen1500_0.1562_cov0.041.pt",
+    "settings": {
+      "grid_size": 64,
+      "steps": 1500,
+      "batch_size": 16,
+      "lr": 3e-05,
+      "warmup_steps": 128,
+      "route_steps": 96,
+      "hidden_dim": 16,
+      "mlp_dim": 64,
+      "ca_residual_scale": 0.1,
+      "layout": "mixed",
+      "curriculum_fixed_frac": 0.5,
+      "default_g": 0.65,
+      "a_init_g": 0.4,
+      "fn_weight": 2.0,
+      "surrogate_beta": null,
+      "surrogate_height": 0.3,
+      "lr_warmup_steps": 50,
+      "eval_every": 10,
+      "save_every": 25,
+      "heldout_n": 128,
+      "use_run_theta": false,
+      "use_ca_decay": true,
+      "medium": "ncpu",
+      "mixed_fixed_start": 0.5,
+      "mixed_ramp_frac": 0.5,
+      "seed_path": "data/route_81f0_gen1450_0.3047_cov0.306.pt"
+    }
+  }
+}

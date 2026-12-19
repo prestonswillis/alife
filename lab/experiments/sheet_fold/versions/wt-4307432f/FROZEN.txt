@@ -1,0 +1,13 @@
+frozen from lab/experiments/sheet_fold/src/ (working code, not necessarily committed), 2026-12-18 01:39
+
+Only the files the entry points import:
+
+sha256            file
+9ed6b28c060ad324  scripts/eval_heldout.py
+96fdcf9397ab049c  scripts/train_job.py
+e3b0c44298fc1c14  sheet_fold/__init__.py
+1feb7c989ccf57bc  sheet_fold/grow.py
+8a0aa2ddc647b1a7  sheet_fold/model.py
+47f5f45965e0edce  sheet_fold/train.py
+
+entry points: scripts/train_job.py, scripts/eval_heldout.py

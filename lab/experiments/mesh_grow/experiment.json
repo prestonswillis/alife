@@ -1,0 +1,9 @@
+{
+ "family": "Growing a closed mesh in 3-D",
+ "sim_family": "Neural CA growing a closed triangle mesh in 3-D",
+ "head": "Mesh growing",
+ "about": "A closed mesh of triangles whose vertices are identical cells runs one learned local rule; edges that stretch too long split, so the mesh grows where it is pulled. Working code in src/; scripts/whatif.py --experiment mesh_grow freezes it into versions/<v> for each run.",
+ "src": {"entries": ["scripts/train_job.py", "scripts/eval_heldout.py"]},
+ "runs": {},
+ "versions": {}
+}

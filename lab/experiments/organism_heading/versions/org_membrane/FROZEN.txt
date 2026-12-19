@@ -1,0 +1,14 @@
+frozen from commit 77e3a54 2025-12-11 membrane, harvest, and expansion cells, folder Optimized/
+
+Only the files the entry points import:
+
+sha256            file
+3da3f7f63f873eb3  Grapher.py
+2e8cab355a8c03cb  config.py
+8ed95086091dcc66  gpu_handler.py
+4520287fedf9da74  input_handler.py
+df73d69e824ed8db  logger.py
+d22a6f014a60deb9  main.py
+
+entry points: main.py
+left out (nothing above imports them): test_energy_sharing.py, visualize_cnn.py

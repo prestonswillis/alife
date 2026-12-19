@@ -1,0 +1,37 @@
+{
+ "family": "Organism — baseline CNN",
+ "sim_family": "Organism",
+ "runs": {
+  "1f1b": {
+   "best": "cnn_1f1b_gen24_18730.000000.pt",
+   "version": "org_gpu"
+  },
+  "297f": {
+   "best": "cnn_297f_gen1_15766.000000.pt",
+   "version": "org_first"
+  }
+ },
+ "versions": {
+  "org_first": {
+   "source": "commit 970b2a7, folder Optimized",
+   "covers": [
+    "org_first"
+   ]
+  },
+  "org_gpu": {
+   "source": "commit 7b2bef6, folder Optimized",
+   "covers": [
+    "org_gpu"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder (this code clears data/cnn_*.pt when it starts)"
+ }
+}

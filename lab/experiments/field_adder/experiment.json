@@ -1,0 +1,47 @@
+{
+ "family": "Continuous field adder (pre-V1)",
+ "sim_family": "Continuous field adder",
+ "head": "Analog adder",
+ "question": "Can a continuous field compute, the way wave packets did?",
+ "answer": "Only once rewarded for reacting to each input: 0.983. Before that, it went silent.",
+ "answer_run": "d573",
+ "runs": {
+  "27b0": {
+   "best": "cnn_field_27b0_gen200_0.925003.pt"
+  },
+  "310e": {
+   "best": "cnn_field_310e_gen29_0.579371.pt"
+  },
+  "87cb": {
+   "best": "cnn_field_87cb_gen54_0.852903.pt"
+  },
+  "a268": {
+   "best": "cnn_field_a268_gen100_0.621746.pt"
+  },
+  "d573": {
+   "best": "cnn_field_d573_gen193_0.982809.pt"
+  },
+  "f0e7": {
+   "best": "cnn_field_f0e7_gen198_0.888719.pt"
+  }
+ },
+ "versions": {
+  "field": {
+   "source": "commit 2ff5b95",
+   "covers": [
+    "field"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [
+   "--model"
+  ],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder"
+ }
+}

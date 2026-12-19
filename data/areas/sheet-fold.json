@@ -1,0 +1,8 @@
+{
+ "id": "sheet-fold",
+ "created": 1797546217.191083,
+ "question": "Can free-moving cells that keep their sheet neighbours learn to gather into a cylinder, using only what each senses of its neighbours?",
+ "short": "Cells gather into a cylinder",
+ "answer": "Cells sensing only their neighbours learned to gather into a closed cylinder in sheet order: the tested seed did it from 256 of 256 fresh starts, and cells without neighbour sensing never did.",
+ "answer_run": "ca89"
+}

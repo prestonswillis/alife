@@ -1,0 +1,36 @@
+{
+ "family": "Resistive medium — grid size",
+ "sim_family": "V3 — learned CA switch on a resistive medium",
+ "head": "Grid size",
+ "question": "Does training on different grid sizes make the switch work at any size?",
+ "answer": "Mostly. Trained on 64×64: 64% at 128×128. Trained on 96×96: 87.5% at 128×128.",
+ "answer_run": "174a",
+ "runs": {
+  "174a": {
+   "best": "route_174a_gen1510_0.9922_cov0.416.pt",
+   "layout": "random"
+  }
+ },
+ "versions": {
+  "v15_lean": {
+   "source": "commit 7d7801f",
+   "covers": [
+    "v15_lean"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

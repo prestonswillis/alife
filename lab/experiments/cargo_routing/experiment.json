@@ -1,0 +1,38 @@
+{
+ "family": "CNN-ES cargo routing (pre-V1)",
+ "sim_family": "CNN-ES cargo routing",
+ "head": "Cargo delivery",
+ "question": "Can a continuous evolved field steer a discrete packet of cargo to a target?",
+ "answer": "Yes, on every map. Near pads from generation 1, far pads after 22–37.",
+ "answer_run": "7cfd",
+ "runs": {
+  "1f17": {
+   "best": "cnn_es_1f17_gen100_49.684810.pt"
+  },
+  "7cfd": {
+   "best": "cnn_es_7cfd_gen58_49.263858.pt"
+  },
+  "f7e3": {
+   "best": "cnn_es_f7e3_gen48_49.250000.pt"
+  }
+ },
+ "versions": {
+  "cargo": {
+   "source": "commit fcd27be",
+   "covers": [
+    "cargo"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [
+   "--model"
+  ],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder"
+ }
+}

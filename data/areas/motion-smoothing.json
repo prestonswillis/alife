@@ -1,0 +1,9 @@
+{
+ "id": "motion-smoothing",
+ "created": 1797576854.56455,
+ "question": "Does smoothing how cells move help the growing mesh fit the cylinder and hold its shape?",
+ "short": "Smoothed cell motion",
+ "branch_from": "1118",
+ "answer": "No: a leaking velocity and position smoothing left the fit unchanged and made the mesh slide and shrink over long runs.",
+ "answer_run": "414a"
+}

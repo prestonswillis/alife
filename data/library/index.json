@@ -1,8 +1,15 @@
 [
   {
+    "id": "4320fa54",
+    "name": "Growing mesh - prism",
+    "file": "/Users/preston/Desktop/Research/data/library/grow_1118_gen525_0.8798_bookmark_4320fa54.pt",
+    "checkpoint_id": "1118-525",
+    "session": null
+  },
+  {
     "id": "11abe50a",
     "name": "Random switch revised",
-    "file": "/Users/preston/Desktop/Research/data/library/11abe50a.pt",
+    "file": "/Users/preston/Desktop/Research/data/library/route_515b_gen550_0.9922_cov0.242_bookmark_11abe50a.pt",
     "checkpoint_id": "515b-550",
     "session": "515b"
   }

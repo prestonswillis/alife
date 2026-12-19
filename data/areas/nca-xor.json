@@ -1,0 +1,7 @@
+{
+ "id": "nca-xor",
+ "created": 1797481761.51375,
+ "question": "Can a neural CA compute XOR on its own, with no medium, wherever its inputs and output are placed?",
+ "short": "XOR without a medium",
+ "branch_from": "8706"
+}

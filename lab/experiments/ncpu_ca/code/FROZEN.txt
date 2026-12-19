@@ -1,0 +1,11 @@
+copied from the working tree (not yet committed), 2026-12-16: excitable_ca/ (with the medium-free ablation models), scripts/eval_fresh.py
+
+3a712d6dfeb15c77 excitable_ca/__init__.py
+4677cdd9c419d0a9 excitable_ca/media.py
+0789e5b22fc66256 excitable_ca/model.py
+8de593405e647c40 excitable_ca/ncpu_ca.py
+3d124a3ad73860b9 excitable_ca/plain_ca.py
+b071d5b60b4b9ee4 excitable_ca/routing.py
+ae9ff89e0ead1f6b scripts/eval_fresh.py
+
+updated 2026-12-17: excitable_ca/ncpu_ca.py (setup_steps), excitable_ca/routing.py (mixed layouts, ncpu_setup_steps) — for fe5b and af13

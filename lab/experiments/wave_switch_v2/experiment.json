@@ -1,0 +1,50 @@
+{
+ "family": "V2 — wave transistor / switch, fixed layout",
+ "sim_family": "V2 — wave transistor (v10)",
+ "head": "Wave switch · fixed ports",
+ "question": "Does training on every case equally help the switch learn?",
+ "answer": "Yes. Uneven training stuck at 75%; each case once per step solved all four.",
+ "answer_run": "d75c",
+ "runs": {
+  "05ad": {
+   "best": "route_05ad_gen60_0.7500_cov0.877.pt"
+  },
+  "3003": {
+   "best": "route_3003_gen250_0.7500_cov0.644.pt"
+  },
+  "4072": {
+   "best": "route_4072_gen100_1.0000_cov0.503.pt"
+  },
+  "4dbf": {
+   "best": "route_4dbf_gen300_0.7500_cov0.692.pt"
+  },
+  "d75c": {
+   "best": "route_d75c_gen750_1.0000_cov0.653.pt"
+  },
+  "fa9f": {
+   "best": "route_fa9f_gen300_1.0000_cov0.999.pt"
+  }
+ },
+ "versions": {
+  "v13_switch": {
+   "source": "commit 38d24db",
+   "covers": [
+    "v13_switch"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

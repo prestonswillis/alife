@@ -1,0 +1,36 @@
+{
+ "family": "Resistive medium — noise & damage",
+ "sim_family": "V3 — learned CA switch on a resistive medium",
+ "head": "Noise & damage",
+ "question": "How much noise, dropout or damage can the resistive switch take?",
+ "answer": "Charge noise breaks it; conductance noise doesn't. It holds 10% dropout (95%) and a lesion of radius 12 (91%).",
+ "answer_run": "a19d",
+ "runs": {
+  "a19d": {
+   "best": "route_a19d_gen1_0.9922_cov0.296.pt",
+   "layout": "random"
+  }
+ },
+ "versions": {
+  "v15_lean": {
+   "source": "commit 7d7801f",
+   "covers": [
+    "v15_lean"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

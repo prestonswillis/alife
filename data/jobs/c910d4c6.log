@@ -1,0 +1,23 @@
+sheet_fold 5215: square sheet (edges held) 24x16, sense neighbours, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps
+Step 0/1500 loss=nan | held-out: score=0.000 success=0.000 rmsd=1.507 seam=22.96  1.66s/step
+Step 25/1500 loss=14.1260 | held-out: score=0.000 success=0.000 rmsd=1.302 seam=19.00  1.48s/step
+Step 50/1500 loss=12.4437 | held-out: score=0.000 success=0.000 rmsd=1.193 seam=17.51  1.44s/step
+Step 75/1500 loss=11.5605 | held-out: score=0.000 success=0.000 rmsd=1.057 seam=17.20  1.54s/step
+Step 100/1500 loss=11.4434 | held-out: score=0.000 success=0.000 rmsd=1.055 seam=17.13  1.53s/step
+Step 125/1500 loss=10.6805 | held-out: score=0.000 success=0.000 rmsd=1.043 seam=16.77  1.54s/step
+Step 150/1500 loss=10.6794 | held-out: score=0.000 success=0.000 rmsd=1.030 seam=16.74  1.53s/step
+Step 175/1500 loss=12.5775 | held-out: score=0.000 success=0.000 rmsd=1.224 seam=17.11  1.52s/step
+Step 200/1500 loss=4.4452 | held-out: score=0.476 success=0.000 rmsd=0.524 seam=4.51  1.53s/step
+Step 225/1500 loss=1.7771 | held-out: score=0.539 success=0.000 rmsd=0.461 seam=3.05  1.53s/step
+Step 250/1500 loss=11.7229 | held-out: score=0.000 success=0.000 rmsd=1.061 seam=17.41  1.53s/step
+Step 275/1500 loss=10.7463 | held-out: score=0.000 success=0.000 rmsd=1.054 seam=16.91  1.55s/step
+Step 300/1500 loss=6.8743 | held-out: score=0.123 success=0.000 rmsd=0.877 seam=10.84  1.55s/step
+Step 325/1500 loss=6.2565 | held-out: score=0.171 success=0.000 rmsd=0.829 seam=10.37  1.54s/step
+Step 350/1500 loss=5.3287 | held-out: score=0.194 success=0.000 rmsd=0.806 seam=8.90  1.54s/step
+Step 375/1500 loss=8.1677 | held-out: score=0.000 success=0.000 rmsd=1.046 seam=10.06  1.53s/step
+Step 400/1500 loss=8.4026 | held-out: score=0.007 success=0.000 rmsd=0.998 seam=10.65  1.52s/step
+Step 425/1500 loss=7.4881 | held-out: score=0.000 success=0.000 rmsd=1.125 seam=12.44  1.51s/step
+Step 450/1500 loss=6.8077 | held-out: score=0.047 success=0.000 rmsd=0.953 seam=9.22  1.50s/step
+Step 475/1500 loss=6.7049 | held-out: score=0.026 success=0.000 rmsd=0.974 seam=9.69  1.48s/step
+Step 500/1500 loss=6.4176 | held-out: score=0.026 success=0.000 rmsd=0.974 seam=9.75  1.47s/step
+Step 525/1500 loss=6.9450 | held-out: score=0.026 success=0.000 rmsd=0.974 seam=9.98  1.46s/step

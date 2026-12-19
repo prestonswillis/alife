@@ -1,0 +1,12 @@
+frozen from lab/experiments/mesh_grow/src/ (working code, not necessarily committed), 2026-12-17 20:10
+
+Only the files the entry points import:
+
+sha256            file
+e3b0c44298fc1c14  mesh_grow/__init__.py
+699aa1a24c6f8b26  mesh_grow/model.py
+6447b6286678ad61  mesh_grow/train.py
+aa7561491c8e98c0  scripts/eval_heldout.py
+d4439c003e1cea65  scripts/train_job.py
+
+entry points: scripts/train_job.py, scripts/eval_heldout.py

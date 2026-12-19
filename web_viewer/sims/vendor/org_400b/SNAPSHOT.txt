@@ -1,4 +1,0 @@
-June 2026 organism over 400 ticks, decay 0.05
-frozen from commit da6f0a2 2026-06-01 quantum
-files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py, oriented_conv.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

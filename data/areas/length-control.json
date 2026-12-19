@@ -1,0 +1,9 @@
+{
+ "id": "length-control",
+ "created": 1797573458.665326,
+ "question": "Does the growing mesh shape the cylinder better if each cell sets how long its edges should be, instead of moving itself?",
+ "short": "Cells set edge lengths",
+ "branch_from": "1118",
+ "answer": "Stopped early: cells setting their edge lengths trailed cells moving themselves (training fit 0.346 vs 0.164 at step 200).",
+ "answer_run": "4456"
+}

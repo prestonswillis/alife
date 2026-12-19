@@ -316,6 +316,109 @@ function fillSeries(vals) {
   });
 }
 
+// ---- What an experiment (lab/experiments) declares: its controls and charts. The viewer only draws them. ----
+async function runControl(id) {
+  stopPlay();
+  await applyFrame((await api("/api/control", { method: "POST", body: JSON.stringify({ id }) })).frame);
+}
+// A sim that declares drag "turn" (a 3-D view) turns its camera while you drag it, and goes back to its starting
+// view on double-click. Only the picture is refetched: the episode, its charts and play carry on.
+(function initStageTurn() {
+  const cv = document.getElementById("grid");
+  if (!cv) return;
+  const turnable = () => frame?.hosted?.drag === "turn";
+  let drag = null, pending = { dx: 0, dy: 0 }, busy = false;
+  const send = async (id, value) => {
+    const f = (await api("/api/control", { method: "POST", body: JSON.stringify({ id, value }) })).frame;
+    if (f) { frame = f; await fetchLatticePaint(f); }
+  };
+  const flush = async () => { // one request in flight; moves made meanwhile are summed into the next
+    if (busy || (!pending.dx && !pending.dy)) return;
+    const v = pending; pending = { dx: 0, dy: 0 }; busy = true;
+    try { await send("view:turn", v); } catch (e) { console.error(e); } finally { busy = false; flush(); }
+  };
+  cv.addEventListener("pointerdown", (ev) => {
+    if (!turnable() || ev.button !== 0) return;
+    drag = { x: ev.clientX, y: ev.clientY };
+    cv.setPointerCapture(ev.pointerId);
+    cv.classList.add("is-turning");
+    ev.preventDefault();
+  });
+  cv.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const r = cv.getBoundingClientRect(), k = (frame?.image_w || r.width) / Math.max(1, r.width); // in the frame's own pixels
+    pending.dx += (ev.clientX - drag.x) * k; pending.dy += (ev.clientY - drag.y) * k;
+    drag = { x: ev.clientX, y: ev.clientY };
+    flush();
+  });
+  const end = (ev) => { if (!drag) return; drag = null; cv.classList.remove("is-turning"); try { cv.releasePointerCapture(ev.pointerId); } catch (_) {} };
+  cv.addEventListener("pointerup", end);
+  cv.addEventListener("pointercancel", end);
+  cv.addEventListener("dblclick", () => { if (turnable()) send("view:reset").catch(console.error); });
+})();
+
+let ctlSig = "";
+function buildControls(f) {
+  const root = document.getElementById("ctlRows");
+  if (!root) return;
+  const ctls = (f?.hosted?.controls || []).filter((c) => c.button !== false);
+  const sig = JSON.stringify(ctls);
+  if (sig === ctlSig) return;
+  ctlSig = sig;
+  root.replaceChildren();
+  root.hidden = !ctls.length;
+  // the generic layout / random-weights buttons are for runs no experiment owns; an experiment declares its own
+  document.getElementById("layoutRows")?.toggleAttribute("hidden", !!f?.hosted?.controls);
+  for (const c of ctls) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-outline-secondary";
+    if (c.icon) { const i = document.createElement("i"); i.className = `bi ${c.icon}`; b.append(i); b.setAttribute("aria-label", c.title || c.label); }
+    else b.textContent = c.label;
+    b.title = `${c.title || c.label}${c.key ? ` (${c.key.toUpperCase()})` : ""}`;
+    b.addEventListener("click", () => runControl(c.id));
+    root.append(b);
+  }
+}
+// Charts an experiment declares: [{label, min, max, series: [{key | data, label, color, fill}], x?}].
+const labCharts = {}; // container id -> { sig, charts: [Chart] }
+function labChartsInto(containerId, specs, rows) {
+  const root = document.getElementById(containerId);
+  if (!root) return;
+  const sig = JSON.stringify((specs || []).map((c) => [c.label, c.min, c.max, c.series.map((x) => [x.key, x.label, x.color])]));
+  let slot = labCharts[containerId];
+  if (!slot || slot.sig !== sig) {
+    for (const ch of slot?.charts || []) ch.destroy();
+    root.replaceChildren();
+    slot = labCharts[containerId] = { sig, charts: [] };
+    for (const c of specs || []) {
+      const lab = document.createElement("div");
+      lab.className = "chart-label";
+      lab.textContent = c.label;
+      const box = document.createElement("div");
+      box.className = "chart-box mb-3";
+      const cv = document.createElement("canvas");
+      box.append(cv);
+      root.append(lab, box);
+      const ds = c.series.map((x) => ({ label: x.label, data: [], borderColor: x.color, fill: !!x.fill,
+        backgroundColor: x.fill ? x.color + "1f" : undefined }));
+      slot.charts.push(new Chart(cv, { type: "line", data: { labels: [], datasets: ds },
+        options: chartOpts(c.min ?? undefined, c.max ?? undefined, c.series.length > 1) }));
+    }
+  }
+  (specs || []).forEach((c, i) => {
+    const ch = slot.charts[i];
+    if (!ch) return;
+    ch.data.labels = c.x ? c.x.map(String) : (rows || []).map((r) => r.tick);
+    c.series.forEach((x, j) => {
+      ch.data.datasets[j].data = x.data ? fillSeries(x.data) : (rows || []).map((r) => r[x.key] ?? null);
+    });
+    ch.options.scales.y.min = c.min ?? undefined;
+    ch.options.scales.y.max = c.max ?? undefined;
+    ch.update("none");
+  });
+}
+
 // ---- Live episode scores: each case (A B bits -> wanted port) is scored from the episode
 // being played: 1 - err, where err is the sim's own max |port peak - target| so far.
 // A case keeps its last score until the layout or checkpoint changes.
@@ -342,7 +445,9 @@ function updateLiveCase(f) {
   }
   const name = caseNameOf(f);
   if (!f.tick) { delete liveCase[name]; return; } // tick 0: nothing measured yet
-  liveCase[name] = { score: Math.max(0, Math.min(1, 1 - Number(f.err))), tick: f.tick };
+  const own = f.hosted?.series ? f.hosted.score : undefined; // an experiment gives its own score (null: none)
+  if (own === null) return;
+  liveCase[name] = { score: own !== undefined ? Number(own) : Math.max(0, Math.min(1, 1 - Number(f.err))), tick: f.tick };
 }
 function renderEpisodeCases() {
   const epList = document.getElementById("epList");
@@ -387,6 +492,10 @@ let epDrawAt = 0;
 let epDrawQueued = false;
 function drawEpisodeCharts() {
   epDrawAt = performance.now();
+  const own = frame?.hosted?.episode_charts;
+  document.getElementById("epFixedCharts")?.toggleAttribute("hidden", !!own);
+  if (own) { labChartsInto("epLabCharts", own, localTrace); return; } // the experiment's own charts
+  labChartsInto("epLabCharts", [], []);
   const labels = localTrace.map((t) => t.tick);
   updateChart("errChart", labels, [localTrace.map((t) => t.err)], 0, 1.05);
   updateChart("chanChart", labels, [
@@ -397,7 +506,7 @@ function drawEpisodeCharts() {
   ], -0.05, 1.05);
 }
 function episodePaneOpen() {
-  const c = document.getElementById("errChart");
+  const c = document.getElementById("secEpisode");
   return !!(c && c.offsetParent && c.getBoundingClientRect().height > 0);
 }
 function scheduleEpisodeCharts() {
@@ -435,20 +544,8 @@ function initCharts() {
   ], -0.05, 1.05);
 
   ensureChart("fitChart", [
-    { label: "cases", data: [], borderColor: C.cases, backgroundColor: "rgba(61,214,140,0.10)", fill: true },
-    { label: "cov", data: [], borderColor: C.cov },
-    { label: "1.0", data: [], borderColor: "rgba(201,209,217,0.3)", borderDash: [4, 4] },
+    { label: "score", data: [], borderColor: C.cases, backgroundColor: "rgba(61,214,140,0.10)", fill: true },
   ], 0, 1.05);
-
-  ensureChart("caseChart", [
-    { label: "10 → P", data: [], borderColor: C.p },
-    { label: "11 → S", data: [], borderColor: C.s },
-  ], -0.03, 1.05);
-
-  ensureChart("bceChart", [
-    { label: "test", data: [], borderColor: C.good, backgroundColor: "rgba(61,214,140,0.10)", fill: true },
-    { label: "train", data: [], borderColor: C.train },
-  ], 0, 1);
 }
 
 function scoreClass(v) { // the Explorer's GRAPH_SOLVE uses these same bands and colours
@@ -461,8 +558,11 @@ function scoreClass(v) { // the Explorer's GRAPH_SOLVE uses these same bands and
 function buildLayers(views) {
   const root = document.getElementById("layerRows");
   root.innerHTML = "";
-  const only = frame?.hosted ? new Set(frame.hosted.layers || []) : null;
-  for (const L of LAYERS) {
+  const own = frame?.hosted?.layer_defs; // an experiment's own layers: [{key, label, hotkey, title}]
+  const only = !own && frame?.hosted ? new Set(frame.hosted.layers || []) : null;
+  const defs = own ? own.map((d) => ({ key: d.key, label: d.label || (d.hotkey || d.key).toUpperCase(),
+    title: `${d.title || d.key}${d.hotkey ? ` (${d.hotkey.toUpperCase()})` : ""}` })) : LAYERS;
+  for (const L of defs) {
     if (only && !only.has(L.key)) continue;
     const on = !!(views && views[L.key]);
     const btn = document.createElement("button");
@@ -582,15 +682,20 @@ function renderPanel(p) {
     if (docsMode && run !== docRun) loadDoc(run);
   }
 
+  const fixedTrain = document.getElementById("trainFixed");
+  if (p.lab && !p.lab.error) { // the experiment reads its own training progress
+    fixedTrain.hidden = true;
+    renderLabTrain(p.lab);
+    if (p.run && Array.isArray(p.gens) && p.gens.length) gensCache[String(p.run)] = p.gens;
+    return;
+  }
+  fixedTrain.hidden = false;
+  document.getElementById("trainLab").replaceChildren();
+  labChartsInto("trainLabCharts", [], []);
   document.getElementById("pGen").textContent = `${p.gen ?? "—"}/${p.total ?? "—"}`;
   const bestEl = document.getElementById("pBest");
   bestEl.textContent = p.best != null ? Number(p.best).toFixed(3) : "—";
   bestEl.className = "stat-value font-monospace " + scoreClass(p.best);
-  document.getElementById("pCov").textContent = p.deps != null ? Number(p.deps).toFixed(3) : "—";
-  document.getElementById("pLoss").textContent =
-    p.train_loss != null && !Number.isNaN(Number(p.train_loss))
-      ? Number(p.train_loss).toFixed(3)
-      : "—";
 
   const verd = document.getElementById("pVerdict");
   verd.textContent = p.verdict || "—";
@@ -607,18 +712,35 @@ function renderPanel(p) {
 
   const s = p.series || {};
   const labels = (s.steps || []).map(String);
-  const cases = fillSeries(s.cases);
-  updateChart("fitChart", labels, [cases, fillSeries(s.cov), cases.map(() => 1)], 0, 1.05);
-  updateChart("caseChart", labels, [fillSeries(s.q10), fillSeries(s.q11)], -0.03, 1.05);
-  const bce = fillSeries(s.bce);
-  const tl = fillSeries(s.train_loss);
-  const finite = [...bce, ...tl].filter((v) => v != null);
-  const ymax = Math.max(0.05, ...(finite.length ? finite : [1])) * 1.15;
-  updateChart("bceChart", labels, [bce, tl], 0, ymax);
+  const score = fillSeries(s.score);
+  const top = Math.max(1.05, ...score.filter((v) => v != null).map((v) => v * 1.05));
+  updateChart("fitChart", labels, [score], 0, top);
 
   if (p.run && Array.isArray(p.gens) && p.gens.length) {
     gensCache[String(p.run)] = p.gens;
   }
+}
+
+function renderLabTrain(L) {
+  const root = document.getElementById("trainLab");
+  root.replaceChildren();
+  const grid = document.createElement("div");
+  grid.className = "stat-grid mb-2";
+  for (const st of L.stats || []) {
+    const d = document.createElement("div");
+    d.className = "stat";
+    d.innerHTML = `<div class="stat-label"></div><div class="stat-value font-monospace"></div>`;
+    d.firstChild.textContent = st.label;
+    d.lastChild.textContent = st.value;
+    if (st.score != null) d.lastChild.className += " " + scoreClass(Number(st.score));
+    grid.append(d);
+  }
+  const v = document.createElement("div");
+  const tone = L.verdict?.tone;
+  v.className = "verdict small font-monospace mb-3 " + (tone === "good" ? "text-success" : tone === "warn" ? "text-warning" : tone === "bad" ? "text-danger" : "text-body-secondary");
+  v.textContent = L.verdict?.text || "";
+  root.append(grid, v);
+  labChartsInto("trainLabCharts", L.charts || [], []);
 }
 
 // Held-out accuracy as a percentage; CNN-ES cargo fitness (~49) as is.
@@ -743,7 +865,7 @@ async function openRunCheckpointsInner(item) {
         path: x.path,
         gen: x.gen,
         id: x.name,
-        fit: 0,
+        fit: x.score ?? null,
         rmsd: 0,
       }));
     } catch (e) {
@@ -1019,8 +1141,13 @@ function renderRail(cat) {
   }
 }
 
-async function refreshCatalog() {
-  renderRail(await api("/api/catalog"));
+let catalogSig = "";
+async function refreshCatalog({ force = true } = {}) { // the timer passes force: false
+  const cat = await api("/api/catalog");
+  const sig = JSON.stringify(cat);
+  if (!force && sig === catalogSig) return; // unchanged: leave the list (its scroll and hover) alone
+  catalogSig = sig;
+  renderRail(cat);
 }
 
 function paintPixels(src, w, h, f) {
@@ -1056,7 +1183,7 @@ function parseTickPacket(buf) {
 }
 
 async function tickBin(n = 1, light = true) {
-  const res = await apiBinary("/api/tick", { method: "POST", body: JSON.stringify({ n, light }) });
+  const res = await apiBinary("/api/tick", { method: "POST", body: JSON.stringify({ n, light, past_end: !loopAtEnd }) });
   return parseTickPacket(res.buf);
 }
 
@@ -1199,11 +1326,16 @@ async function applyFrame(f, opts = {}) {
     }
     if (f.views) buildLayers(f.views);
   }
+  buildControls(f);
+  document.getElementById("grid")?.classList.toggle("is-turnable", f.hosted?.drag === "turn");
 
   if (f.tick === 0) localTrace.length = 0;
   if (!light && Array.isArray(f.trace) && f.trace.length) {
     localTrace.length = 0;
     localTrace.push(...f.trace);
+  } else if (f.hosted?.series) {
+    localTrace.push({ tick: f.tick, ...f.hosted.series }); // what the experiment records each tick
+    if (localTrace.length > 200) localTrace.shift();
   } else {
     localTrace.push({
       tick: f.tick,
@@ -1252,7 +1384,6 @@ async function applyFrame(f, opts = {}) {
     if (st) st.textContent = f.training ? "training" : "idle";
     const dot = document.getElementById("liveDot");
     if (dot) dot.className = "status-dot" + (f.training ? " on" : "");
-    document.getElementById("bitB").setAttribute("aria-checked", f.bits.b ? "true" : "false");
     const hn = f.hosted ? (f.hosted.error || (f.hosted.fidelity === "approximate" ? `Approximate: ${f.hosted.fidelity_note}` : "")) : "";
     document.getElementById("overlayNotes").textContent = hn || [f.notes?.T, f.notes?.H, f.notes?.C].filter(Boolean).join(" · ");
     document.body.classList.toggle("is-hosted", !!f.hosted);
@@ -1293,7 +1424,7 @@ async function playLoop(gen) {
       await applyFrame(meta, { light: true, pixels, w, h });
       setHudFps(performance.now() - t0);
       const end = Number(meta.route_steps) || 0; // the episode's length (0: unknown, never loop)
-      if (end > 0 && Number(meta.tick) >= end && playing && gen === playGen) {
+      if (loopAtEnd && end > 0 && Number(meta.tick) >= end && playing && gen === playGen) {
         const f = (await api("/api/reset", { method: "POST", body: "{}" })).frame; // loop
         if (!playing || gen !== playGen) break;
         viewTick = null;
@@ -1328,13 +1459,24 @@ async function startPlay() {
 
 async function toggleBit(idx) {
   stopPlay();
-  if (idx === 1) {
-    const el = document.getElementById("bitB");
-    el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true"); // optimistic flip
-  }
   await applyFrame((await api("/api/inputs", { method: "POST", body: JSON.stringify({ toggle: idx }) })).frame);
 }
-bindBusy("bitB", () => toggleBit(1));
+// Loop at the end of the episode (on), or keep ticking past it (off). Remembered between visits.
+let loopAtEnd = localStorage.getItem("ws.loopAtEnd") !== "0";
+function setLoopUi() {
+  const b = document.getElementById("btnLoop");
+  if (!b) return;
+  b.setAttribute("aria-pressed", loopAtEnd ? "true" : "false");
+  b.classList.toggle("active", loopAtEnd);
+  b.title = loopAtEnd ? "Loop at the end (L): on" : "Loop at the end (L): off, keeps ticking";
+}
+function toggleLoop() {
+  loopAtEnd = !loopAtEnd;
+  localStorage.setItem("ws.loopAtEnd", loopAtEnd ? "1" : "0");
+  setLoopUi();
+}
+setLoopUi();
+document.getElementById("btnLoop")?.addEventListener("click", toggleLoop);
 async function resetEpisode() {
   stopPlay();
   viewTick = null;
@@ -1349,10 +1491,6 @@ bindBusy("btnRandom", async () => {
 bindBusy("btnFixed", async () => {
   stopPlay();
   await applyFrame((await api("/api/layout", { method: "POST", body: JSON.stringify({ mode: "fixed" }) })).frame);
-});
-bindBusy("btnRandomize", async () => {
-  stopPlay();
-  await applyFrame((await api("/api/randomize", { method: "POST", body: "{}" })).frame);
 });
 bindBusy("btnRefreshJobs", () => refreshCatalog());
 
@@ -1382,6 +1520,13 @@ window.addEventListener("keydown", async (ev) => {
     return;
   }
   try {
+    const ctl = bare && (frame?.hosted?.controls || []).find((c) => c.key === k);
+    if (ctl) { await runControl(ctl.id); return; } // the loaded experiment's own control
+    if (frame?.hosted?.controls && bare) { // an experiment's run: its own layer keys only
+      const L = (frame.hosted.layer_defs || []).find((d) => d.hotkey === k);
+      if (L) { await applyFrame((await api("/api/view", { method: "POST", body: JSON.stringify({ name: L.key }) })).frame); return; }
+      if ("qwthcnfab".includes(k)) return;
+    }
     if (k === "q") await applyFrame((await api("/api/view", { method: "POST", body: JSON.stringify({ name: "waves" }) })).frame);
     else if (k === "w") await applyFrame((await api("/api/view", { method: "POST", body: JSON.stringify({ name: "port_glow" }) })).frame);
     else if (k === "t") await applyFrame((await api("/api/view", { method: "POST", body: JSON.stringify({ name: "threshold" }) })).frame);
@@ -1396,10 +1541,14 @@ window.addEventListener("keydown", async (ev) => {
     } else if (k === " " || k === "enter") {
       ev.preventDefault();
       playing ? stopPlay() : startPlay();
+    } else if ((k === "a" || k === "b") && frame?.hosted?.controls) {
+      // an experiment's run: only its own controls (above) take keys
     } else if (k === "a") {
       await toggleBit(0); // A has no control on screen; the key still flips it
     } else if (k === "b") {
-      await runBusy(document.getElementById("bitB"), () => toggleBit(1));
+      await toggleBit(1); // B has no control on screen; the key still flips it
+    } else if (k === "l") {
+      toggleLoop();
     } else if (k === ".") {
       await stepOnce();
     } else if (k === "r") {
@@ -1445,7 +1594,22 @@ function markEvalCurrent() {
 // Suite classes in display order (web_viewer/evals.py SECTIONS, without "Other").
 const EV_SECTIONS = ["Held-out", "Ablations", "B spread radius", "Grid size", "Noise & damage", "Port threshold", "Long run"];
 
+let evColumns = null, evSections = null; // an experiment's own table (null: the switch suite's)
+const EV_DEFAULT_COLUMNS = [{ key: "cases", label: "Cases", title: "Episodes fully right" },
+  { key: "case10", label: "10", title: "Case 10 (pass to P)" }, { key: "case11", label: "11", title: "Case 11 (divert to S)" }];
 function renderEvals() {
+  const cols = evColumns || EV_DEFAULT_COLUMNS;
+  const sections = evSections || EV_SECTIONS;
+  const head = document.getElementById("evHead");
+  if (head) {
+    const sig = JSON.stringify(cols);
+    if (head.dataset.sig !== sig) {
+      head.dataset.sig = sig;
+      head.innerHTML = `<th>Eval</th><th title="Checkpoint gen">Gen</th>`;
+      for (const c of cols) { const th = document.createElement("th"); th.textContent = c.label; th.title = c.title || c.label; head.append(th); }
+    }
+  }
+  const span = 2 + cols.length;
   const tbody = document.getElementById("evBody");
   const count = document.getElementById("evCount");
   if (!tbody) return;
@@ -1454,7 +1618,7 @@ function renderEvals() {
   if (!evRun) {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
-    td.colSpan = 5;
+    td.colSpan = span;
     td.className = "ev-empty";
     td.textContent = "No run selected.";
     tr.append(td);
@@ -1467,7 +1631,7 @@ function renderEvals() {
     const head = document.createElement("tr");
     head.className = "ev-section" + (missing ? " is-missing" : "");
     const th = document.createElement("td");
-    th.colSpan = 5;
+    th.colSpan = span;
     th.textContent = name;
     if (missing) {
       // A class with no results yet: a small marker on the right instead of a placeholder row.
@@ -1483,8 +1647,8 @@ function renderEvals() {
   const present = new Set(evRows.map((r) => r.group));
   let group = null;
   const flushMissing = (upTo) => {
-    for (let g = (group ?? -1) + 1; g < upTo && g < EV_SECTIONS.length; g++) {
-      if (!present.has(g)) sectionHead(EV_SECTIONS[g], true);
+    for (let g = (group ?? -1) + 1; g < upTo && g < sections.length; g++) {
+      if (!present.has(g)) sectionHead(sections[g], true);
     }
   };
   for (const r of evRows) {
@@ -1502,17 +1666,21 @@ function renderEvals() {
     const gen = document.createElement("td");
     gen.textContent = r.gen ?? "—";
     tr.append(name, gen);
-    for (const key of ["cases", "case10", "case11"]) {
+    for (const c of cols) {
       const td = document.createElement("td");
-      const f = fmtPct(r[key]);
-      td.textContent = f.text;
-      td.title = f.tip;
-      if (r[key]) td.className = scoreClass(r[key][0]);
+      const v = r.cells ? r.cells[c.key] : r[c.key];
+      if (v && !Array.isArray(v) && v.text != null) { td.textContent = v.text; td.title = v.tip || ""; }
+      else {
+        const f = fmtPct(v);
+        td.textContent = f.text;
+        td.title = f.tip;
+        if (v) td.className = scoreClass(v[0]);
+      }
       tr.append(td);
     }
     tbody.append(tr);
   }
-  flushMissing(EV_SECTIONS.length);
+  flushMissing(sections.length);
   evNewFiles.clear();
   markEvalCurrent();
 }
@@ -1587,6 +1755,8 @@ async function loadEvals(run, { quiet = false } = {}) {
     const d = await api(`/api/evals?run=${encodeURIComponent(run)}`);
     if (req !== evReq) return;
     applyEvalJob(d.job);
+    evColumns = d.columns || null;
+    evSections = d.sections || null;
     // Re-render the table only when it changed, so polling doesn't reset hover/scroll.
     const sig = JSON.stringify(d.rows || []);
     if (!quiet || sig !== JSON.stringify(evRows) || evNewFiles.size) {
@@ -1811,6 +1981,8 @@ const HEAD_Q = 22, HEAD_A = 16, HEAD_GAP = 6, HEAD_TOP = 18, HEAD_BOT = 14, HEAD
 
 // The tags under an area's answer: what its best run worked on.
 function graphAreaTags(a) {
+  const design = graphLaneName(a.fam).tags; // a family named by its design: the design, not its best run's setup
+  if (design) return design;
   const t = a.top || {}, out = [];
   if (t.layout) out.push({ fixed: "fixed layout", random: "random layouts", jittered: "jittered ports" }[t.layout] || t.layout);
   if (t.medium) out.push({ excitable: "excitable medium", resistive: "resistive medium", "resistive, scalar": "resistive medium · one number per cell", field: "continuous field" }[t.medium] || t.medium);
@@ -1898,40 +2070,23 @@ function graphRunName(n) {
 // Each model family: a short plain name (run list), and for the graph the question it asked and what it found,
 // so reading the tree top to bottom follows the line of thought. No version labels or jargon.
 // [family pattern, short name, question, answer, the run the answer describes (its score and tags show on the area)]
+// Every area's head, question, answer and tags now come from its experiment (lab/experiments/<id>/experiment.json);
+// an entry here is only for a family no experiment owns: [regex, head, question, answer, run, tags].
 const FAMILY_NAMES = [
-  [/cargo/i, "Cargo delivery", "Can evolution move cargo across a grid?", "Yes, even to far drop-offs.", "7cfd"],
-  [/field adder/i, "Analog adder", "Can cells hold a value halfway between two inputs?", "Nearly, once rewarded for hearing both inputs.", "d573"],
-  [/multiplexer/i, "Pulse multiplexer", "Can a signal steer a pulse down one of two paths?", "Yes, once the gate was learned.", "0f45"],
-  [/^V1\b/, "XOR gate", "Can waves through learned cells compute XOR?", "Yes, after changing how the output is read.", "8706"],
-  [/waveguide/i, "OR router", "Can waves follow a wire instead of flooding the grid?", "Yes, on 14% of the grid, but a wire can't do XOR.", "0954"],
-  [/modulator/i, "Tunable transistor", "Does adjusting the wire while it runs help?", "Yes on one layout, not in every direction.", "6d91"],
-  [/^V2\b/, "Wave switch · fixed ports", "Can B send A's wave to a second exit?", "Yes, once every case was seen equally often.", "d75c"],
-  [/shared B/i, "Shared-input switch", "Can both inputs share one channel?", "Yes, but it learns slowly.", "f7ff"],
-  [/^V3 lean/i, "Lean switch", "Which parts can we remove?", "Two, for about 3 points of accuracy.", "0be9"],
-  [/^V3 leaky/i, "Fading-memory switch", "What if each cell slowly forgets?", "Fine, if it learns one layout first.", "515b"],
-  [/first tries/i, "Moving the switch", "Does a one-layout switch work on new layouts?", "No: the medium went dark.", "8125"],
-  [/center.surround/i, "Center–surround switch", "Can brain-style wiring replace the layout network?", "Only on one layout; under 20% on new ones.", "88c9"],
-  [/^Organism — keeping/, "Organism", "Can evolution grow an organism that keeps itself alive?", "Yes: from one cell to 1,961 in 100 ticks.", "439b"],
-  [/^Organism — growing to a fixed/, "Fixed-size organism", "Does an evolved organism keep growing?", "Not always: some stop at 15 to 51 cells and hold.", "5bf6"],
-  [/^Organism — on\/off/, "Signalling organism", "Can cells that pass an on/off signal grow an organism?", "Briefly: it reached 51 cells, then broke up.", "b991"],
-  [/^Organism — lasting 400/, "400-tick organism", "Can an organism survive 400 ticks with faster decay?", "No: the best died at tick 141.", "b44c"],
-  [/^Organism — entropy/, "Entropy organism", "What grows when an organism is scored on entropy, not size?", "One thin line around the whole world.", "728a"],
-  [/^Quantum — entanglement/, "Quantum entanglement", "Can evolution find Hamiltonians that entangle two modes?", "Yes, with one big jump at generation 156.", "da6f"],
-  [/^Quantum — regulated/, "Quantum energy flow", "Can a Hamiltonian move energy and hold entanglement steady?", "It moved energy, but entanglement ran too high.", "bb12"],
-  [/^Three-input XOR/, "XOR switch", "Can the switch follow the XOR of two controls?", "Half: P learned it, S never did.", "45af"],
-  [/^Subcritical B/, "Subcritical B", "Can B steer A without a wave of its own?", "No: the solved switch fell apart.", "7560"],
-  [/^V3\b/, "Wave switch · any ports", "Does it work with ports placed anywhere?", "Yes, on a smoother medium.", "7fae"],
 ];
 function graphLaneName(fam) {
-  const pa = graphData?.areas?.find((x) => x.family === fam); // an area the /whatif skill planned
-  if (pa) return { head: pa.short, q: pa.question, a: pa.answer || "", run: pa.answer_run };
+  // an area an experiment describes (lab/experiments/<id>/experiment.json) or the /whatif skill planned
+  const pa = graphData?.areas?.find((x) => x.family === fam);
+  if (pa) return { head: pa.short, q: pa.question, a: pa.answer || "", run: pa.answer_run, tags: pa.tags || undefined };
   const hit = FAMILY_NAMES.find(([re]) => re.test(String(fam)));
-  if (hit) return { head: hit[1], q: hit[2], a: hit[3], run: hit[4] };
+  if (hit) return { head: hit[1], q: hit[2], a: hit[3], run: hit[4], tags: hit[5] };
   const [head, ...rest] = String(fam).split(" — ");
   return { head, q: head, a: rest.join(" — ") };
 }
 
 // The family tree: which family each one branched off, and from which run.
+// Areas to hang under another area than their first run's lineage gives: [child, parent] patterns.
+const AREA_PARENTS = [];
 function graphFamilyTree() {
   const byRun = new Map(graphData.nodes.map((n) => [n.run, n]));
   const first = new Map(), parentFam = new Map();
@@ -1947,8 +2102,28 @@ function graphFamilyTree() {
     const p = pa.branch_from && byRun.get(pa.branch_from);
     if (p) parentFam.set(pa.family, p.family);
   }
+  // Families whose design builds on another area than their first run's lineage says: [child, parent].
+  for (const [c, pr] of AREA_PARENTS) {
+    const cf = [...first.keys()].find((f) => c.test(f)), pf = [...first.keys()].find((f) => pr.test(f));
+    if (cf && pf) parentFam.set(cf, pf);
+  }
+  // Families named by their design hang under the earlier such family whose tags they share most (by
+  // overlap over union; ties go to the later one), so the tree shows which design each one changed.
+  const order = [...first.keys()].sort((a, b) => first.get(a) - first.get(b));
+  const tagged = order.filter((f) => graphLaneName(f).tags);
+  tagged.forEach((f, i) => {
+    if (!i) return;
+    const mine = new Set(graphLaneName(f).tags);
+    let best = null, bestJ = -1;
+    for (const g of tagged.slice(0, i)) {
+      const theirs = graphLaneName(g).tags, both = theirs.filter((t) => mine.has(t)).length;
+      const j = both / (mine.size + theirs.length - both);
+      if (j >= bestJ) { best = g; bestJ = j; }
+    }
+    parentFam.set(f, best);
+  });
   const kids = new Map();
-  for (const f of [...first.keys()].sort((a, b) => first.get(a) - first.get(b))) {
+  for (const f of order) {
     const pf = parentFam.get(f) ?? null;
     if (!kids.has(pf)) kids.set(pf, []);
     kids.get(pf).push(f);
@@ -2144,6 +2319,12 @@ function renderGraph() {
     ],
   });
   cy.on("tap", "node.run", (ev) => graphSelect(ev.target.id()));
+  // Double-click: open the run in the Library (its first click already selected it there, as the run list would)
+  cy.on("dbltap", "node.run", async (ev) => {
+    const run = ev.target.id();
+    if (graphRun !== run) await graphSelect(run);
+    await setGraphMode(false);
+  });
   cy.on("viewport resize", () => requestAnimationFrame(graphSelLine));
   cy.on("viewport", graphSimsMoved);
   cy.on("render", graphSimsPaint); // same frame as the graph, so the sims never lag their boxes
@@ -2227,6 +2408,27 @@ function graphSimsSync() {
   graphSimsPaint();
 }
 
+// The stage loader's pill, drawn on the graph's sims layer: a dark rounded label with a turning accent arc.
+function graphLoadingPill(g, cx, cy0, side, withText = true) {
+  const fs = Math.max(8, Math.min(11, side / 14)), text = withText ? "Loading sim…" : "";
+  g.save();
+  g.font = `${fs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  const r = fs * 0.55, pad = fs * 0.7, tw = text ? g.measureText(text).width : 0;
+  const w = text ? tw + r * 2 + pad * 2.6 : r * 2 + pad * 2, h = fs * 2;
+  const x0 = cx - w / 2, y0 = cy0 - h / 2;
+  g.fillStyle = "rgba(1, 4, 9, 0.8)"; g.strokeStyle = "rgba(48, 54, 61, 1)"; g.lineWidth = 1;
+  g.beginPath(); g.roundRect(x0, y0, w, h, h / 2); g.fill(); g.stroke();
+  const a = (performance.now() / 750) * Math.PI * 2;
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--ws-accent").trim() || "#58a6ff";
+  g.lineWidth = Math.max(1.5, fs * 0.15);
+  g.beginPath(); g.arc(x0 + pad + r, cy0, r, a, a + Math.PI * 1.5); g.stroke();
+  if (text) {
+    g.fillStyle = "#c9d1d9"; g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillText(text, x0 + pad * 1.6 + r * 2, cy0 + 0.5);
+  }
+  g.restore();
+}
+
 let graphSimsTick = 0, graphMoving = false, graphMovingTimer = 0, graphSimsBox = null;
 function graphSimsMoved() { // from the graph's viewport event
   graphMoving = true;
@@ -2262,11 +2464,15 @@ function graphSimsPaint() {
     if (sp?.img) {
       const f = sp.order[graphSimsTick % sp.order.length];
       g.drawImage(sp.img, 0, f * sp.d.h, sp.d.w, sp.d.h, x, y, side, side);
+    } else if (sp === null || sp === undefined) { // loading: the sim stage's loading pattern and pill
+      const cell = side / Math.max(4, Math.min(64, Math.floor(side / 6))); // its map's cells, or fewer: ≥ 6 px each
+      loadingCells(g, x, y, side, side, cell, cell, performance.now());
+      if (side > 28) graphLoadingPill(g, x + side / 2, y + side / 2, side, side > 110);
     } else if (side > 40) {
       g.fillStyle = "#4b5563";
       g.font = `${Math.max(9, Math.min(13, side / 10))}px Inter, system-ui, sans-serif`;
       g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(sp === null || sp === undefined ? "loading…" : "no sim", x + side / 2, y + side / 2);
+      g.fillText("no sim", x + side / 2, y + side / 2);
     }
   }
   g.globalAlpha = 1;
@@ -2370,11 +2576,13 @@ function playSim(box, run) {
   box._anim = anim;
   box.classList.remove("is-none");
   ctx2.clearRect(0, 0, cv.width, cv.height);
-  box.classList.add("is-loading");
-  cap.textContent = "Loading sim…";
+  const stage = box.querySelector(".gp-stage") || box; // the sim's square: the loader covers it while loading
+  if (!stage._loader) stage._loader = attachLoader(stage, "Loading sim…", (w) => [w / 64, w / 64]);
+  stage.classList.add("is-loading");
+  cap.textContent = "";
   fetchPreview(run).then((d) => {
     if (box._anim !== anim) return;
-    box.classList.remove("is-loading");
+    stage.classList.remove("is-loading");
     if (!d.ok) { box.classList.add("is-none"); cap.textContent = d.reason || "No sim preview for this run"; return; }
     const img = new Image();
     img.onload = () => {
@@ -2409,7 +2617,7 @@ function playSim(box, run) {
       anim.raf = requestAnimationFrame(draw);
     };
     img.src = d.sprite;
-  }).catch(() => { if (box._anim === anim) { box.classList.remove("is-loading"); cap.textContent = "Couldn't render the sim preview."; } });
+  }).catch(() => { if (box._anim === anim) { stage.classList.remove("is-loading"); cap.textContent = "Couldn't render the sim preview."; } });
   return anim;
 }
 
@@ -2430,7 +2638,7 @@ function graphTip(run) {
   if (n.name) line("gt-title", n.title);
   const pv = document.createElement("div");
   pv.className = "graph-preview";
-  pv.innerHTML = `<canvas width="220" height="220"></canvas><div class="gp-cap"></div>`;
+  pv.innerHTML = `<div class="gp-stage"><canvas width="220" height="220"></canvas></div><div class="gp-cap"></div>`;
   tip.append(pv);
   if (e) {
     const from = graphRunName(graphData.nodes.find((x) => x.run === e.from) || { run: e.from });
@@ -2604,6 +2812,9 @@ async function setGraphMode(on) {
   graphShowNotes(!!graphRun);
   watchDoc(true);
   view.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+  const vp = document.getElementById("graphViewport");
+  if (!vp._loader) vp._loader = attachLoader(vp, "Loading runs…", () => [12, 12]);
+  if (!graphData) vp.classList.add("is-loading"); // a graph from last time shows as is while the new one loads
   try {
     graphData = await api("/api/runs/graph");
     graphStamp = graphData.stamp;
@@ -2611,6 +2822,8 @@ async function setGraphMode(on) {
     console.error(e);
     document.getElementById("graphCanvas").textContent = "Couldn't load the run graph.";
     return;
+  } finally {
+    vp.classList.remove("is-loading");
   }
   if (!graphMode) return;
   renderGraph();
@@ -2720,10 +2933,14 @@ function initEvalPane() {
       if (viewTick != null) renderPanel((await api("/api/panel")).panel); // don't yank a scrubbed view
       else if (frame?.watching || frame?.training) await applyFrame(await api("/api/frame"));
       else renderPanel((await api("/api/panel")).panel);
-      refreshCatalog();
     } catch (e) {
       console.error(e);
     }
+  }, 2500);
+  // The run list (live and past runs) on its own timer, playing or not: the Library's sim loops, so a refresh
+  // that waited for play to stop would never come. It is a separate small request, so it doesn't hold up play.
+  setInterval(() => {
+    if (!document.hidden) refreshCatalog({ force: false }).catch((e) => console.warn(e));
   }, 2500);
 })().catch((e) => {
   document.body.classList.remove("is-booting-frame", "is-booting-panel");
@@ -2821,7 +3038,70 @@ function initEvalPane() {
 
 
 // ---- Sim loading pattern: a grid of grey squares, each fading lighter/darker on its own
-// sine wave (random phase and period). Runs only while the loading overlay is visible.
+// sine wave (its own phase and period). The sim stage, the Explorer, its thumbnails and the hover preview all
+// draw it with loadingCells, so every place a sim is loading looks the same.
+const loadingReduce = matchMedia("(prefers-reduced-motion: reduce)");
+function loadingHash(i, k) { // 0..1, fixed per cell
+  let h = (i * 374761393 + k * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+// Paint the pattern in (x, y, w, h): cells of cw × ch, the first cell's corner at (ox, oy) (may be negative).
+function loadingCells(ctx, x, y, w, h, cw, ch, ms, ox = 0, oy = 0) {
+  const t = loadingReduce.matches ? 0 : ms / 1000;
+  const gap = Math.min(cw, ch) >= 6 ? 1 : 0; // a hairline between cells, if they're big enough
+  const cols = Math.ceil((w - ox) / cw) + 1, rows = Math.ceil((h - oy) / ch) + 1;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * 4096 + c;
+      const phase = loadingHash(i, 1) * Math.PI * 2;
+      const speed = (Math.PI * 2) / (1.6 + loadingHash(i, 2) * 2.8); // 1.6–4.4 s per cycle
+      const v = 0.5 + 0.5 * Math.sin(t * speed + phase); // 0..1
+      const a = 0.025 + 0.075 * v * v; // mostly faint, a few cells brighten
+      ctx.fillStyle = `rgba(200, 209, 217, ${a.toFixed(3)})`;
+      const x0 = Math.round(x + ox + c * cw), y0 = Math.round(y + oy + r * ch);
+      const x1 = Math.round(x + ox + (c + 1) * cw), y1 = Math.round(y + oy + (r + 1) * ch);
+      ctx.fillRect(x0, y0, x1 - x0 - gap, y1 - y0 - gap);
+    }
+  }
+  ctx.restore();
+}
+// The stage's loading overlay (cells + spinner pill) on any other box: shown while host has .is-loading.
+// cells(w, h) gives the cell size for a box of that size. Returns the overlay; set its text with .setText.
+function attachLoader(host, text, cells) {
+  const ov = document.createElement("div");
+  ov.className = "stage-loading sim-loader";
+  ov.setAttribute("aria-live", "polite");
+  ov.innerHTML = `<canvas class="stage-loading-canvas" aria-hidden="true"></canvas><div class="stage-loading-label"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span></span></div>`;
+  const cvs = ov.firstChild, label = ov.querySelector(".stage-loading-label span:last-child");
+  label.textContent = text;
+  ov.setText = (t) => { label.textContent = t; };
+  host.append(ov);
+  const ctx = cvs.getContext("2d");
+  let raf = 0;
+  const loop = (ms) => {
+    const dpr = devicePixelRatio || 1, w = ov.clientWidth, h = ov.clientHeight;
+    if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+      cvs.width = Math.max(1, Math.round(w * dpr)); cvs.height = Math.max(1, Math.round(h * dpr));
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const [cw, ch] = cells(w, h);
+    loadingCells(ctx, 0, 0, w, h, cw, ch, ms);
+    raf = requestAnimationFrame(loop);
+  };
+  const sync = () => {
+    const on = host.classList.contains("is-loading") && host.isConnected;
+    if (on && !raf) raf = requestAnimationFrame(loop);
+    else if (!on && raf) { cancelAnimationFrame(raf); raf = 0; }
+  };
+  new MutationObserver(sync).observe(host, { attributes: true, attributeFilter: ["class"] });
+  sync();
+  return ov;
+}
+
 (function initLoadingGrid() {
   const overlay = document.getElementById("stageLoading");
   const cvs = document.getElementById("stageLoadingCanvas");
@@ -2829,8 +3109,7 @@ function initEvalPane() {
   if (!overlay || !cvs || !stage) return;
   const ctx = cvs.getContext("2d");
   // One square per map cell: the grid lines up with the sim's own cells (e.g. 64×64).
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-  let cols = 0, rows = 0, phase = null, speed = null, raf = 0;
+  let raf = 0;
   let cw = 10, ch = 10, ox = 0, oy = 0;
 
   const resize = () => {
@@ -2848,33 +3127,11 @@ function initEvalPane() {
     const gx = (g.width ? g.left - o.left : 0), gy = (g.height ? g.top - o.top : 0);
     ox = gx - Math.ceil(gx / cw) * cw;
     oy = gy - Math.ceil(gy / ch) * ch;
-    const c = Math.ceil((w - ox) / cw) + 1, r = Math.ceil((h - oy) / ch) + 1;
-    if (c !== cols || r !== rows) {
-      cols = c; rows = r;
-      phase = new Float32Array(c * r);
-      speed = new Float32Array(c * r);
-      for (let i = 0; i < c * r; i++) {
-        phase[i] = Math.random() * Math.PI * 2;
-        speed[i] = (Math.PI * 2) / (1.6 + Math.random() * 2.8); // 1.6–4.4 s per cycle
-      }
-    }
   };
   const draw = (ms) => {
-    const t = reduce.matches ? 0 : ms / 1000;
     const w = overlay.clientWidth, h = overlay.clientHeight;
     ctx.clearRect(0, 0, w, h);
-    const gap = Math.min(cw, ch) >= 6 ? 1 : 0; // a hairline between cells, if they're big enough
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const i = y * cols + x;
-        const s = 0.5 + 0.5 * Math.sin(t * speed[i] + phase[i]); // 0..1
-        const a = 0.025 + 0.075 * s * s; // mostly faint, a few cells brighten
-        ctx.fillStyle = `rgba(200, 209, 217, ${a.toFixed(3)})`;
-        const x0 = Math.round(ox + x * cw), y0 = Math.round(oy + y * ch);
-        const x1 = Math.round(ox + (x + 1) * cw), y1 = Math.round(oy + (y + 1) * ch);
-        ctx.fillRect(x0, y0, x1 - x0 - gap, y1 - y0 - gap);
-      }
-    }
+    loadingCells(ctx, 0, 0, w, h, cw, ch, ms, ox, oy);
   };
   const loop = (ms) => {
     draw(ms);

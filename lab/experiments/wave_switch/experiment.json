@@ -1,0 +1,37 @@
+{
+ "family": "V3 lean — no run-time θ, no CA decay (v15)",
+ "sim_family": "V3 — learned CA switch on a resistive medium",
+ "head": "Wave switch (working code)",
+ "about": "The switch's working code (src/): main.py, excitable_ca/, its evals and tests. New runs (the viewer's train button, scripts/whatif.py) train with it; each launch freezes src/ into versions/<v> and the run replays with that version (in this experiment, or in ncpu_ca / plain_ca for the medium-free arms). No question: it is not an Explorer area until a run is put in one.",
+ "new_runs": true,
+ "src": {
+  "entries": [
+   "main.py",
+   "excitable_ca/routing.py",
+   "scripts/eval_fresh.py",
+   "scripts/eval_generalize.py",
+   "scripts/eval_robustness.py",
+   "scripts/train_job.py"
+  ],
+  "freeze_into": {
+   "ncpu": "ncpu_ca",
+   "none": "plain_ca"
+  }
+ },
+ "runs": {},
+ "versions": {},
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

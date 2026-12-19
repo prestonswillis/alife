@@ -1,0 +1,61 @@
+{
+ "family": "Organism — one bit sets sharing",
+ "sim_family": "Organism",
+ "head": "One sharing bit",
+ "question": "Does insulation help an organism survive 500 ticks?",
+ "answer": "Yes: without it the best died by tick 29; with it, one lived all 500 ticks.",
+ "answer_run": "48ee",
+ "tags": [
+  "CPPN weights",
+  "8 headings",
+  "1 hidden channel",
+  "on/off sharing",
+  "insulating",
+  "sees terrain",
+  "dead-zone terrain",
+  "score: 500 ticks"
+ ],
+ "runs": {
+  "48ee": {
+   "best": "cnn_48ee_gen1_10853.000000.pt",
+   "version": "org_newtraining"
+  },
+  "ae16": {
+   "best": "cnn_ae16_gen28_138.000000.pt",
+   "version": "org_400b"
+  },
+  "b44c": {
+   "best": "cnn_b44c_gen10_1305.000000.pt",
+   "version": "org_400"
+  }
+ },
+ "versions": {
+  "org_400": {
+   "source": "commit 0d2be8b",
+   "covers": [
+    "org_400"
+   ]
+  },
+  "org_newtraining": {
+   "source": "commit f042f16",
+   "covers": [
+    "org_newtraining"
+   ]
+  },
+  "org_400b": {
+   "source": "commit da6f0a2",
+   "covers": [
+    "org_400b"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder (this code clears data/cnn_*.pt when it starts)"
+ }
+}

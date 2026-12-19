@@ -1,0 +1,33 @@
+{
+ "family": "Waveguide router",
+ "sim_family": "Waveguide router",
+ "runs": {
+  "0954": {
+   "best": "route_0954_gen950_1.0000_cov0.140.pt"
+  },
+  "4873": {
+   "best": "route_4873_gen250_1.0000_cov0.295.pt"
+  },
+  "5572": {
+   "best": "route_5572_gen950_1.0000_cov1.000.pt",
+   "layout": "random"
+  },
+  "db20": {
+   "best": "route_db20_gen1200_0.7500_cov0.882.pt",
+   "unavailable": "Its code (single_ca_v3, Dec 3) was never committed or recovered; the recovered v2 router doesn't fit its weights."
+  },
+  "f3da": {
+   "best": "route_f3da_gen590_1.0000_cov0.725.pt",
+   "layout": "random"
+  }
+ },
+ "versions": {
+  "waveguide_v2": {
+   "source": "recovered (waveguide_v2)",
+   "covers": [
+    "waveguide_v2",
+    "v1_xor"
+   ]
+  }
+ }
+}

@@ -1,0 +1,22 @@
+rd_nca 268d: grid 64, 192 medium steps/episode, disc radius 14.0, batch 8, lr 0.002, device mps; medium's own spot density 0.196
+start: success 0.000 inside 1.05 outside 0.195
+Step 1/1000 loss=1.7654 | held-out: success=0.000 inside=1.03 outside=0.192  2.61s/step
+Step 25/1000 loss=0.2180 | held-out: success=0.000 inside=0.00 outside=0.000  1.36s/step
+Step 50/1000 loss=0.0943 | held-out: success=0.156 inside=0.25 outside=0.000  1.38s/step
+Step 75/1000 loss=0.0970 | held-out: success=0.000 inside=0.29 outside=0.009  1.35s/step
+Step 100/1000 loss=0.0965 | held-out: success=0.391 inside=0.39 outside=0.001  1.34s/step
+Step 125/1000 loss=0.2918 | held-out: success=0.016 inside=0.05 outside=0.003  1.33s/step
+Step 150/1000 loss=0.1069 | held-out: success=0.000 inside=0.01 outside=0.000  1.33s/step
+Step 175/1000 loss=0.1095 | held-out: success=0.000 inside=0.01 outside=0.001  1.32s/step
+Step 200/1000 loss=0.4243 | held-out: success=0.000 inside=0.00 outside=0.000  1.32s/step
+Step 225/1000 loss=15.6915 | held-out: success=0.000 inside=5.10 outside=1.000  1.32s/step
+Step 250/1000 loss=6.7798 | held-out: success=0.000 inside=3.90 outside=0.772  1.32s/step
+Step 275/1000 loss=20.0479 | held-out: success=0.000 inside=5.10 outside=1.000  1.31s/step
+Step 300/1000 loss=20.2168 | held-out: success=0.000 inside=5.10 outside=1.000  1.32s/step
+Step 325/1000 loss=20.2039 | held-out: success=0.000 inside=5.10 outside=1.000  1.33s/step
+Step 350/1000 loss=20.2262 | held-out: success=0.000 inside=5.10 outside=1.000  1.33s/step
+Step 375/1000 loss=20.2185 | held-out: success=0.000 inside=5.10 outside=1.000  1.33s/step
+Step 400/1000 loss=20.2170 | held-out: success=0.000 inside=5.10 outside=1.000  1.33s/step
+Step 425/1000 loss=0.5715 | held-out: success=0.000 inside=0.00 outside=0.001  1.34s/step
+Step 450/1000 loss=20.2388 | held-out: success=0.000 inside=5.10 outside=1.000  1.34s/step
+Step 475/1000 loss=20.2164 | held-out: success=0.000 inside=5.10 outside=1.000  1.34s/step

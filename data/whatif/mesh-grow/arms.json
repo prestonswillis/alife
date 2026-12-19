@@ -1,0 +1,86 @@
+{
+  "grow": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "mesh-grow",
+    "arm": "grow",
+    "run": "1118",
+    "minutes": 4.0,
+    "job": "/Users/preston/Desktop/Research/data/jobs/7887c3d0.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/7887c3d0.log",
+    "overrides": {
+      "steps": 1500,
+      "grow": 1
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/grow_1118_gen525_0.8798.pt",
+    "best_cases": 0.8798012733459473,
+    "final_path": "/Users/preston/Desktop/Research/data/grow_1118_gen525_0.8798.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "hidden": 16,
+      "mlp": 128,
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "split_len": 2.0,
+      "max_faces": 512,
+      "grow": 1,
+      "eval_every": 25,
+      "heldout_n": 32,
+      "eval_ticks": 56,
+      "target_points": 2048
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.880 over the last 300 steps vs 0.869 before (needs +0.02)",
+      "step": 600,
+      "best": 0.8798012733459473
+    }
+  },
+  "fixed": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "mesh-grow",
+    "arm": "fixed",
+    "run": "82dc",
+    "minutes": 5.0,
+    "job": "/Users/preston/Desktop/Research/data/jobs/61fba711.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/61fba711.log",
+    "overrides": {
+      "steps": 1500,
+      "grow": 0
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/grow_82dc_gen550_0.8488.pt",
+    "best_cases": 0.8487921953201294,
+    "final_path": "/Users/preston/Desktop/Research/data/grow_82dc_gen550_0.8488.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "hidden": 16,
+      "mlp": 128,
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "split_len": 2.0,
+      "max_faces": 512,
+      "grow": 0,
+      "eval_every": 25,
+      "heldout_n": 32,
+      "eval_ticks": 56,
+      "target_points": 2048
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.849 over the last 300 steps vs 0.838 before (needs +0.02)",
+      "step": 575,
+      "best": 0.8487921953201294
+    }
+  }
+}

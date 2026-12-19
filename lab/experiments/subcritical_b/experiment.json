@@ -1,0 +1,36 @@
+{
+ "family": "Subcritical B channel",
+ "sim_family": "V3 variant — subcritical B channel",
+ "head": "Subcritical B",
+ "question": "Can B steer A without making a wave of its own?",
+ "answer": "No. Without its own wave, cases right fell from 50% to 2%.",
+ "answer_run": "7560",
+ "runs": {
+  "7560": {
+   "best": "route_7560_gen10_0.5000_cov0.296.pt",
+   "layout": "random"
+  }
+ },
+ "versions": {
+  "v14_subcritical": {
+   "source": "commit 4fd5545",
+   "covers": [
+    "v14_subcritical"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

@@ -7,6 +7,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from lab import host as lab
 from web_viewer import evals, preview, runconfig, runfacts
 from web_viewer.runnotes import ROOT, notes_path
 
@@ -14,23 +15,17 @@ JOBS = os.path.join(ROOT, "data", "jobs")
 AREAS = os.path.join(ROOT, "data", "areas")  # planned areas: one JSON per idea, written by the /whatif skill
 _cache: Dict[str, Any] = {"key": None, "graph": None}
 
-# Warm-start sources name the parent run in a few different ways across the project's history.
-_PARENT_RES = [
-    re.compile(r"route_([0-9a-f]{4})_gen"),
-    re.compile(r"cnn_(?:field|es)_([0-9a-f]{4})_gen"),
-    re.compile(r"cnn_([0-9a-f]{4})_gen"),  # the organism runs (2025–2026)
-    re.compile(r"\bresume ([0-9a-f]{4})\b"),
-    re.compile(r"^([0-9a-f]{4})_fixed"),
-]
+# A warm-start source names its parent run somewhere in it: a checkpoint file (<prefix>_<run>_gen...), or the bare
+# run id ("resume ab12", "ab12_fixed..."). The first 4-hex-digit token that is a known run is the parent.
+_RUN_TOKEN = re.compile(r"(?<![0-9a-z])([0-9a-f]{4})(?![0-9a-z])")
 
 
-def _parent(source: Optional[str]) -> Optional[str]:
-    s = os.path.basename(str(source or ""))
-    for rx in _PARENT_RES:
-        m = rx.search(s) or rx.search(str(source or ""))
-        if m:
-            return m.group(1)
-    return None
+def _parent(source: Optional[str], known) -> Optional[str]:
+    s = str(source or "")
+    run = lab.run_of(os.path.basename(s))
+    if run:
+        return run
+    return next((m.group(1) for m in _RUN_TOKEN.finditer(s) if m.group(1) in known), None)
 
 
 def _from_notes(run: str) -> Dict[str, Optional[str]]:
@@ -64,51 +59,18 @@ def _fresh(run: str) -> Optional[List[float]]:
     if not rows:
         return None
     # Prefer the eval of the run's best checkpoint (highest score in its name, then latest gen), as its notes do.
-    best_gen = None
-    ck = []
-    for p in glob.glob(os.path.join(ROOT, "data", f"route_{run}_gen*_*.pt")):
-        m = re.search(r"_gen(\d+)_([\d.]+)", os.path.basename(p))
-        if m:
-            ck.append((float(m.group(2)), int(m.group(1))))
-    if ck:
-        best_gen = max(ck)[1]
+    best = preview.best_checkpoint(run)
+    m = lab.CKPT_NAME.match(os.path.basename(best or ""))
+    best_gen = int(m.group(2)) if m else None
     return max(rows, key=lambda r: (r["gen"] == best_gen, r["gen"] or 0, r["n"] or 0))["cases"]
 
 
-_SKIP_KEYS = {"run", "warm start", "device", "held-out test", "steps", "gene code"}
-# Log-header tokens that are results, not settings.
-_RESULT_KEYS = {"acc", "bce", "cases", "cov", "bal", "balanced", "gate", "alpha", "lat", "lag", "route", "mse",
-                "silent", "score", "stage", "gap", "pool", "maxt", "lambda", "peak", "train_bal", "loss_value",
-                "gene_code", "start", "rb", "p", "s", "layouts", "on", "off"}
-_ALIASES = {"lr": "learning rate", "fn_weight": "fn weight", "train_cases": "train cases", "default_g": "default g",
-            "a_init_g": "a init g", "hidden": "hidden dim", "warmup": "warmup steps", "route": "route steps"}
-_HEAD_RX = re.compile(r"(?<![\w.])([a-z][a-z_]*)=(\[[^\]]*\]|[^\s,]+)")
-
-
 def _config(run: str, job: Dict[str, Any]) -> Dict[str, str]:
-    """Flat settings used to compare runs: the viewer's config table plus key=value tokens of the log header."""
-    cfg: Dict[str, str] = {}
+    """Flat settings used to compare runs: what the run's experiment reports, plus the job file's own fields."""
     try:
-        c = runconfig.run_config(run, job["_path"])
-        for sec in c.get("sections", []):
-            for k, v in sec.get("rows", []):
-                if k not in _SKIP_KEYS:
-                    cfg[k] = str(v)
+        cfg = runconfig.settings(run, job["_path"])
     except Exception:  # an old or unreadable run still gets a node, just compared on less
-        pass
-    log = job["_path"][:-5] + ".log"
-    if os.path.isfile(log):
-        with open(log, errors="replace") as f:
-            lines = [next(f, "") for _ in range(6)]
-        # Only the run's settings line, not "Start acc=…" / "Step 1 …" result lines.
-        head = " ".join(l for l in lines if "grid=" in l or "steps=" in l)
-        head = head.split(" Held-out")[0]
-        for k, v in _HEAD_RX.findall(head):
-            k = _ALIASES.get(k, k.replace("_", " "))
-            if k.replace(" ", "_") in _RESULT_KEYS or k in _RESULT_KEYS or k in ("steps", "device", "arch"):
-                continue
-            if k not in cfg:
-                cfg[k] = v
+        cfg = {}
     for k in ("kind", "logic", "layout", "map"):
         if job.get(k) and k not in cfg:
             cfg[k] = str(job[k])
@@ -169,14 +131,14 @@ def _label(d: List[Tuple[str, Optional[str], Optional[str]]], limit: int = 3) ->
     return lines
 
 
-def _fallback_family(job: Dict[str, Any]) -> str:
-    kind = job.get("kind")
-    if kind == "route" and job.get("layout") in ("random", "curriculum"):
-        return "V3 — learned CA switch on a resistive medium"
-    if kind == "route":
-        return "Wave routing / transistor (fixed layout)"
-    if kind:
-        return str(kind)
+def _fallback_family(run: str, job: Dict[str, Any]) -> str:
+    """The area of a run with no notes, area or parent to place it: its experiment's, else its job kind."""
+    eid = lab.owner_of_run(run)
+    fam = (lab.experiments().get(eid) or {}).get("family") if eid else None
+    if fam:
+        return str(fam)
+    if job.get("kind"):
+        return str(job["kind"])
     return "Early experiments"
 
 
@@ -211,7 +173,7 @@ def graph() -> Dict[str, Any]:
         except OSError:
             continue
         for f in names:
-            m = re.match(r"(?:route|cnn_field|cnn_es|cnn)_([0-9a-f]{4})_gen", f)
+            m = lab.CKPT_NAME.match(f)
             if m:
                 try:
                     t = os.path.getmtime(os.path.join(d, f))
@@ -227,7 +189,7 @@ def graph() -> Dict[str, Any]:
     for run, j in by_run.items():
         hist = j.get("hist") or []
         meta = _from_notes(run)
-        parent = _parent(j.get("source"))
+        parent = _parent(j.get("source"), by_run)
         nodes.append({
             "run": run,
             "path": j["_path"],
@@ -242,7 +204,7 @@ def graph() -> Dict[str, Any]:
             # a job the /whatif skill put in an area belongs to it; otherwise its notes say where it goes;
             # otherwise (resolved below) it stays in the area of the run it continues
             "family": (areas[j["area"]]["family"] if j.get("area") in areas else None) or meta["family"],
-            "_fallback": _fallback_family(j),
+            "_fallback": _fallback_family(run, j),
             "area": j.get("area") if j.get("area") in areas else None,
             "title": meta["title"] or (j.get("notes") or f"run {run}"),
             "name": meta["name"],
@@ -353,7 +315,24 @@ def live_graph() -> Dict[str, Any]:
         if any(n["activity"] == "evaluating" for n in runs):
             return "evaluating"
         return "done"
-    areas = [{**a, "state": state(a["family"])} for a in g["areas"]]
+    exps = lab_areas()
+    have = {a["family"] for a in exps}
+    areas = [{**a, "state": state(a["family"])} for a in exps + [a for a in g["areas"] if a["family"] not in have]]
     states = {f: state(f) for f in fams}
+    labkey = tuple((a["id"], a["question"], a["answer"], a["short"], tuple(a.get("tags") or ())) for a in exps)
     return {"nodes": nodes, "edges": g["edges"], "areas": areas, "states": states,
-            "stamp": f"{hash(_cache['key']) & 0xFFFFFFFF:x}-{hash(tuple(sorted(act.items()))) & 0xFFFF:x}"}
+            "stamp": f"{hash(_cache['key']) & 0xFFFFFFFF:x}-{hash(tuple(sorted(act.items()))) & 0xFFFF:x}"
+                     f"-{hash(labkey) & 0xFFFF:x}"}
+
+
+def lab_areas() -> List[Dict[str, Any]]:
+    """Each experiment in lab/experiments says what its area asks and found (its experiment.json)."""
+    from lab import host as lab
+    out = []
+    for eid, m in lab.experiments().items():
+        if m.get("family") and m.get("question"):
+            out.append({"id": f"lab:{eid}", "family": m["family"], "question": m["question"],
+                        "short": m.get("head") or m["question"], "answer": m.get("answer"),
+                        "answer_run": m.get("answer_run"), "tags": m.get("tags"), "experiment": eid,
+                        "branch_from": None, "created": 0})
+    return out

@@ -1,0 +1,9 @@
+{
+ "id": "bend-split",
+ "created": 1797573088.968695,
+ "question": "Does the growing mesh shape the cylinder better if it splits where its surface bends instead of where its edges stretch?",
+ "short": "Split where it bends",
+ "branch_from": "1118",
+ "answer": "Stopped early: splitting where the surface bends trailed splitting long edges; the length-split control reached 0.115.",
+ "answer_run": "5c30"
+}

@@ -1,0 +1,10 @@
+mesh_grow a809: growing from a prism, up to 512 triangles, split at 2.0, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps, cells set their bend (10 relax sweeps)
+Step 0/1500 loss=nan | held-out: score=0.334 success=0.000 fit=0.666 faces=512  2.73s/step
+Step 25/1500 loss=9.5564 | held-out: score=0.423 success=0.000 fit=0.577 faces=512  1.80s/step
+Step 50/1500 loss=9.8079 | held-out: score=0.422 success=0.000 fit=0.578 faces=512  1.85s/step
+Step 75/1500 loss=10.6653 | held-out: score=0.423 success=0.000 fit=0.577 faces=512  1.85s/step
+Step 100/1500 loss=10.3336 | held-out: score=0.422 success=0.000 fit=0.578 faces=512  1.83s/step
+Step 125/1500 loss=10.4161 | held-out: score=0.417 success=0.000 fit=0.583 faces=512  1.77s/step
+Step 150/1500 loss=10.1615 | held-out: score=0.411 success=0.000 fit=0.589 faces=512  1.74s/step
+Step 175/1500 loss=9.8085 | held-out: score=0.408 success=0.000 fit=0.592 faces=512  1.71s/step
+Step 200/1500 loss=9.9217 | held-out: score=0.415 success=0.000 fit=0.585 faces=512  1.69s/step

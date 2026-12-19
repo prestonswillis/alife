@@ -1,0 +1,124 @@
+"""Train the folding NCA.
+
+    python3 -m sheet_fold.train --run-id 1a2b --steps 1500 [--sense self] [--status data/jobs/<job>.json]
+
+Checkpoints: data/fold_<run>_gen<N>_<score>.pt (best training held-out score so far). With --status, writes the job
+file the viewer reads: hist rows [step, score, success, rmsd, seam, loss], score = mean of max(0, 1 - rmsd).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+
+import torch
+
+from .model import FoldNCA, chamfer_loss, cylinder, flat_sheet, measure, measure_scan, pair_loss, rollout, scan_target
+
+DEFAULTS = dict(steps=1500, batch=8, width=24, length=16, hidden=16, mlp=128, sense="neighbours", lr=2e-3,
+                ticks_min=40, ticks_max=64, noise=0.05, fire=0.5, max_move=0.6, eval_every=25, heldout_n=64,
+                eval_ticks=56, lattice="square", hold="none", target="cylinder",
+                scan_points=1536)
+
+
+def write_status(path, update):
+    if not path:
+        return
+    data = {}
+    if os.path.isfile(path):
+        try:
+            data = json.load(open(path))
+        except (OSError, ValueError):
+            data = {}
+    update = dict(update)
+    row = update.pop("hist_row", None)
+    data.update(update)
+    if row is not None:
+        data["hist"] = list(data.get("hist") or []) + [row]
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+@torch.no_grad()
+def evaluate(nca, cfg, x0, ticks, seed=0):
+    x, _ = rollout(nca, x0, ticks, torch.Generator().manual_seed(seed))
+    if cfg.get("target", "cylinder") != "cylinder":  # a scanned shape: rmsd is the fit error, success fit < 0.1
+        m = measure_scan(x, scan_target(cfg["target"], cfg["width"], cfg["length"], cfg.get("lattice", "square"),
+                                        n=int(cfg.get("scan_points", 1536))))
+    else:
+        m = measure(x, cfg["width"], cfg["length"], cfg.get("lattice", "square"))
+    return {"score": float((1 - m["rmsd"]).clamp(min=0).mean()), "success": float(m["success"].mean()),
+            "rmsd": float(m["rmsd"].mean()), "seam": float(m["seam"].mean())}
+
+
+def train(run_id: str, status: str = None, data: str = "data", **kw):
+    cfg = {**DEFAULTS, **kw}
+    torch.set_num_threads(max(1, (os.cpu_count() or 2) // 2))
+    seed = int(run_id, 16)
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed)
+    lat = cfg["lattice"]
+    nca = FoldNCA(cfg["hidden"], cfg["mlp"], cfg["sense"], cfg["fire"], cfg["max_move"], lattice=lat,
+                  hold=cfg["hold"])
+    opt = torch.optim.Adam(nca.parameters(), lr=cfg["lr"])
+    steps = int(cfg["steps"])
+    sched = torch.optim.lr_scheduler.MultiStepLR(opt, [int(steps * 0.6), int(steps * 0.85)], 0.3)
+    scan = cfg["target"] != "cylinder"
+    target = (scan_target(cfg["target"], cfg["width"], cfg["length"], lat, n=int(cfg["scan_points"])) if scan
+              else cylinder(cfg["width"], cfg["length"], lat))
+    loss_fn = chamfer_loss if scan else pair_loss
+    ho = flat_sheet(cfg["heldout_n"], cfg["width"], cfg["length"], cfg["noise"], torch.Generator().manual_seed(4242), lat)
+    os.makedirs(data, exist_ok=True)
+    write_status(status, {"status": "running", "gen": 0, "total": steps, "pid": os.getpid(), "settings": cfg})
+    print(f"sheet_fold {run_id}: {lat} sheet{' (edges held)' if cfg['hold'] != 'none' else ''}{', target ' + os.path.basename(cfg['target']) if scan else ''} {cfg['width']}x{cfg['length']}, sense {cfg['sense']}, hidden {cfg['hidden']}, "
+          f"mlp {cfg['mlp']}, batch {cfg['batch']}, ticks {cfg['ticks_min']}-{cfg['ticks_max']}, noise {cfg['noise']}, "
+          f"lr {cfg['lr']}, {steps} steps", flush=True)
+    best, best_path, t0 = -1.0, None, time.time()
+    for step in range(steps + 1):
+        loss = float("nan")
+        if step > 0:
+            x0 = flat_sheet(cfg["batch"], cfg["width"], cfg["length"], cfg["noise"], gen, lat)
+            ticks = int(torch.randint(cfg["ticks_min"], cfg["ticks_max"] + 1, (1,), generator=gen))
+            x, _ = rollout(nca, x0, ticks, gen)
+            lv = loss_fn(x, target)
+            opt.zero_grad()
+            lv.backward()
+            for p in nca.parameters():  # per-parameter gradient normalisation (Mordvintsev et al.)
+                if p.grad is not None:
+                    p.grad /= p.grad.norm() + 1e-8
+            opt.step()
+            sched.step()
+            loss = float(lv)
+        if step % cfg["eval_every"] == 0 or step == steps:
+            ev = evaluate(nca, cfg, ho, cfg["eval_ticks"])
+            print(f"Step {step}/{steps} loss={loss:.4f} | held-out: score={ev['score']:.3f} success={ev['success']:.3f} "
+                  f"rmsd={ev['rmsd']:.3f} seam={ev['seam']:.2f}  {(time.time() - t0) / max(1, step):.2f}s/step",
+                  flush=True)
+            if step > 0 and ev["score"] >= best:
+                best = ev["score"]
+                best_path = os.path.abspath(os.path.join(data, f"fold_{run_id}_gen{step}_{ev['score']:.4f}.pt"))
+                torch.save({"_sheet_fold": True, "state_dict": nca.state_dict(), "cfg": cfg, "step": step,
+                            "metrics": ev, "run": run_id}, best_path)
+            write_status(status, {"gen": step, "best": max(best, 0.0), "best_path": best_path,
+                                  "hist_row": [step, ev["score"], ev["success"], ev["rmsd"], ev["seam"], loss]})
+    write_status(status, {"status": "done", "gen": steps, "best": best, "best_path": best_path})
+    print(f"Best: score {best:.3f} saved {best_path}", flush=True)
+    return best_path
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--status")
+    ap.add_argument("--data", default="data")
+    for k, v in DEFAULTS.items():
+        ap.add_argument("--" + k.replace("_", "-"), type=type(v), default=v)
+    a = vars(ap.parse_args())
+    train(a.pop("run_id"), a.pop("status"), a.pop("data"), **a)
+
+
+if __name__ == "__main__":
+    main()

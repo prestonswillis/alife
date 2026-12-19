@@ -1,0 +1,9 @@
+{
+ "id": "bend-control",
+ "created": 1797574725.876508,
+ "question": "Does the growing mesh shape the cylinder better if each cell sets how sharply the surface folds at it, instead of moving itself?",
+ "short": "Cells set their bend",
+ "branch_from": "1118",
+ "answer": "Stopped early on request to go back to the regular run; not evaluated.",
+ "answer_run": "a809"
+}

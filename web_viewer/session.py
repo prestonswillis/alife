@@ -1,4 +1,7 @@
-"""Headless episode session for the web viewer — parity with ExcitableCASimulationManager."""
+"""The web viewer's session: which run is open, how it plays, the train panel, jobs and the Library.
+
+A run plays only through the experiment that owns it (lab/experiments, in its own process with its own code).
+Nothing here knows any experiment's model: a run no experiment owns shows an empty lattice and the reason."""
 from __future__ import annotations
 
 import glob
@@ -16,39 +19,22 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import torch
 
-from config import (
-    A_INIT_G,
-    CA_RESIDUAL_SCALE,
-    DEFAULT_G,
-    HIDDEN_DIM,
-    MLP_DIM,
-    PULSE_RADIUS,
-    ROUTE_STEPS,
-    TRAINING_STEPS,
-    VIEWER_WORLD_SIZE,
-    WARMUP_STEPS,
-)
-from excitable_ca.routing import (
-    LOGIC_TARGETS,
-    SINK_TARGET,
-    TASK,
-    WaveguideRouter,
-    checkpoint_id_of_file,
-    fixed_sink,
-    fixed_sites,
-    routing_blob_from_model,
-    routing_model_from_blob,
-    sample_layouts,
-)
-from web_viewer.render import compose_rgba
-from web_viewer import sims
+from lab import host as lab
 from web_viewer import train_panel as tp
+
+VIEWER_WORLD_SIZE = 64  # the empty lattice shown when no experiment plays the open run
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
 LIBRARY_DIR = os.path.join(DATA, "library")
 LIBRARY_INDEX = os.path.join(LIBRARY_DIR, "index.json")
 JOBS_DIR = os.path.join(DATA, "jobs")
+
+
+def checkpoint_id(path: Optional[str]) -> str:
+    """<run>-<gen> from a checkpoint's file name ("—" when it has none)."""
+    m = lab.CKPT_NAME.match(os.path.basename(path or ""))
+    return f"{m.group(1)}-{m.group(2)}" if m else "—"
 
 
 def pick_device() -> torch.device:
@@ -59,46 +45,46 @@ def pick_device() -> torch.device:
     return torch.device("cpu")
 
 
+
+# Which view each checkpoint opens on (the first it gets right), once found by playing them: keyed by the
+# checkpoint file and what draws it, so it is found again only when the replay code changes.
+_START_VIEWS = os.path.join(DATA, ".cache", "start_views.json")
+_start_mem: Optional[Dict[str, Any]] = None
+
+
+def _start_views() -> Dict[str, Any]:
+    global _start_mem
+    if _start_mem is None:
+        try:
+            _start_mem = json.load(open(_START_VIEWS))
+        except (OSError, ValueError):
+            _start_mem = {}
+    return _start_mem
+
+
+def _remember_start(key: str, view: Optional[Dict[str, Any]]) -> None:
+    if not view:
+        return
+    mem = _start_views()
+    mem[key] = view
+    try:
+        os.makedirs(os.path.dirname(_START_VIEWS), exist_ok=True)
+        tmp = _START_VIEWS + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(mem, f)
+        os.replace(tmp, _START_VIEWS)
+    except OSError:
+        pass
+
 class WebSession:
-    @property
-    def model(self) -> WaveguideRouter:
-        return self._model
-
-    @model.setter
-    def model(self, net: WaveguideRouter) -> None:
-        # A new model gets a fresh cache key; load_checkpoint() replaces it with the file's
-        # identity so revisiting a checkpoint reuses its configured states.
-        self._model = net
-        self._model_gen = getattr(self, "_model_gen", 0) + 1
-        self._model_key = ("gen", self._model_gen)
-        if not hasattr(self, "_cfg_cache"):
-            self._cfg_cache = {}
-
     def __init__(self, world_size: int = VIEWER_WORLD_SIZE, device: Optional[torch.device] = None):
         self.device = device or pick_device()
         self.world_size = int(world_size)
         self.ckpt_path: Optional[str] = None
         self.ckpt_id = "—"
-        self.model_label = "fresh waveguide router"
-        self.model = WaveguideRouter(
-            hidden_dim=HIDDEN_DIM,
-            mlp_dim=MLP_DIM,
-            warmup_steps=WARMUP_STEPS,
-            route_steps=ROUTE_STEPS,
-            pulse_radius=PULSE_RADIUS,
-            ca_residual_scale=CA_RESIDUAL_SCALE,
-            default_g=DEFAULT_G,
-            a_init_g=A_INIT_G,
-        ).to(self.device).eval()
-
+        self.model_label = "no run open"
         self.input_bits = [1, 0]
-        a, b, p = fixed_sites(self.world_size)
-        self.input_positions = [a, b]
-        self.port_position = p
-        self.sink_position = fixed_sink(self.world_size)
         self.tick = 0
-        self.episode_peak_y = 0.0
-        self.episode_peak_s = 0.0
 
         # Overlay flags (same defaults as GLUT Renderer)
         self.views = {
@@ -119,119 +105,29 @@ class WebSession:
         self._last_rgba_w = 0
         self._last_rgba_h = 0
 
-        # A checkpoint the live code can't run is driven through its generation's backend (web_viewer.sims).
-        self.hosted: Optional[sims.Sim] = None
-        self.hosted_error: Optional[str] = None
-        self._targets = (0.0, 0.0)
-        self._targets_bits: Optional[Tuple[int, int]] = None
-        self._win_key = None
-        self.state = self._new_state()
-        self.baseline = self._clone(self.state)
-        self._baseline_tick = 0
-
-    @staticmethod
-    def _clone(state: Dict[str, torch.Tensor]) -> Dict[str, torch.Tensor]:
-        return {k: v.detach().clone() for k, v in state.items()}
-
-    def _ports(self) -> torch.Tensor:
-        return torch.tensor(
-            [[self.port_position, self.sink_position]], dtype=torch.long, device=self.device
-        )
-
-    def _layout_key(self):
-        return (
-            getattr(self, "_model_key", None), self.world_size,
-            tuple(tuple(int(v) for v in p) for p in self.input_positions),
-            tuple(int(v) for v in self.port_position), tuple(int(v) for v in self.sink_position),
-        )
-
-    def _new_state(self) -> Dict[str, torch.Tensor]:
-        """State after the configuration warmup. The warmup depends only on the model and
-        the port layout (not the A/B bits), so it's computed once per (model, layout) and cloned."""
-        key = self._layout_key()
-        cached = self._cfg_cache.get(key)
-        if cached is None:
-            inputs = torch.tensor([self.input_positions], dtype=torch.long, device=self.device)
-            cached = self.model.init_state(
-                1, self.world_size, device=self.device,
-                port_positions=self._ports(), input_positions=inputs,
-            )
-            if len(self._cfg_cache) >= 32:  # ~10 MB of GPU tensors at 64²
-                self._cfg_cache.pop(next(iter(self._cfg_cache)))
-            self._cfg_cache[key] = cached
-        return self._clone(cached)
-
-    def _port_windows(self) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Flat indices of the 3x3 torus windows around P and S (built once per layout)."""
-        key = (self.world_size, tuple(self.port_position), tuple(self.sink_position), str(self.device))
-        if self._win_key != key:
-            H = self.world_size
-            idx = []
-            for (y, x) in (self.port_position, self.sink_position):
-                idx.append([((y + dy) % H) * H + ((x + dx) % H) for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
-            self._win_idx = torch.tensor(idx, dtype=torch.long, device=self.device)  # (2, 9)
-            self._win_key = key
-        return self._win_idx
-
-    def _tick_stats(self) -> Tuple[float, float, float, float]:
-        """(P peak, S peak, A max, B max) for the current state with ONE GPU->CPU transfer."""
-        u = self.state["u"][0]
-        a_field = u[0].reshape(-1)
-        win = a_field[self._port_windows()].amax(dim=1)          # (2,)
-        stats = torch.cat([win, u[0].amax().reshape(1), u[1].amax().reshape(1)])
-        p, s, a, b = stats.float().cpu().tolist()
-        return p, s, a, b
-
-    def _current_targets(self) -> Tuple[float, float]:
-        bits = (int(self.input_bits[0]), int(self.input_bits[1]))
-        if self._targets_bits != bits:
-            self._targets = (self.target_p(), self.target_s())
-            self._targets_bits = bits
-        return self._targets
-
-    def _catch_up_baseline(self) -> None:
-        """The pulse-free baseline is only needed for the H overlay; it is stepped lazily.
-        Rebuild it to the current tick when it has fallen behind."""
-        if self._baseline_tick == self.tick:
-            return
-        if self._baseline_tick > self.tick:
-            self.baseline = self._new_state()
-            self._baseline_tick = 0
-        with torch.no_grad():
-            while self._baseline_tick < self.tick:
-                self.baseline = self.model.step_state(self.baseline, pulse=None)
-                self._baseline_tick += 1
+        # A run an experiment owns plays in that experiment's process (lab/host.py RemoteSim).
+        self.hosted: Optional[Any] = None
+        self.hosted_error: Optional[str] = "No run is open."
+        self._lab_panel: Tuple[Any, Any] = (None, None)  # an experiment's training panel, by file mtimes
 
     def set_view(self, name: str, enabled: Optional[bool] = None) -> Dict[str, bool]:
         if name not in self.views:
-            raise KeyError(name)
+            declared = {d["key"]: d for d in (self.hosted.info.get("layer_defs") or [])} if self.hosted is not None else {}
+            if name not in declared:  # a layer the loaded experiment declares is a view too
+                raise KeyError(name)
+            self.views[name] = bool(declared[name].get("on", False))
         self.views[name] = (not self.views[name]) if enabled is None else bool(enabled)
         return dict(self.views)
 
     # ---- layouts / inputs / episode ----
 
     def use_fixed_layout(self) -> None:
-        if self.hosted is not None:
-            if "fixed" in self.hosted.info["layouts"]:
-                self.hosted.reset(layout="fixed")
-            return
-        a, b, p = fixed_sites(self.world_size)
-        self.input_positions = [a, b]
-        self.port_position = p
-        self.sink_position = fixed_sink(self.world_size)
+        if self.hosted is not None and "fixed" in self.hosted.info["layouts"]:
+            self.hosted.reset(layout="fixed")
 
     def use_random_layout(self) -> None:
-        if self.hosted is not None:
-            if "random" in self.hosted.info["layouts"]:
-                self.hosted.reset(layout="random")
-            return
-        pos, port = sample_layouts(1, self.world_size, route_steps=self.model.route_steps)
-        self.input_positions = [
-            tuple(int(v) for v in pos[0, 0]),
-            tuple(int(v) for v in pos[0, 1]),
-        ]
-        self.port_position = tuple(int(v) for v in port[0, 0])
-        self.sink_position = tuple(int(v) for v in port[0, 1])
+        if self.hosted is not None and "random" in self.hosted.info["layouts"]:
+            self.hosted.reset(layout="random")
 
     def set_inputs(self, bit_a: int, bit_b: int) -> None:
         self.input_bits = [1 if bit_a else 0, 1 if bit_b else 0]
@@ -244,93 +140,21 @@ class WebSession:
         self.set_inputs(bits[0], bits[1])
 
     def begin_episode(self) -> None:
-        if self.hosted is not None or self.hosted_error:
-            if self.hosted is not None:
-                self.hosted.reset()
-            self.tick = 0
-            self.trace = []
-            return
-        self.state = self._new_state()
-        self.baseline = self._clone(self.state)
-        self._baseline_tick = 0
+        if self.hosted is not None:
+            self.hosted.reset()
         self.tick = 0
-        self.episode_peak_y = 0.0
-        self.episode_peak_s = 0.0
         self.trace = []
-
-    def _record_trace(self, stats: Optional[Tuple[float, float, float, float]] = None) -> None:
-        p, s, a, b = stats if stats is not None else self._tick_stats()
-        tgt_p, tgt_s = self._current_targets()
-        self.trace.append({
-            "tick": float(self.tick),
-            "err": max(abs(self.episode_peak_y - tgt_p), abs(self.episode_peak_s - tgt_s)),
-            "P": p,
-            "S": s,
-            "A": a,
-            "B": b,
-            "tgt_P": tgt_p,
-            "tgt_S": tgt_s,
-        })
-        if len(self.trace) > 200:
-            del self.trace[0]
-
-    def _port_peak(self, where: Tuple[int, int]) -> float:
-        y, x = where
-        H = self.world_size
-        field = self.state["u"][0, 0]
-        peak = 0.0
-        for dy in (-1, 0, 1):
-            for dx in (-1, 0, 1):
-                peak = max(peak, float(field[(y + dy) % H, (x + dx) % H]))
-        return peak
-
-    def mod_delta(self) -> torch.Tensor:
-        self._catch_up_baseline()
-        return self.state["mod"][0, 0] - self.baseline["mod"][0, 0]
-
-    def target_p(self) -> float:
-        a, b = (torch.tensor(float(v)) for v in self.input_bits)
-        return float(LOGIC_TARGETS[TASK](a, b))
-
-    def target_s(self) -> float:
-        a, b = (torch.tensor(float(v)) for v in self.input_bits)
-        return float(SINK_TARGET(a, b))
 
     def step(self, n: int = 1) -> None:
         if self.paused:
             return
         n = max(1, int(n))
-        if self.hosted is not None or self.hosted_error:
-            if self.hosted is not None:
-                for _ in range(n):
-                    self.hosted.step(1)
-                    _, meta = self.hosted.frame({"waves": False, "port_glow": False})
-                    self.tick = self.hosted.tick
-                    self._hosted_trace(meta)
-            return
-        pos = torch.tensor([self.input_positions], dtype=torch.long, device=self.device)
-        bits = torch.tensor(
-            [[float(self.input_bits[0]), float(self.input_bits[1])]],
-            dtype=torch.float32, device=self.device,
-        )
-        pulse = None
-        if float(bits.sum()) > 0.0:
-            pulse = self.model.encode_inputs(bits, pos, self.world_size, self.device)
-        track_baseline = bool(self.views.get("modulation"))
-        if track_baseline:
-            self._catch_up_baseline()
-        with torch.no_grad():
+        if self.hosted is not None:
             for _ in range(n):
-                self.state = self.model.step_state(self.state, pulse=pulse)
-                if track_baseline:
-                    self.baseline = self.model.step_state(self.baseline, pulse=None)
-                    self._baseline_tick += 1
-                self.tick += 1
-                stats = self._tick_stats()
-                self.episode_peak_y = max(self.episode_peak_y, stats[0])
-                self.episode_peak_s = max(self.episode_peak_s, stats[1])
-                self._record_trace(stats)
-
+                self.hosted.step(1)
+                _, meta = self.hosted.frame(dict(self.views))  # the step already drew it with these layers
+                self.tick = self.hosted.tick
+                self._hosted_trace(meta)
     # ---- train panel / all-runs (GLUT right column) ----
 
     def show_run(self, run_id: str) -> Dict[str, Any]:
@@ -366,12 +190,23 @@ class WebSession:
                 self.view_job_path = path
         if path and os.path.isfile(path):
             panel = tp.enrich_panel(tp.panel_from_job(path))
+            eid = lab.owner_of_run(str(panel.get("run") or ""))
+            if eid and lab.has(eid, "train_panel"):  # the experiment reads its own training progress
+                log = path[:-5] + ".log"
+                key = (eid, path, tuple(os.path.getmtime(f) if os.path.isfile(f) else 0 for f in (path, log)))
+                if self._lab_panel[0] != key:
+                    try:
+                        got = lab.call(eid, "train_panel", version=lab.version_of(eid, str(panel.get("run"))),
+                                       status=path, log=log if os.path.isfile(log) else None)
+                    except Exception as e:
+                        got = {"error": str(e)[:200]}
+                    self._lab_panel = (key, got)
+                panel["lab"] = self._lab_panel[1]
         else:
             panel = tp.enrich_panel({
                 "run": "—", "status": "idle", "gen": 0, "total": 0,
-                "best": 0.0, "deps": 0.0, "rmsd": 0.0, "pmin": 0.0, "pmax": 0.0,
-                "hist": [], "quad": [], "notes": "Click TRAIN or NEW JOB to start waveguide routing",
-                "kind": "route", "logic": TASK, "path": None, "alive": False,
+                "best": 0.0, "hist": [], "notes": "Click TRAIN or NEW JOB to start a run",
+                "kind": None, "logic": None, "path": None, "alive": False,
             })
         if self.watching and self.watched_run and str(panel.get("run")) == str(self.watched_run):
             panel["watching"] = True
@@ -387,7 +222,9 @@ class WebSession:
     # ---- checkpoints / library ----
 
     def list_checkpoints(self, limit: int = 60) -> List[Dict[str, Any]]:
-        paths = sorted(glob.glob(os.path.join(DATA, "route_*.pt")), key=os.path.getmtime, reverse=True)
+        """The newest checkpoints in data/ that an experiment plays."""
+        paths = sorted((p for p in glob.glob(os.path.join(DATA, "*_gen*.pt")) if lab.owner(p)),
+                       key=os.path.getmtime, reverse=True)
         return [
             {"path": p, "name": os.path.basename(p), "mtime": os.path.getmtime(p)}
             for p in paths[:limit]
@@ -401,38 +238,73 @@ class WebSession:
                 path = alt
             else:
                 raise FileNotFoundError(path)
-        backend, _family = sims.detect(path, torch.load(path, map_location="cpu", weights_only=False))
-        if backend != "current":
+        if lab.owner(path):  # an experiment in lab/experiments: its own code, in its own process
             return self._load_hosted(path)
+        return self._no_code(path)
+
+    def _drop_hosted(self) -> None:
+        if self.hosted is not None and hasattr(self.hosted, "close"):
+            self.hosted.close()  # frees it in its experiment's process
         self.hosted = None
         self.hosted_error = None
-        blob = torch.load(path, map_location=self.device, weights_only=False)
-        self.model = routing_model_from_blob(blob, device=self.device)
-        try:
-            self._model_key = ("ckpt", path, os.stat(path).st_mtime_ns)
-        except OSError:
-            pass
-        self.ckpt_path = path
-        self.ckpt_id = checkpoint_id_of_file(path)
-        self.model_label = os.path.basename(path)
-        self.begin_episode()
+
+    def _no_code(self, path: str) -> str:
+        """A checkpoint no experiment owns and today's code can't load: say so instead of guessing."""
+        self._drop_hosted()
+        self.hosted_error = "No surviving code replays this run: no experiment in lab/experiments owns it."
+        self._set_loaded(path)
         return path
 
-    def _load_hosted(self, path: str) -> str:
-        """Open a past generation's checkpoint through its own backend (frozen code + physics)."""
-        try:
-            sim = sims.open_sim(path, self.device)
-        except sims.NoSimulator as e:
-            sim, self.hosted_error = None, str(e)
-        self.hosted = sim
-        if sim is not None:
-            self.hosted_error = None
+    def _set_loaded(self, path: str) -> None:
         self.ckpt_path = path
-        self.ckpt_id = checkpoint_id_of_file(path) if os.path.basename(path).startswith("route_") else \
-            re.sub(r"^(cnn_field|cnn_es)_([0-9a-f]{4})_gen(\d+).*", r"\2-\3", os.path.basename(path))
+        self.ckpt_id = checkpoint_id(path)
         self.model_label = os.path.basename(path)
         self.tick = 0
         self.trace = []
+
+    @staticmethod
+    def _start_key(path: str) -> str:
+        eid = lab.owner(path)
+        return f"{os.path.basename(path)}:{int(os.path.getmtime(path))}:{lab.render_stamp(eid, lab.run_of(path))}"
+
+    @staticmethod
+    def _thumbnail_verdicts(path: str) -> Optional[List[Any]]:
+        """This checkpoint's verdict on each of its experiment's views, from its thumbnail (already played there,
+        with the same code), or None when it has no thumbnail yet."""
+        from web_viewer import preview
+        hit = preview._disk_get(path)
+        if not hit or not hit.get("ok") or os.path.basename(path) != hit.get("ckpt"):
+            return None
+        return [c.get("correct") for c in hit.get("cases", [])]
+
+    @staticmethod
+    def _right_view(views: List[Dict[str, Any]], verdicts: Optional[List[Any]]) -> Optional[Dict[str, Any]]:
+        """Start on the first view this checkpoint gets right (not always the one case it misses)."""
+        for v, ok in zip(views, verdicts or []):
+            if ok:
+                return v
+        return None
+
+    def _load_hosted(self, path: str) -> str:
+        """Open a run an experiment owns, in that experiment's process (its frozen code + physics)."""
+        if self.hosted is not None and hasattr(self.hosted, "close"):
+            self.hosted.close()
+        try:
+            known = self._thumbnail_verdicts(path)
+            remembered = _start_views().get(self._start_key(path)) if known is None else None
+            sim = lab.open_sim(path, choose=lambda views: self._right_view(views, known) or remembered)
+            if known is None and remembered is None:  # first time: find a right view by playing them, then remember it
+                _remember_start(self._start_key(path), sim.open_on_a_right_view())
+        except lab.WorkerError as e:
+            msg = str(e)
+            sim, self.hosted_error = None, msg.split("RuntimeError: ", 1)[1] if "RuntimeError: " in msg else msg
+        self.hosted = sim
+        if sim is not None:
+            self.hosted_error = None
+            for d in sim.info.get("layer_defs") or []:  # a layer the experiment starts switched on
+                if "on" in d:
+                    self.views.setdefault(d["key"], bool(d["on"]))
+        self._set_loaded(path)
         return path
 
     def _hosted_bits_case(self, a: int, b: int) -> None:
@@ -443,44 +315,27 @@ class WebSession:
                 sim.reset(c.id)
                 return
 
+    def control(self, cid: str, value: Any = None) -> None:
+        """A control the loaded experiment declares (info["controls"]): the experiment decides what it does."""
+        if self.hosted is None or not hasattr(self.hosted, "control"):
+            raise ValueError("this run has no controls")
+        before = self.tick
+        self.hosted.control(cid, value)
+        self.tick = self.hosted.tick
+        if self.tick != before or not cid.startswith("view:"):  # a view control (camera) keeps the episode going
+            self.trace = []
+
     def set_case(self, case_id: str) -> None:
         if self.hosted is not None:
             self.hosted.reset(case_id)
-            self.tick = 0
-            self.trace = []
-            return
-        if len(case_id) == 2 and case_id.isdigit():
-            self.set_inputs(int(case_id[0]), int(case_id[1]))
-        self.begin_episode()
+        self.tick = 0
+        self.trace = []
 
     def load_latest(self) -> Optional[str]:
         ckpts = self.list_checkpoints(1)
         if not ckpts:
             return None
         return self.load_checkpoint(ckpts[0]["path"])
-
-    def load_random_weights(self, seed: Optional[int] = None) -> Dict[str, Any]:
-        seed = int(seed if seed is not None else torch.randint(0, 10**6, (1,)).item())
-        net = WaveguideRouter(
-            hidden_dim=HIDDEN_DIM, mlp_dim=MLP_DIM,
-            warmup_steps=WARMUP_STEPS, route_steps=ROUTE_STEPS,
-            pulse_radius=PULSE_RADIUS, ca_residual_scale=CA_RESIDUAL_SCALE,
-            default_g=DEFAULT_G, a_init_g=A_INIT_G,
-        ).to(self.device)
-        gen = torch.Generator().manual_seed(seed)
-        scale = 10.0 ** (-1.3 + 0.8 * float(torch.rand(1, generator=gen)))
-        with torch.no_grad():
-            for p in net.parameters():
-                if p.requires_grad:
-                    p.copy_(torch.randn(p.shape, generator=gen, dtype=p.dtype, device=p.device) * scale)
-        self.model = net.eval()
-        self.hosted = None
-        self.hosted_error = None
-        self.ckpt_path = None
-        self.ckpt_id = f"rand-{seed:06d}"
-        self.model_label = f"random WaveguideRouter (seed {seed:06d})"
-        self.begin_episode()
-        return {"seed": seed, "scale": scale}
 
     def _library(self) -> List[Dict[str, Any]]:
         if not os.path.isfile(LIBRARY_INDEX):
@@ -503,11 +358,13 @@ class WebSession:
     def save_to_library(self, name: Optional[str] = None) -> Dict[str, Any]:
         os.makedirs(LIBRARY_DIR, exist_ok=True)
         entry_id = uuid.uuid4().hex[:8]
-        dest = os.path.abspath(os.path.join(LIBRARY_DIR, f"{entry_id}.pt"))
-        if self.ckpt_path and os.path.isfile(self.ckpt_path):
-            shutil.copy2(self.ckpt_path, dest)
-        else:
-            torch.save(routing_blob_from_model(self.model), dest)
+        if not (self.ckpt_path and os.path.isfile(self.ckpt_path)):
+            raise FileNotFoundError("no checkpoint is open to save")
+        # <the checkpoint's own name>_bookmark_<id>.pt: still names its run, so the run's experiment opens it
+        stem = os.path.basename(self.ckpt_path)[:-3]
+        named = f"{stem}_bookmark_{entry_id}.pt"
+        dest = os.path.abspath(os.path.join(LIBRARY_DIR, named if lab.run_of(named) else f"{entry_id}.pt"))
+        shutil.copy2(self.ckpt_path, dest)
         entries = self._library()
         base = (name or self.model_label or "model").strip() or "model"
         taken = {e.get("name") for e in entries}
@@ -526,7 +383,7 @@ class WebSession:
             "id": entry_id,
             "name": base,
             "file": dest,
-            "checkpoint_id": checkpoint_id_of_file(dest),
+            "checkpoint_id": checkpoint_id(self.ckpt_path),
             "session": session,
         }
         entries.insert(0, entry)
@@ -614,8 +471,7 @@ class WebSession:
                 continue
             if not isinstance(d, dict):
                 continue
-            kind = d.get("kind")
-            if kind not in (None, "route"):
+            if not tp.listed(d, alive=tp._pid_alive(d.get("pid"), path)):
                 continue
             if d.get("run") is None and d.get("gen") is None and d.get("status") is None:
                 continue
@@ -634,7 +490,7 @@ class WebSession:
                 "stage": d.get("stage"),
                 "train_loss": d.get("train_loss"),
                 "pid": d.get("pid"),
-                "alive": self._pid_alive(d.get("pid")),
+                "alive": tp._pid_alive(d.get("pid"), path),
                 "source": d.get("source"),
                 "hist": hist,
             }))
@@ -682,11 +538,10 @@ class WebSession:
         self.watched_run = None
 
     def sync_watch_checkpoint(self) -> Optional[str]:
-        """If watching, load newest matching route_{run}_*.pt when it advances."""
+        """If watching, load the run's newest checkpoint when a new one is saved (any experiment's naming)."""
         if not self.watching or not self.watched_run:
             return None
-        pattern = os.path.join(DATA, f"route_{self.watched_run}_gen*.pt")
-        paths = sorted(glob.glob(pattern), key=os.path.getmtime, reverse=True)
+        paths = sorted(lab.checkpoints(self.watched_run), key=os.path.getmtime, reverse=True)
         if not paths:
             return None
         newest = paths[0]
@@ -700,8 +555,8 @@ class WebSession:
         """The layout to keep training a checkpoint's run on: the run's own layout. A curriculum run that had
         already reached its random stage continues on random layouts (restarting it would go back to the
         single fixed layout and undo what it learned). None when the run's layout isn't known."""
-        m = re.match(r"(?:route|cnn_field|cnn_es|cnn)_([0-9a-f]{4})_gen", os.path.basename(seed or ""))
-        if not m:
+        run = lab.run_of(seed or "")
+        if not run:
             return None
         best = None
         for p in glob.glob(os.path.join(JOBS_DIR, "*.json")):
@@ -709,7 +564,7 @@ class WebSession:
                 j = json.load(open(p))
             except (OSError, ValueError):
                 continue
-            if j.get("run") == m.group(1) and (best is None or (j.get("gen") or 0) > (best[0].get("gen") or 0)):
+            if j.get("run") == run and (best is None or (j.get("gen") or 0) > (best[0].get("gen") or 0)):
                 best = (j, p)
         if not best:
             return None
@@ -730,13 +585,13 @@ class WebSession:
         self,
         *,
         layout: Optional[str] = None,
-        steps: int = TRAINING_STEPS,
+        steps: Optional[int] = None,
         seed_path: Optional[str] = None,
         warm_start: bool = True,
     ) -> Dict[str, Any]:
-        """Spawn a headless train job (does not stop other jobs)."""
-        import signal  # noqa: F401 — kept for stop_job symmetry
-
+        """Start a headless training job (other jobs keep running). Continuing a run trains it with its own
+        experiment's code version; a new run trains with the experiment that takes new runs, its working code
+        frozen as a new version first, so the run replays with exactly the code that trained it."""
         os.makedirs(JOBS_DIR, exist_ok=True)
         job_id = uuid.uuid4().hex[:8]
         status_path = os.path.join(JOBS_DIR, f"{job_id}.json")
@@ -746,35 +601,35 @@ class WebSession:
             seed = self.ckpt_path
         if seed and not os.path.isfile(seed):
             seed = None
+        eid = lab.owner(seed) if seed else None
+        if eid:  # continuing an experiment's run: only that experiment's own code trains it
+            version = lab.version_of(eid, lab.run_of(seed))
+        else:
+            eid = lab.new_runs_experiment()
+            if not eid:
+                raise RuntimeError('no experiment takes new runs (none has "new_runs": true in experiment.json)')
+            seed = None  # a checkpoint no experiment owns can't be continued with any code we know
+            sys.path.insert(0, os.path.join(ROOT, "lab"))
+            import freeze  # lab/freeze.py
+            version = freeze.freeze_src(eid)
         if not layout:  # keep training on the layout the source run was trained on
-            layout = self.source_layout(seed) or "curriculum"
-        source_label = os.path.basename(seed) if seed else "fresh waveguide router"
+            layout = self.source_layout(seed) or None
+        opts = {"model": seed, "layout": layout}
+        if steps:
+            opts["steps"] = int(steps)
+        c = lab.train_command(eid, opts, version=version)
+        cmd, env, cwd = c["argv"], c["env"], c["cwd"]
         with open(status_path, "w", encoding="utf-8") as f:
             json.dump({
-                "run": "…",
-                "status": "starting",
-                "gen": 0,
-                "total": int(steps),
-                "best": 0.0,
-                "hist": [],
-                "kind": "route",
-                "source": source_label,
-                "logic": TASK,
-                "notes": f"web viewer spawn layout={layout}",
+                "run": "…", "status": "starting", "gen": 0, "total": int(steps or 0), "best": 0.0, "hist": [],
+                "kind": "route", "source": os.path.basename(seed) if seed else f"fresh ({eid})",
+                "notes": f"web viewer spawn layout={layout or 'default'}",
+                "experiment": eid, "version": version,
             }, f)
-        cmd = [
-            sys.executable, "-u", os.path.join(ROOT, "main.py"),
-            "--train",
-            "--layout", layout,
-            "--steps", str(int(steps)),
-        ]
-        if seed and os.path.isfile(seed):
-            cmd.extend(["--model", seed])
-        env = os.environ.copy()
         env["CARGO_JOB_STATUS"] = status_path
         with open(log_path, "w", encoding="utf-8") as logf:
             proc = subprocess.Popen(
-                cmd, cwd=ROOT, env=env,
+                cmd, cwd=cwd, env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=logf, stderr=subprocess.STDOUT,
                 start_new_session=True, close_fds=True,
@@ -807,6 +662,16 @@ class WebSession:
         if not target_pid:
             raise ValueError("no pid")
         target_pid = int(target_pid)
+        if not tp._pid_alive(target_pid, status_path):
+            # already gone (or its pid now belongs to another process): never signal that one
+            if status_path and os.path.isfile(status_path):
+                with open(status_path, encoding="utf-8") as f:
+                    d = json.load(f)
+                if d.get("status") in ("starting", "running"):
+                    d["status"] = "stopped"
+                    with open(status_path, "w", encoding="utf-8") as f:
+                        json.dump(d, f)
+            return {"ok": True, "pid": target_pid, "already_stopped": True}
         try:
             os.killpg(os.getpgid(target_pid), signal.SIGTERM)
         except OSError:
@@ -838,50 +703,35 @@ class WebSession:
         return self.paused
 
     def list_run_gens(self, run: str, limit: int = 80) -> List[Dict[str, Any]]:
-        paths = [p for pat in (f"route_{run}_gen*.pt", f"cnn_field_{run}_gen*.pt", f"cnn_es_{run}_gen*.pt")
-                 for p in glob.glob(os.path.join(DATA, pat))]
-        paths = sorted(paths, key=os.path.getmtime, reverse=True)
+        paths = sorted(lab.checkpoints(run), key=os.path.getmtime, reverse=True)
         out = []
         for p in paths[:limit]:
-            m = re.search(r"_gen(\d+)_", os.path.basename(p))
+            m = lab.CKPT_NAME.match(os.path.basename(p))
             out.append({
                 "path": p,
                 "name": os.path.basename(p),
-                "gen": int(m.group(1)) if m else None,
+                "gen": int(m.group(2)) if m else None,
+                "score": float(m.group(3)) if m and m.group(3) not in (None, "", "-", ".") else None,  # its file name's score
                 "mtime": os.path.getmtime(p),
             })
         return out
 
     # ---- frame payload ----
 
-    def sim_tensors(self) -> Dict[str, Any]:
-        return {
-            "u": self.state["u"][0, 0].detach().float().cpu(),
-            "u_b": self.state["u"][0, 1].detach().float().cpu(),
-            "g": self.state["g"][0, 0].detach().float().cpu(),
-            "theta": self.state["theta"][0, 0].detach().float().cpu(),
-            "mod_delta": (
-                self.mod_delta().detach().float().cpu() if self.views.get("modulation")
-                else torch.zeros_like(self.state["u"][0, 0], dtype=torch.float32, device="cpu")
-            ),
-            "port_position": self.port_position,
-            "sink_position": self.sink_position,
-            "input_positions": self.input_positions,
-            "input_bits": self.input_bits,
-            # Resistive-medium constants for the C overlay (u' = inflow / (inflow + 1 + leak*theta)).
-            "leak_gain": float(getattr(getattr(self.model, "media", None), "leak_gain", 1.0)),
-            "g_max": float(getattr(self.model, "g_max", 1.0)),
-            "theta_min": float(getattr(self.model, "theta_min", 0.0)),
-        }
-
     def _hosted_trace(self, meta: Dict[str, Any]) -> None:
+        if isinstance(meta.get("series"), dict):  # the experiment says what to record each tick
+            self.trace.append({"tick": float(meta["tick"]), **{k: (None if v is None else float(v))
+                                                               for k, v in meta["series"].items()}})
+            if len(self.trace) > 200:
+                del self.trace[0]
+            return
         ro = list(meta.get("readouts", {}).items())
         p = ro[0][1] if ro else {"now": 0.0, "peak": 0.0, "target": 0.0}
         q = ro[1][1] if len(ro) > 1 else {"now": 0.0, "peak": 0.0, "target": 0.0}
         self.trace.append({"tick": float(meta["tick"]), "err": float(meta.get("err") or 0.0),
-                           "P": float(p["now"]), "S": float(q["now"]),
+                           "P": float(p["now"] or 0), "S": float(q["now"] or 0),
                            "A": float(meta.get("inputs", {}).get("A", 0.0)), "B": float(meta.get("inputs", {}).get("B", 0.0)),
-                           "tgt_P": float(p["target"]), "tgt_S": float(q["target"])})
+                           "tgt_P": float(p["target"] or 0), "tgt_S": float(q["target"] or 0)})
         if len(self.trace) > 200:
             del self.trace[0]
 
@@ -922,9 +772,10 @@ class WebSession:
             "warmup_steps": int(info.get("warmup") or 0), "grid": int(info.get("grid") or 64), "paused": self.paused,
             "bits": {"a": int(float(ins.get("A", 0)) > 0), "b": int(float(ins.get("B", 0)) > 0)},
             "ports": ports,
-            "peaks": {"P": float(p["peak"]), "S": float(q["peak"]), "P_now": float(p["now"]), "S_now": float(q["now"]),
+            "peaks": {"P": float(p["peak"] or 0), "S": float(q["peak"] or 0), "P_now": float(p["now"] or 0),
+                      "S_now": float(q["now"] or 0),
                       "A_max": float(meta.get("inputs", {}).get("A", 0.0)), "B_max": float(meta.get("inputs", {}).get("B", 0.0))},
-            "targets": {"P": float(p["target"]), "S": float(q["target"])},
+            "targets": {"P": float(p["target"] or 0), "S": float(q["target"] or 0)},  # an organism has none
             "active": {m["id"]: bool(m["on"]) for m in markers if m["role"] == "output"},
             "err": meta.get("err"), "threshold": thr if thr is not None else 0.5,
             "ckpt": os.path.basename(self.ckpt_path) if self.ckpt_path else None, "ckpt_path": self.ckpt_path,
@@ -943,6 +794,11 @@ class WebSession:
                 "layout": meta.get("layout"), "fidelity": info.get("fidelity", "exact"),
                 "fidelity_note": info.get("fidelity_note", ""), "error": self.hosted_error,
                 "outputs": [k for k, _ in ro],
+                # declared by the experiment (lab/experiments): its controls, episode charts, this tick's values
+                "controls": info.get("controls"), "episode_charts": info.get("episode_charts"),
+                "layer_defs": info.get("layer_defs"),
+                "drag": info.get("drag"),  # "turn": dragging the sim turns its camera (control view:turn)
+                "series": meta.get("series"), "score": meta.get("score"),
             },
         }
 
@@ -956,98 +812,7 @@ class WebSession:
                 self.sync_watch_checkpoint()
             except Exception:
                 pass
-        if self.hosted is not None or self.hosted_error:
-            return self._hosted_frame(light)
-
-        sim = self.sim_tensors()
-        rgba, arrows, notes = compose_rgba(
-            sim,
-            waves=self.views["waves"],
-            port_glow=self.views["port_glow"],
-            threshold=self.views["threshold"],
-            modulation=self.views["modulation"],
-            conducts=self.views["conducts"],
-        )
-        # Stash raw RGBA for /api/lattice and /api/tick — never base64 in JSON.
-        rgba_u8 = np.ascontiguousarray(rgba, dtype=np.uint8)
-        self._last_rgba = rgba_u8.tobytes()
-        self._last_rgba_w = int(rgba_u8.shape[1])
-        self._last_rgba_h = int(rgba_u8.shape[0])
-
-        thr = float(self.model.event_threshold)
-        u_cpu = sim["u"]
-        H = self.world_size
-        def _peak_cpu(where):
-            y, x = where
-            return max(float(u_cpu[(y + dy) % H, (x + dx) % H]) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
-        peak_p = _peak_cpu(self.port_position)
-        peak_s = _peak_cpu(self.sink_position)
-        target, target_s = self._current_targets()
-        err = max(abs(self.episode_peak_y - target), abs(self.episode_peak_s - target_s))
-
-        panel = None
-        training = False
-        if not light:
-            try:
-                panel = self.train_panel()
-                if self.watching and panel.get("run") not in (None, "—", "…"):
-                    self.watched_run = str(panel["run"])
-            except Exception:
-                panel = None
-            training = bool(tp.live_jobs())
-
-        out = {
-            "tick": self.tick,
-            "route_steps": int(self.model.route_steps),
-            "warmup_steps": int(self.model.warmup_steps),
-            "grid": self.world_size,
-            "paused": self.paused,
-            "bits": {"a": self.input_bits[0], "b": self.input_bits[1]},
-            "ports": {
-                "A": list(self.input_positions[0]),
-                "B": list(self.input_positions[1]),
-                "P": list(self.port_position),
-                "S": list(self.sink_position),
-            },
-            "peaks": {
-                "P": self.episode_peak_y,
-                "S": self.episode_peak_s,
-                "P_now": peak_p,
-                "S_now": peak_s,
-                "A_max": float(sim["u"].max()),
-                "B_max": float(sim["u_b"].max()),
-            },
-            "targets": {"P": target, "S": target_s},
-            "active": {
-                "P": self.episode_peak_y >= thr,
-                "S": self.episode_peak_s >= thr,
-            },
-            "err": err,
-            "threshold": thr,
-            "ckpt": os.path.basename(self.ckpt_path) if self.ckpt_path else None,
-            "ckpt_path": self.ckpt_path,
-            "ckpt_id": self.ckpt_id,
-            "model_label": self.model_label,
-            "arch": self.model.spec().get("arch") if not light else None,
-            "views": dict(self.views),
-            "notes": notes if not light else {},
-            # C's vector field is a fixed sparse grid (<= 16x16), cheap enough to send every tick.
-            "arrows": [{"y": y, "x": x, "vx": round(vx, 3), "vy": round(vy, 3)} for y, x, vx, vy in arrows],
-            "arrow_stride": int(notes.get("C_stride", 1)) if arrows else 1,
-            "image_w": self._last_rgba_w,
-            "image_h": self._last_rgba_h,
-            "watching": self.watching,
-            "watched_run": self.watched_run,
-            "library_open": self.library_open,
-            "training": training,
-            "panel": panel,
-            "trace": [] if light else self.trace,
-            "logic": TASK,
-            "device": str(self.device),
-            "time": time.time(),
-            "light": light,
-        }
-        return out
+        return self._hosted_frame(light)
 
     def lattice_bytes(self) -> Tuple[bytes, int, int]:
         """Raw RGBA bytes for the last composed frame (calls frame() if needed)."""
@@ -1055,12 +820,14 @@ class WebSession:
             self.frame(light=True)
         return self._last_rgba, self._last_rgba_w, self._last_rgba_h
 
-    def tick_packet(self, n: int = 1, *, light: bool = True) -> bytes:
+    def tick_packet(self, n: int = 1, *, light: bool = True, past_end: bool = False) -> bytes:
         """One round-trip play payload: header + JSON meta + raw RGBA.
 
         Layout (big-endian):
           u32 width | u32 height | u32 meta_len | meta_utf8 | rgba_u8[w*h*4]
         """
+        if self.hosted is not None:
+            self.hosted.past_end = bool(past_end)
         self.step(n)
         meta = self.frame(light=light)
         meta_b = json.dumps(meta, separators=(",", ":")).encode("utf-8")

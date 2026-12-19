@@ -1,4 +1,0 @@
-Dec 2025 organism with an 18-input CNN (72x72 world)
-frozen from commit b5a98af 2025-12-10 updates
-files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

@@ -1,4 +1,0 @@
-V3 variant: shared B channel (v17)
-frozen from commit b7e85e5 2026-12-08 Shared medium v17: B's run-time potential flows on A's learned field in its own channel
-files: excitable_ca/__init__.py, excitable_ca/media.py, excitable_ca/model.py, excitable_ca/routing.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

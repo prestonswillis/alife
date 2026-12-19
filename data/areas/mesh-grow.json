@@ -1,0 +1,9 @@
+{
+ "id": "mesh-grow",
+ "created": 1797559799.793417,
+ "question": "Does a closed mesh that grows from a small prism, by splitting its stretched edges, shape itself into a cylinder better than one with all its triangles from the start?",
+ "short": "A mesh that grows",
+ "branch_from": "6077",
+ "answer": "A prism that grows by splitting its stretched edges learned to become a cylinder (0.12 radii off, near the 0.086 best for its size), closer than a fixed mesh (0.15), but both stalled before the test, so it's a hint, not a finding.",
+ "answer_run": "1118"
+}

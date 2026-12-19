@@ -1,0 +1,23 @@
+rebuilt 2026-12-17: wt-bf721a8e plus the NoMedium ablation edit 3d5d trained with (media.py NoMedium, routing.py medium "none" readout), re-applied from the session history; that code was reverted after 3d5d
+working tree at whatif launch, 2026-12-17 13:08
+
+Only the files the entry points import:
+
+sha256            file
+a2aab1e9a650e387  config.py
+3a712d6dfeb15c77  excitable_ca/__init__.py
+4677cdd9c419d0a9  excitable_ca/media.py
+0789e5b22fc66256  excitable_ca/model.py
+8de593405e647c40  excitable_ca/ncpu_ca.py
+3d124a3ad73860b9  excitable_ca/plain_ca.py
+b071d5b60b4b9ee4  excitable_ca/routing.py
+eccd1ca2e4f9d2b6  gpu_handler.py
+2081e9fd4da0e79f  input_handler.py
+df73d69e824ed8db  logger.py
+c3c7245b224e9c23  main.py
+ae9ff89e0ead1f6b  scripts/eval_fresh.py
+249e4754e2f0bb74  scripts/eval_generalize.py
+2569105d3236b3c4  scripts/eval_robustness.py
+
+entry points: main.py, excitable_ca/routing.py, scripts/eval_fresh.py, scripts/eval_generalize.py, scripts/eval_robustness.py
+left out (nothing above imports them): scripts/diag_viewer_vs_train.py, scripts/e789_viewer_loop.py, scripts/ga_viewer_loop.py, scripts/run_notes/digest.py, scripts/run_notes/prose.py, scripts/run_notes/write_notes.py, scripts/smoke_continuous_field.py, scripts/smoke_es_hyperneat.py, scripts/smoke_warm_start.py, scripts/sync_ga_canvas.py, scripts/sync_rl_canvas.py, scripts/whatif.py

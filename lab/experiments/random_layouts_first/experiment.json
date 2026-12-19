@@ -1,0 +1,40 @@
+{
+ "family": "V3 — random layouts, first tries on the excitable medium",
+ "sim_family": "V2 — wave transistor (v12)",
+ "head": "Moving the switch",
+ "question": "Does a switch trained on one layout work on new ones?",
+ "answer": "No. A reached the output on 9% of new layouts, then the medium went dark.",
+ "answer_run": "8125",
+ "runs": {
+  "7138": {
+   "best": "route_7138_gen30_0.7969_cov0.627.pt",
+   "layout": "random"
+  },
+  "8125": {
+   "best": "route_8125_gen1_0.6172_cov0.681.pt",
+   "layout": "random"
+  }
+ },
+ "versions": {
+  "v13_switch": {
+   "source": "commit 38d24db",
+   "covers": [
+    "v13_switch"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

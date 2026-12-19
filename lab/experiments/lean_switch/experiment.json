@@ -1,0 +1,72 @@
+{
+ "family": "V3 lean — no run-time θ, no CA decay (v15)",
+ "sim_family": "V3 — learned CA switch on a resistive medium",
+ "head": "Lean switch",
+ "question": "Does the switch need its run-time threshold and cell decay?",
+ "answer": "Barely: 96.7% of new layouts without them, 99.5% with.",
+ "answer_run": "0be9",
+ "runs": {
+  "0be9": {
+   "best": "route_0be9_gen100_0.9922_cov0.296.pt",
+   "layout": "random"
+  },
+  "d626": {
+   "best": "route_d626_gen1480_0.9609_cov0.290.pt",
+   "layout": "random"
+  },
+  "9522": {
+   "layout": "random",
+   "version": "wt-bf721a8e"
+  },
+  "63ef": {
+   "layout": "random",
+   "version": "wt-bf721a8e"
+  },
+  "398c": {
+   "layout": "random",
+   "version": "wt-bf721a8e"
+  },
+  "c74e": {
+   "layout": "random",
+   "version": "wt-bf721a8e"
+  },
+  "3d5d": {
+   "layout": "random",
+   "version": "nomedium-3d5d"
+  }
+ },
+ "versions": {
+  "v15_lean": {
+   "source": "commit 7d7801f",
+   "covers": [
+    "v15_lean"
+   ]
+  },
+  "wt-bf721a8e": {
+   "source": "working tree, 2026-12-17 (whatif arms trained before launches recorded their code)",
+   "covers": [
+    "wt-bf721a8e"
+   ]
+  },
+  "nomedium-3d5d": {
+   "source": "wt-bf721a8e + the reverted NoMedium edit (superseded ablation arm 3d5d)",
+   "covers": [
+    "nomedium-3d5d"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

@@ -1,0 +1,44 @@
+rd_nca 1c49: grid 64, 192 medium steps/episode, disc radius 14.0, batch 8, lr 0.001, device mps; medium's own spot density 0.196
+start: success 0.000 inside 1.05 outside 0.195
+Step 1/1000 loss=1.4312 | held-out: success=0.000 inside=1.04 outside=0.194  2.63s/step
+Step 25/1000 loss=0.3200 | held-out: success=0.000 inside=0.01 outside=0.001  1.38s/step
+Step 50/1000 loss=0.3318 | held-out: success=0.000 inside=0.04 outside=0.000  1.36s/step
+Step 75/1000 loss=0.2018 | held-out: success=0.031 inside=0.04 outside=0.000  1.38s/step
+Step 100/1000 loss=0.1628 | held-out: success=0.047 inside=0.07 outside=0.002  1.39s/step
+Step 125/1000 loss=0.1512 | held-out: success=0.078 inside=0.15 outside=0.000  1.40s/step
+Step 150/1000 loss=0.0507 | held-out: success=0.062 inside=0.09 outside=0.000  1.40s/step
+Step 175/1000 loss=0.0459 | held-out: success=0.062 inside=0.10 outside=0.000  1.39s/step
+Step 200/1000 loss=0.0468 | held-out: success=0.031 inside=0.06 outside=0.000  1.40s/step
+Step 225/1000 loss=0.1149 | held-out: success=0.047 inside=0.07 outside=0.000  1.41s/step
+Step 250/1000 loss=0.0404 | held-out: success=0.047 inside=0.06 outside=0.000  1.41s/step
+Step 275/1000 loss=0.0439 | held-out: success=0.047 inside=0.07 outside=0.000  1.42s/step
+Step 300/1000 loss=0.1357 | held-out: success=0.047 inside=0.04 outside=0.000  1.42s/step
+Step 325/1000 loss=0.0513 | held-out: success=0.047 inside=0.07 outside=0.000  1.43s/step
+Step 350/1000 loss=0.0567 | held-out: success=0.047 inside=0.06 outside=0.000  1.44s/step
+Step 375/1000 loss=0.0562 | held-out: success=0.031 inside=0.07 outside=0.000  1.44s/step
+Step 400/1000 loss=0.0467 | held-out: success=0.047 inside=0.05 outside=0.000  1.44s/step
+Step 425/1000 loss=0.0629 | held-out: success=0.047 inside=0.06 outside=0.000  1.45s/step
+Step 450/1000 loss=0.0509 | held-out: success=0.031 inside=0.04 outside=0.000  1.45s/step
+Step 475/1000 loss=0.0575 | held-out: success=0.047 inside=0.06 outside=0.000  1.45s/step
+Step 500/1000 loss=0.0642 | held-out: success=0.000 inside=0.02 outside=0.000  1.45s/step
+Step 525/1000 loss=0.0289 | held-out: success=0.047 inside=0.04 outside=0.000  1.45s/step
+Step 550/1000 loss=0.0403 | held-out: success=0.031 inside=0.04 outside=0.000  1.45s/step
+Step 575/1000 loss=0.0362 | held-out: success=0.031 inside=0.04 outside=0.000  1.45s/step
+Step 600/1000 loss=0.0558 | held-out: success=0.031 inside=0.03 outside=0.000  1.45s/step
+Step 625/1000 loss=0.0322 | held-out: success=0.016 inside=0.02 outside=0.000  1.46s/step
+Step 650/1000 loss=0.0253 | held-out: success=0.031 inside=0.03 outside=0.000  1.46s/step
+Step 675/1000 loss=0.0193 | held-out: success=0.016 inside=0.02 outside=0.000  1.46s/step
+Step 700/1000 loss=0.0214 | held-out: success=0.000 inside=0.01 outside=0.000  1.46s/step
+Step 725/1000 loss=0.0183 | held-out: success=0.016 inside=0.02 outside=0.000  1.46s/step
+Step 750/1000 loss=0.0551 | held-out: success=0.031 inside=0.02 outside=0.000  1.46s/step
+Step 775/1000 loss=0.0137 | held-out: success=0.031 inside=0.03 outside=0.000  1.46s/step
+Step 800/1000 loss=0.1048 | held-out: success=0.016 inside=0.02 outside=0.000  1.46s/step
+Step 825/1000 loss=0.0435 | held-out: success=0.000 inside=0.02 outside=0.000  1.46s/step
+Step 850/1000 loss=0.0255 | held-out: success=0.016 inside=0.02 outside=0.000  1.46s/step
+Step 875/1000 loss=0.0173 | held-out: success=0.016 inside=0.02 outside=0.000  1.46s/step
+Step 900/1000 loss=0.0179 | held-out: success=0.016 inside=0.02 outside=0.000  1.46s/step
+Step 925/1000 loss=0.0287 | held-out: success=0.000 inside=0.02 outside=0.000  1.46s/step
+Step 950/1000 loss=0.0282 | held-out: success=0.000 inside=0.02 outside=0.000  1.46s/step
+Step 975/1000 loss=0.0123 | held-out: success=0.000 inside=0.01 outside=0.000  1.46s/step
+Step 1000/1000 loss=0.0242 | held-out: success=0.000 inside=0.02 outside=0.000  1.46s/step
+Best: success 0.078 saved /Users/preston/Desktop/Research/data/rdnca_1c49_gen125_0.0781.pt

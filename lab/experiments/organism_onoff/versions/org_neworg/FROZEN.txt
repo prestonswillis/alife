@@ -1,0 +1,15 @@
+frozen from commit 8bac980 2026-05-30 new org
+
+Only the files the entry points import:
+
+sha256            file
+3da3f7f63f873eb3  Grapher.py
+66758a73c38c3c62  config.py
+eccd1ca2e4f9d2b6  gpu_handler.py
+62536c79ee2012c5  input_handler.py
+df73d69e824ed8db  logger.py
+fd38a3dbb2f20694  main.py
+ca7d0fbba59ff309  oriented_conv.py
+
+entry points: main.py
+left out (nothing above imports them): Optimized/Grapher.py, Optimized/config.py, Optimized/gpu_handler.py, Optimized/input_handler.py, Optimized/logger.py, Optimized/main.py, Optimized/test_energy_sharing.py, Optimized/visualize_cnn.py, test_energy_sharing.py, test_main.py, visualize_cnn.py

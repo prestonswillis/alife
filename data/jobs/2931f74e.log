@@ -1,0 +1,20 @@
+mesh_grow b107: growing from a prism, target 00249_35.obj, up to 2048 triangles, split at 1.0, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps, scored surface to surface, edge penalty 0.05, area penalty 0.1, 24 splits a tick, inherited body map, shrink-path teacher x1
+Step 0/1500 loss=nan | held-out: score=0.347 success=0.000 fit=0.653 faces=37  1.37s/step
+Step 25/1500 loss=2.7840 | held-out: score=0.893 success=0.281 fit=0.107 faces=2048  2.13s/step
+Step 50/1500 loss=2.3821 | held-out: score=0.905 success=0.812 fit=0.095 faces=2048  2.22s/step
+Step 75/1500 loss=2.4131 | held-out: score=0.912 success=1.000 fit=0.088 faces=2048  2.27s/step
+Step 100/1500 loss=1.6805 | held-out: score=0.918 success=1.000 fit=0.082 faces=2048  2.29s/step
+Step 125/1500 loss=1.6647 | held-out: score=0.920 success=1.000 fit=0.080 faces=2048  2.32s/step
+Step 150/1500 loss=1.5282 | held-out: score=0.926 success=1.000 fit=0.074 faces=2048  2.32s/step
+Step 175/1500 loss=1.6193 | held-out: score=0.923 success=1.000 fit=0.077 faces=2048  2.32s/step
+Step 200/1500 loss=1.5881 | held-out: score=0.928 success=1.000 fit=0.072 faces=2048  2.32s/step
+Step 225/1500 loss=1.2362 | held-out: score=0.932 success=1.000 fit=0.068 faces=2048  2.32s/step
+Step 250/1500 loss=1.2497 | held-out: score=0.931 success=1.000 fit=0.069 faces=2048  2.33s/step
+Step 275/1500 loss=1.1979 | held-out: score=0.931 success=1.000 fit=0.069 faces=2048  2.35s/step
+Step 300/1500 loss=1.1892 | held-out: score=0.934 success=1.000 fit=0.066 faces=2048  2.37s/step
+Step 325/1500 loss=1.2521 | held-out: score=0.934 success=1.000 fit=0.066 faces=2048  2.41s/step
+Step 350/1500 loss=1.0384 | held-out: score=0.937 success=1.000 fit=0.063 faces=2048  2.42s/step
+Step 375/1500 loss=1.2073 | held-out: score=0.934 success=1.000 fit=0.066 faces=2048  2.45s/step
+Step 400/1500 loss=1.0628 | held-out: score=0.939 success=1.000 fit=0.061 faces=2048  2.46s/step
+Step 425/1500 loss=1.0794 | held-out: score=0.928 success=1.000 fit=0.072 faces=2048  2.45s/step
+Step 450/1500 loss=0.8691 | held-out: score=0.944 success=1.000 fit=0.056 faces=2048  2.45s/step

@@ -1,0 +1,43 @@
+{
+ "family": "V3 leaky CA (v16)",
+ "sim_family": "V3 — learned CA switch on a resistive medium",
+ "head": "Leaky-integrator switch",
+ "question": "Does a leaky integrator in each cell make the switch stable over the long term?",
+ "answer": "Not shown: 98.4% of new layouts (no decay: 96.7%), but its score swung 0.83–1.00. Longer runs untested.",
+ "answer_run": "515b",
+ "runs": {
+  "3ea3": {
+   "best": "route_3ea3_gen60_0.2812_cov0.056.pt",
+   "layout": "random"
+  },
+  "515b": {
+   "best": "route_515b_gen540_1.0000_cov0.242.pt",
+   "layout": "random"
+  },
+  "c4ca": {
+   "best": "route_c4ca_gen120_0.3594_cov0.055.pt"
+  }
+ },
+ "versions": {
+  "v16": {
+   "source": "commit 7a39838",
+   "covers": [
+    "v16"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

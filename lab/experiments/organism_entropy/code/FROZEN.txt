@@ -1,0 +1,26 @@
+frozen from commit 2a9d967 2026-06-04 init
+
+Only the files the entry points import:
+
+sha256            file
+3da3f7f63f873eb3  Grapher.py
+8026596983d453de  cnn.py
+63908783fbf97d35  config.py
+017dde10e106b0cc  entropy.py
+e87cb1ba14e29ed1  environment.py
+e88fd46ad944f23a  evolution.py
+eccd1ca2e4f9d2b6  gpu_handler.py
+75ee0783769895a1  input_handler.py
+df73d69e824ed8db  logger.py
+23d5407d22892721  main.py
+7fef8930c0e4e4dd  model_io.py
+1fcd8aeaf695bba0  organism.py
+ca7d0fbba59ff309  oriented_conv.py
+7e37dd6bb4a0ec7c  physics.py
+d5934ce6fe07e2eb  renderer.py
+2166d103852f7b07  runtime.py
+31ddaf15f82354e2  seeding.py
+996d5cf2ac287115  simulation.py
+
+entry points: main.py
+left out (nothing above imports them): test_main.py, visualize_cnn.py

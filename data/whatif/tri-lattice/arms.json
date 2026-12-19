@@ -1,0 +1,152 @@
+{
+  "triangular-2": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "tri-lattice",
+    "arm": "triangular-2",
+    "run": "5870",
+    "minutes": 5.5,
+    "job": "/Users/preston/Desktop/Research/data/jobs/2e15afde.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/2e15afde.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "triangular"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_5870_gen675_0.8798.pt",
+    "best_cases": 0.8797687888145447,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_5870_gen675_0.8798.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "triangular"
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.880 over the last 300 steps vs 0.868 before (needs +0.02)",
+      "step": 725,
+      "best": 0.8797687888145447
+    }
+  },
+  "triangular-1": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "tri-lattice",
+    "arm": "triangular-1",
+    "run": "6077",
+    "minutes": 10.7,
+    "job": "/Users/preston/Desktop/Research/data/jobs/b3fbc383.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/b3fbc383.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "triangular"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_6077_gen1475_0.9420.pt",
+    "best_cases": 0.9420113563537598,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_6077_gen1475_0.9420.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "triangular"
+    }
+  },
+  "square-1": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "tri-lattice",
+    "arm": "square-1",
+    "run": "f15c",
+    "minutes": 12.6,
+    "job": "/Users/preston/Desktop/Research/data/jobs/a368599f.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/a368599f.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "square"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_f15c_gen1475_0.9699.pt",
+    "best_cases": 0.9698973894119263,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_f15c_gen1475_0.9699.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "square"
+    }
+  },
+  "square-2": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "tri-lattice",
+    "arm": "square-2",
+    "run": "caf5",
+    "minutes": 12.7,
+    "job": "/Users/preston/Desktop/Research/data/jobs/bdc65a02.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/bdc65a02.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "square"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_caf5_gen1475_0.9751.pt",
+    "best_cases": 0.9750620126724243,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_caf5_gen1475_0.9751.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "square"
+    }
+  }
+}

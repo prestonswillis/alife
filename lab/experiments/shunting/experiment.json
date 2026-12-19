@@ -1,0 +1,54 @@
+{
+ "family": "Center–surround switch (v20 / v21)",
+ "head": "Center–surround switch",
+ "question": "Can brain-style wiring replace the layout network?",
+ "answer": "Only on one layout; under 20% on new ones.",
+ "answer_run": "88c9",
+ "sim_family": "V3 — learned CA switch on a resistive medium",
+ "runs": {
+  "88c9": {
+   "best": "route_88c9_gen100_0.2891_cov0.062.pt",
+   "layout": "random",
+   "version": "v21_grossberg"
+  },
+  "cfcb": {
+   "best": "route_cfcb_gen50_1.0000_cov0.197.pt",
+   "layout": "random",
+   "version": "v3_0",
+   "fidelity": "approximate",
+   "fidelity_note": "its shunt (0.25 × neighbours' activity, Dec 10) was never committed; this replays it without the shunt, on V3.0 (the code its parent 7fae trained with)"
+  },
+  "d9b6": {
+   "best": "route_d9b6_gen80_0.3672_cov0.076.pt",
+   "version": "v21_grossberg"
+  }
+ },
+ "versions": {
+  "v21_grossberg": {
+   "source": "commit 7a7e1fc",
+   "covers": [
+    "v21_grossberg"
+   ]
+  },
+  "v3_0": {
+   "source": "commit cd33dcb",
+   "covers": [
+    "v3_0"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

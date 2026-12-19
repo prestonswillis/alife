@@ -1,0 +1,50 @@
+{
+ "family": "Organism — cells see from their heading",
+ "sim_family": "Organism",
+ "head": "Cell heading",
+ "question": "Does giving each cell a facing direction help it hold a shape?",
+ "answer": "Yes: about 100 cells held, instead of a 15-cell plus.",
+ "answer_run": "894b",
+ "tags": [
+  "direct weights",
+  "4 headings",
+  "3 hidden channels",
+  "own sharing rate",
+  "insulating",
+  "sees terrain",
+  "score: size"
+ ],
+ "runs": {
+  "88ab": {
+   "best": "cnn_88ab_gen2_58464.000000.pt",
+   "version": "org_bettersim"
+  },
+  "894b": {
+   "best": "cnn_894b_gen9_9033.000000.pt",
+   "version": "org_membrane"
+  }
+ },
+ "versions": {
+  "org_membrane": {
+   "source": "commit 77e3a54, folder Optimized",
+   "covers": [
+    "org_membrane"
+   ]
+  },
+  "org_bettersim": {
+   "source": "commit d81772b, folder Optimized",
+   "covers": [
+    "org_bettersim"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder (this code clears data/cnn_*.pt when it starts)"
+ }
+}

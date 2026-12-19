@@ -1,4 +1,0 @@
-excitable packet multiplexer (pre-V1)
-frozen from commit e65e91f 2026-12-02 Excitable 5t-refractory medium and gradient-steered causal packet multiplexer
-files: config.py, excitable.py, excitable_mux.py, excitable_task.py, excitable_train.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

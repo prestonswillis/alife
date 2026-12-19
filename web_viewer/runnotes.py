@@ -30,8 +30,7 @@ def _generated(run: str, job_path: Optional[str]) -> str:
     if panel:
         lines += [
             f"**Status** {panel.get('status', '—')} · step {panel.get('gen', '—')}/{panel.get('total', '—')}"
-            + (f" · best held-out cases {float(panel['best']):.3f}" if panel.get("best") is not None else "")
-            + (f" · coverage {float(panel['deps']):.3f}" if panel.get("deps") else ""),
+            + (f" · best score {float(panel['best']):.3f}" if panel.get("best") is not None else ""),
             "",
         ]
         if panel.get("notes"):

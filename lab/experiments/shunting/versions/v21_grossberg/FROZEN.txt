@@ -1,0 +1,19 @@
+frozen from commit 7a7e1fc 2026-12-13 Add Grossberg OCOS shared-channel medium (config g/θ, no run CA).
+
+Only the files the entry points import:
+
+sha256            file
+d755fa6aa31e7b88  config.py
+7a0244cd5d7600df  excitable_ca/__init__.py
+20044b4bb743bc1c  excitable_ca/media.py
+4b352fe2f5514883  excitable_ca/model.py
+fa889c3aa05ab4ca  excitable_ca/routing.py
+eccd1ca2e4f9d2b6  gpu_handler.py
+2081e9fd4da0e79f  input_handler.py
+df73d69e824ed8db  logger.py
+24616b530e9bd24c  main.py
+a7b995b8b8da27d7  scripts/eval_fresh.py
+249e4754e2f0bb74  scripts/eval_generalize.py
+
+entry points: main.py, excitable_ca/routing.py, scripts/eval_fresh.py, scripts/eval_generalize.py
+left out (nothing above imports them): experiments/Optimized/Grapher.py, experiments/Optimized/config.py, experiments/Optimized/gpu_handler.py, experiments/Optimized/input_handler.py, experiments/Optimized/logger.py, experiments/Optimized/main.py, experiments/Optimized/test_energy_sharing.py, experiments/Optimized/visualize_cnn.py, experiments/substrate/option_a/__init__.py, experiments/substrate/option_a/controls.py, experiments/substrate/option_a/main.py, experiments/substrate/option_a/metrics.py, experiments/substrate/option_a/reward.py, experiments/substrate/option_a/substrate.py, experiments/substrate/option_a/sweep.py, experiments/substrate/option_a/visualize.py, experiments/substrate/option_b/__init__.py, experiments/substrate/option_b/computation.py, experiments/substrate/option_b/controls.py, experiments/substrate/option_b/inspect_generations.py, experiments/substrate/option_b/main.py, experiments/substrate/option_b/metrics.py, experiments/substrate/option_b/optimizer.py, experiments/substrate/option_b/reward.py, experiments/substrate/option_b/substrate.py, experiments/substrate/option_b/sweep.py, experiments/substrate/option_b/thesis_eval.py, experiments/substrate/option_b/visualize.py, experiments/substrate/thesis_experiment/__init__.py, experiments/substrate/thesis_experiment/arms.py, experiments/substrate/thesis_experiment/controls.py, experiments/substrate/thesis_experiment/evolve_coupling.py, experiments/substrate/thesis_experiment/main.py, experiments/substrate/thesis_experiment/manifold.py, experiments/substrate/thesis_experiment/material.py, experiments/substrate/thesis_experiment/metrics.py, experiments/substrate/thesis_experiment/ness.py, experiments/substrate/thesis_experiment/plot_kappa_evolution.py, experiments/substrate/thesis_experiment/reward.py, experiments/substrate/thesis_experiment/runner.py, experiments/substrate/thesis_experiment/substrate.py, experiments/substrate/thesis_experiment/verdict.py, experiments/substrate/thesis_experiment/visualize.py, paper/brief/make_figures.py, paper/brief/make_layouts_figure.py, paper/brief/make_run_figure.py, pureples/__init__.py, pureples/es_hyperneat/__init__.py, pureples/es_hyperneat/es_hyperneat.py, pureples/hyperneat/__init__.py, pureples/hyperneat/hyperneat.py, pureples/shared/__init__.py, pureples/shared/create_cppn.py, pureples/shared/gym_runner.py, pureples/shared/substrate.py, pureples/shared/test_cppn.py, pureples/shared/visualize.py, scripts/diag_viewer_vs_train.py, scripts/e789_viewer_loop.py, scripts/eval_margin.py, scripts/eval_noise.py, scripts/ga_viewer_loop.py, scripts/smoke_continuous_field.py, scripts/smoke_es_hyperneat.py, scripts/smoke_warm_start.py, scripts/sync_ga_canvas.py, scripts/sync_rl_canvas.py, test_excitable.py, tools/visualize-cppn.py, tools/visualize_cnn.py

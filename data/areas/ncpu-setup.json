@@ -1,0 +1,7 @@
+{
+ "id": "ncpu-setup",
+ "created": 1797533682.838488,
+ "question": "Does a CA with no medium cope with new layouts if it first gets time to see where everything is?",
+ "short": "Setup without a medium",
+ "branch_from": "81f0"
+}

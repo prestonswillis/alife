@@ -1,0 +1,9 @@
+{
+ "id": "tri-lattice",
+ "created": 1797552375.066298,
+ "question": "Does a sheet of triangles gather into a cylinder as reliably as a sheet of squares, and tear less on the way?",
+ "short": "Triangle lattice",
+ "branch_from": "ca89",
+ "answer": "A sheet of triangles gathered into a cylinder about as often as squares (98% vs 99.8%), but it tore more on the way and couldn't hold the shape afterwards, where squares did.",
+ "answer_run": "6077"
+}

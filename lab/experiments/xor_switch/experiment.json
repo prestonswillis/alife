@@ -1,0 +1,35 @@
+{
+ "family": "Three-input XOR switch",
+ "sim_family": "V3 variant — three-input XOR",
+ "head": "XOR switch",
+ "question": "Can the switch follow two controls combined by XOR?",
+ "answer": "Half: the output learned it, the sink never did (37.5% of cases).",
+ "answer_run": "45af",
+ "runs": {
+  "45af": {
+   "best": "route_45af_gen500_0.3750_cov0.078.pt"
+  }
+ },
+ "versions": {
+  "v14_xor": {
+   "source": "commit 842394a",
+   "covers": [
+    "v14_xor"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

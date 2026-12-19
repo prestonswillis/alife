@@ -1,0 +1,28 @@
+{
+ "family": "Quantum — regulated energy flow",
+ "sim_family": "Quantum · regulated flow",
+ "head": "Quantum energy flow",
+ "question": "Can a Hamiltonian move energy while keeping entanglement in a set band?",
+ "answer": "Half: energy moved, but entanglement stayed too high (1.13 vs 0.45–0.65).",
+ "answer_run": "bb12",
+ "runs": {
+  "bb12": {
+   "best": "quantum2_bb12_gen50_-1.492660.pt"
+  }
+ },
+ "versions": {
+  "quantum2_2026": {
+   "source": "commit bb12f06, folder quantum-2",
+   "covers": [
+    "quantum2_2026"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/__main__.py"
+  ],
+  "flags": [],
+  "data": "own"
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "id": "mesh-scan",
+ "created": 1797561593.822214,
+ "question": "Can a closed mesh that grows from a small prism, each cell sensing only its neighbours, shape itself to a scanned human figure?",
+ "short": "Growing mesh fits a figure",
+ "branch_from": "1118",
+ "answer": "Yes: with surface scoring, penalties against crumpling and an inherited body map, the growing mesh fits the scanned figure to 0.038 (target 0.05), though the arms stay partly joined to the torso.",
+ "answer_run": "4a8c"
+}

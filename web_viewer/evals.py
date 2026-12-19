@@ -1,8 +1,8 @@
 """Evaluation results for the viewer's Evaluations pane.
 
-Lists data/eval_*.json and data/gen_*.json written by scripts/eval_fresh.py, eval_robustness.py and
-eval_generalize.py, and runs the whole suite on a checkpoint in a background thread (one suite at a
-time per run): held-out, ablations, B spread radii, grid sizes, noise/damage, threshold and long run.
+Generic: a run's experiment (lab/experiments/<id>/experiment.py) says which evaluations it has (eval_suite) and
+how its result files read as a table (eval_rows); this module lists those rows and runs a suite in a background
+thread (one suite at a time per run). A run no experiment owns has no evaluations here.
 """
 from __future__ import annotations
 
@@ -19,25 +19,11 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+from lab import host as lab  # noqa: E402
 DATA = os.path.join(ROOT, "data")
 LOG_DIR = os.path.join(DATA, "jobs")  # same folder the train jobs log to
-SCRIPTS = os.path.join(ROOT, "scripts")
-
-SECTIONS = ["Held-out", "Ablations", "B spread radius", "Grid size", "Noise & damage",
-            "Port threshold", "Long run", "Other"]
-
-_ABLATE = {
-    "ablate": ("--ablate-config", "no config CA"),
-    "ablate_run": ("--ablate-run", "no run CA"),
-    "ablate_b": ("--ablate-b", "no B"),
-    "ablate_b-spread": ("--ablate-b-spread", "no B spread"),
-    "ablate_run-g": ("--ablate-run-g", "no run g"),
-    "ablate_run-theta": ("--ablate-run-theta", "no run θ"),
-    "ablate_cfg-theta": ("--ablate-cfg-theta", "no config θ"),
-    "ablate_decay": (None, "no decay"),  # older checkpoints only
-}
-B_RADII = (4, 8, 16, 24)
-GRIDS = (48, 64, 96, 128)
 
 _jobs: Dict[str, Dict[str, Any]] = {}
 _lock = threading.Lock()
@@ -50,97 +36,67 @@ def _gen(path: Optional[str]) -> Optional[int]:
 
 # ---------------------------------------------------------------- listing
 
-def _cell(v) -> Optional[List[float]]:
-    return [round(float(x), 4) for x in v] if isinstance(v, list) and len(v) == 3 else None
+def experiment_of(run: Optional[str]) -> Optional[str]:
+    """The experiment (lab/experiments) that owns this run, if it defines its own evaluations."""
+    if not run or run in ("—", "…"):
+        return None
+    eid = lab.owner_of_run(run)
+    return eid if eid and lab.has(eid, "eval_rows") and lab.has(eid, "eval_suite") else None
 
 
-def _row(name: str, group: int, d: Dict[str, Any], gen: Optional[int], file: str, order: int = 0) -> Dict[str, Any]:
-    return {
-        "name": name, "group": group, "section": SECTIONS[group], "gen": gen, "file": file, "order": order,
-        "n": d.get("n_episodes", d.get("n")),
-        "cases": _cell(d.get("cases")), "case10": _cell(d.get("case10")), "case11": _cell(d.get("case11")),
-        "layouts": _cell(d.get("layouts_solved")),
-    }
+# Each run's table, kept on disk (and in memory) until its eval files or its experiment's code change: the Explorer
+# asks for every run, and asking an experiment means starting its process, so a fresh viewer would wait on all of them.
+TABLE_CACHE = os.path.join(DATA, ".cache", "eval_tables.json")
+TABLE_CACHE_VERSION = 1
+_table_lock = threading.Lock()
+_table_mem: Optional[Dict[str, Any]] = None
 
 
-def _belongs(run: str, stem: str, d: Dict[str, Any]) -> bool:
-    if re.match(rf"(eval|gen)_{re.escape(run)}($|_)", stem):
-        return True
-    ck = os.path.basename(str(d.get("checkpoint") or d.get("ckpt") or ""))
-    return ck.startswith(f"route_{run}_")
+def _tables() -> Dict[str, Any]:
+    global _table_mem
+    if _table_mem is None:
+        try:
+            _table_mem = json.load(open(TABLE_CACHE))
+            if _table_mem.get("_v") != TABLE_CACHE_VERSION:
+                _table_mem = {"_v": TABLE_CACHE_VERSION}
+        except (OSError, ValueError):
+            _table_mem = {"_v": TABLE_CACHE_VERSION}
+    return _table_mem
 
 
-def _rows_for(run: str, stem: str, d: Dict[str, Any], file: str) -> List[Dict[str, Any]]:
-    gen = _gen(d.get("checkpoint") or d.get("ckpt"))
-    own = re.match(rf"(eval|gen)_{re.escape(run)}(.*)$", stem)
-    suffix = re.sub(r"^_?gen\d+", "", own.group(2) if own else stem.split("_", 1)[1]).lstrip("_")
-    if "smoke" in suffix or suffix.endswith(("_keys", "pertick")):
-        return []
-    if not own:  # another run's file that evaluated this checkpoint (e.g. eval_grid96_fresh64)
-        return [_row(suffix.replace("_", " "), 7, d, gen, file)]
-    if isinstance(d.get("conditions"), dict):  # eval_robustness.py
-        return [_row("baseline" if k == "baseline" else k.replace("_", " "), 4, c, gen, file, i)
-                for i, (k, c) in enumerate(d["conditions"].items()) if isinstance(c, dict)]
-    if isinstance(d.get("by_threshold"), dict):  # eval_generalize.py threshold
-        thr = d.get("trained_threshold")
-        return [_row(f"θ {k}" + (" (train)" if thr is not None and abs(float(k) - thr) < 1e-9 else ""),
-                     5, {**c, "n_episodes": d.get("n_episodes")}, gen, file, i)
-                for i, (k, c) in enumerate(d["by_threshold"].items())]
-    if isinstance(d.get("by_window"), dict):  # eval_generalize.py long
-        return [_row(f"ticks {k}", 6, {**c, "n_episodes": d.get("n_episodes")}, gen, file, i)
-                for i, (k, c) in enumerate(d["by_window"].items())]
-    if suffix in ("", "fresh"):
-        return [_row("held-out", 0, d, gen, file)]
-    if suffix in _ABLATE:
-        return [_row(_ABLATE[suffix][1], 1, d, gen, file, list(_ABLATE).index(suffix))]
-    m = re.fullmatch(r"bradius(\d+)", suffix)
-    if m:
-        return [_row(f"radius {m.group(1)}", 2, d, gen, file, int(m.group(1)))]
-    m = re.fullmatch(r"grid(\d+)", suffix)
-    if m:
-        return [_row(f"{m.group(1)}×{m.group(1)}", 3, d, gen, file, int(m.group(1)))]
-    return [_row(suffix.replace("_", " "), 7, d, gen, file)]
+def lab_table(run: str) -> Optional[Dict[str, Any]]:
+    """An experiment's own results table for this run: its sections, columns and rows."""
+    eid = experiment_of(run)
+    if not eid:
+        return None
+    files = sorted(glob.glob(os.path.join(DATA, f"eval_{run}*.json")) + glob.glob(os.path.join(DATA, f"gen_{run}*.json")))
+    key = "|".join([eid, lab.stamp(eid), *(f"{os.path.basename(f)}@{int(os.path.getmtime(f))}"
+                                           for f in files if os.path.exists(f))])
+    with _table_lock:
+        hit = _tables().get(run)
+    if hit and hit.get("key") == key:
+        return hit["table"]
+    table = lab.call(eid, "eval_rows", version=lab.version_of(eid, run), run=run, files=files)
+    for r in table.get("rows", []):
+        r["group"] = table["sections"].index(r["section"]) if r["section"] in table["sections"] else len(table["sections"])
+    with _table_lock:
+        _tables()[run] = {"key": key, "table": table}
+        os.makedirs(os.path.dirname(TABLE_CACHE), exist_ok=True)
+        tmp = TABLE_CACHE + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(_table_mem, f)
+        os.replace(tmp, TABLE_CACHE)
+    return table
 
 
 def list_evals(run: Optional[str]) -> List[Dict[str, Any]]:
     if not run or run in ("—", "…"):
         return []
-    rows: List[Dict[str, Any]] = []
-    for path in glob.glob(os.path.join(DATA, "eval_*.json")) + glob.glob(os.path.join(DATA, "gen_*.json")):
-        base = os.path.basename(path)
-        try:
-            with open(path, encoding="utf-8") as f:
-                d = json.load(f)
-        except (OSError, ValueError):
-            continue
-        if isinstance(d, dict) and _belongs(run, base[:-5], d):
-            rows.extend(_rows_for(run, base[:-5], d, base))
-    rows.sort(key=lambda r: (r["group"], -(r["gen"] or 0), r["order"], r["name"]))
-    return rows
+    table = lab_table(run)
+    return table["rows"] if table is not None else []
 
 
 # ---------------------------------------------------------------- running the suite
-
-def suite(run: str, ckpt: str) -> List[Tuple[str, List[str], str]]:
-    """(label, argv, output file) for every evaluation, in the order they run."""
-    gen = _gen(ckpt)
-    tag = f"_gen{gen}" if gen is not None else ""
-    fresh = os.path.join(SCRIPTS, "eval_fresh.py")
-    out = lambda kind, name: os.path.join(DATA, f"{kind}_{run}{tag}_{name}.json")  # noqa: E731
-    steps = [("held-out", [fresh, ckpt, "--n", "1024"], out("eval", "fresh"))]
-    for key, (flag, label) in _ABLATE.items():
-        if flag:
-            steps.append((label, [fresh, ckpt, "--n", "1024", flag], out("eval", key)))
-    for r in B_RADII:
-        steps.append((f"B radius {r}", [fresh, ckpt, "--n", "1024", "--b-spread-radius", str(r)], out("eval", f"bradius{r}")))
-    for g in GRIDS:
-        steps.append((f"grid {g}", [fresh, ckpt, "--n", "512", "--grid-size", str(g)], out("gen", f"grid{g}")))
-    steps.append(("noise & damage", [os.path.join(SCRIPTS, "eval_robustness.py"), ckpt, "--n", "256"], out("eval", "robust")))
-    gen_py = os.path.join(SCRIPTS, "eval_generalize.py")
-    steps.append(("threshold", [gen_py, ckpt, "threshold", "--n", "256"], out("gen", "threshold")))
-    steps.append(("long run", [gen_py, ckpt, "long", "--n", "256"], out("gen", "long")))
-    return steps
-
 
 def _worker(run: str, job: Dict[str, Any]) -> None:
     log_path = job["log"]
@@ -152,7 +108,9 @@ def _worker(run: str, job: Dict[str, Any]) -> None:
                 job["index"], job["current"] = i, label
             logf.write(f"\n=== [{i + 1}/{len(job['steps'])}] {label}\n")
             logf.flush()
-            proc = subprocess.Popen([sys.executable, "-u", *argv, "--json", out], cwd=ROOT,
+            c = lab.command(job["experiment"], argv, job.get("version"))  # its scripts, its code on the path
+            cmd, cwd, env = c["argv"], c["cwd"], c["env"]
+            proc = subprocess.Popen(cmd, cwd=cwd, env=env,
                                     stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT,
                                     start_new_session=True, close_fds=True)
             job["proc"] = proc
@@ -201,7 +159,27 @@ atexit.register(stop_all)
 
 # ---------------------------------------------------------------- evals started outside the viewer
 
-_EVAL_RE = re.compile(r"scripts/eval_(fresh|robustness|generalize)\.py\s")
+# An evaluation step: a process given one of a run's checkpoints and writing its result with --json <file>.
+_EVAL_RE = re.compile(r"\s--json\s+\S+\.json\s")
+_suite_memo: Dict[Tuple[str, str], List[Tuple[str, Any, str]]] = {}
+
+
+def _ckpt_arg(args: List[str]) -> Optional[str]:
+    return next((a for a in args if a.endswith(".pt") and lab.run_of(a)), None)
+
+
+def _suite_of(run: str, ckpt: str) -> List[Tuple[str, Any, str]]:
+    """The run's experiment's suite for this checkpoint (label, step, output file), asked once."""
+    key = (run, ckpt)
+    if key not in _suite_memo:
+        eid = experiment_of(run)
+        try:
+            _suite_memo[key] = [(st["label"], st, st["out"]) for st in lab.call(
+                eid, "eval_suite", version=lab.version_of(eid, run), ckpt=os.path.abspath(ckpt), run=run,
+                data=DATA)] if eid else []
+        except Exception:  # noqa: BLE001 - progress is a nicety; never fail the status poll
+            _suite_memo[key] = []
+    return _suite_memo[key]
 
 
 def _etime_secs(t: str) -> int:
@@ -236,12 +214,14 @@ def _external(run: str) -> Optional[Dict[str, Any]]:
     ours = {j["proc"].pid for j in _jobs.values() if j.get("proc") is not None}
     procs = _processes()
     for pid, (ppid, secs, cmd) in procs.items():
-        if pid in ours or not _EVAL_RE.search(cmd + " ") or f"/route_{run}_gen" not in cmd:
+        if pid in ours or not _EVAL_RE.search(cmd + " "):
             continue
         args = cmd.split()
-        ckpt = next((a for a in args if os.path.basename(a).startswith(f"route_{run}_gen")), None)
+        ckpt = _ckpt_arg(args)
+        if not ckpt or lab.run_of(ckpt) != run:
+            continue
         out = args[args.index("--json") + 1] if "--json" in args[:-1] else None
-        steps = suite(run, ckpt) if ckpt else []
+        steps = _suite_of(run, ckpt)
         names = [os.path.basename(o) for _, _, o in steps]
         idx = names.index(os.path.basename(out)) if out and os.path.basename(out) in names else None
         parent = procs.get(ppid)
@@ -260,9 +240,9 @@ def running_runs() -> set:
         out = {r for r, j in _jobs.items() if not j.get("finished")}
     for _pid, (_ppid, _secs, cmd) in _processes().items():
         if _EVAL_RE.search(cmd + " "):
-            m = re.search(r"/route_([0-9a-f]{4})_gen", cmd)
-            if m:
-                out.add(m.group(1))
+            ckpt = _ckpt_arg(cmd.split())
+            if ckpt:
+                out.add(lab.run_of(ckpt))
     return out
 
 
@@ -296,17 +276,23 @@ def start(run: str, ckpt: Optional[str]) -> Dict[str, Any]:
         raise ValueError("no run selected")
     if not ckpt or not os.path.isfile(ckpt):
         raise ValueError("no checkpoint loaded")
-    if not os.path.basename(ckpt).startswith(f"route_{run}_"):
+    if lab.run_of(ckpt) != run:
         raise ValueError(f"loaded checkpoint is not from run {run}")
     job = _jobs.get(run)
     if job and not job.get("finished"):
         return status(run) or {}
     gen = _gen(ckpt)
-    steps = suite(run, ckpt)
+    eid = experiment_of(run)
+    if not eid:
+        raise ValueError("no experiment owns this run, so it has no evaluations")
+    ver = lab.version_of(eid, run)
+    steps = [(st["label"], st, st["out"])
+             for st in lab.call(eid, "eval_suite", version=ver, ckpt=os.path.abspath(ckpt), run=run, data=DATA)]
     os.makedirs(LOG_DIR, exist_ok=True)
     job = {
         "gen": gen, "steps": steps, "index": 0, "current": steps[0][0], "cancel": False, "proc": None,
-        "failed": [], "written": [], "started": time.time(),
+        "failed": [], "written": [], "started": time.time(), "experiment": eid,
+        "version": lab.version_of(eid, run),
         "log": os.path.join(LOG_DIR, f"eval_{run}{f'_gen{gen}' if gen is not None else ''}_suite.log"),
     }
     _jobs[run] = job

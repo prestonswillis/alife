@@ -1,0 +1,13 @@
+copied from web_viewer/sims/vendor/transistor_v4 (code recovered outside git)
+recovered code (never committed); see SNAPSHOT.txt
+
+Only the files the entry points import:
+
+sha256            file
+9baa5e5663651d5c  excitable_ca/__init__.py
+7fab285b5fe63fc8  excitable_ca/media.py
+bb3df7637691c155  excitable_ca/model.py
+bd5f7810cb2d2858  excitable_ca/routing.py
+
+entry points: excitable_ca/routing.py
+left out (nothing above imports them): __init__.py

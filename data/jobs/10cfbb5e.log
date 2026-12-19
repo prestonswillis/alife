@@ -1,0 +1,9 @@
+mesh_grow cd97: growing from a prism, target 00249_35.obj, up to 2048 triangles, split at 1.0, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps, scored surface to surface
+Step 0/1500 loss=nan | held-out: score=0.347 success=0.000 fit=0.653 faces=37  1.11s/step
+Step 25/1500 loss=7.0526 | held-out: score=0.821 success=0.000 fit=0.179 faces=2048  1.42s/step
+Step 50/1500 loss=1.4101 | held-out: score=0.901 success=0.719 fit=0.099 faces=2048  1.56s/step
+Step 75/1500 loss=2.3454 | held-out: score=0.892 success=0.219 fit=0.108 faces=2048  1.59s/step
+Step 100/1500 loss=1.2221 | held-out: score=0.907 success=0.969 fit=0.093 faces=2048  1.62s/step
+Step 125/1500 loss=0.9985 | held-out: score=0.912 success=1.000 fit=0.088 faces=2048  1.65s/step
+Step 150/1500 loss=1.3332 | held-out: score=0.909 success=0.969 fit=0.091 faces=2048  1.69s/step
+Step 175/1500 loss=1.4110 | held-out: score=0.903 success=0.875 fit=0.097 faces=2048  1.70s/step

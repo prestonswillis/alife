@@ -1,0 +1,63 @@
+{
+ "family": "V3 variant — B on A's wires (v17 / v18)",
+ "sim_family": "V3 variant — shared B channel (v17)",
+ "head": "B on A's wires",
+ "question": "Can B's wave travel on A's learned wires instead of a plain bright medium?",
+ "answer": "Yes: 99.2% in training, but slower to learn. B keeps its own wave channel; the two waves never mix.",
+ "answer_run": "73ab",
+ "runs": {
+  "361a": {
+   "best": "route_361a_gen190_0.9219_cov0.620.pt",
+   "layout": "random",
+   "version": "v18_scalar"
+  },
+  "73ab": {
+   "best": "route_73ab_gen280_0.9922_cov0.467.pt",
+   "layout": "random",
+   "version": "v17_shared"
+  },
+  "99cf": {
+   "best": "route_99cf_gen600_0.9766_cov0.457.pt",
+   "layout": "random",
+   "version": "v17_shared"
+  },
+  "bb4e": {
+   "best": "route_bb4e_gen420_0.6172_cov0.308.pt",
+   "layout": "random",
+   "version": "v17_shared"
+  },
+  "cbc4": {
+   "best": "route_cbc4_gen290_0.5938_cov0.207.pt",
+   "layout": "random",
+   "version": "v18_scalar"
+  }
+ },
+ "versions": {
+  "v17_shared": {
+   "source": "commit b7e85e5",
+   "covers": [
+    "v17_shared"
+   ]
+  },
+  "v18_scalar": {
+   "source": "commit 829455d",
+   "covers": [
+    "v18_scalar"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train",
+   "--headless"
+  ],
+  "flags": [
+   "--steps",
+   "--layout",
+   "--model"
+  ],
+  "data": "shared",
+  "note": ""
+ }
+}

@@ -1,0 +1,14 @@
+frozen from commit 970b2a7 2025-12-08 better model, folder Optimized/
+
+Only the files the entry points import:
+
+sha256            file
+3da3f7f63f873eb3  Grapher.py
+fe8429f3db88be11  config.py
+68cc1b5e978414f0  gpu_handler.py
+4520287fedf9da74  input_handler.py
+df73d69e824ed8db  logger.py
+a96016a69d19247c  main.py
+
+entry points: main.py
+left out (nothing above imports them): test_energy_sharing.py

@@ -1,0 +1,9 @@
+{
+ "id": "sheet-heal",
+ "created": 1797586643.456075,
+ "question": "Can the growing sheet heal a torn-off corner if it is scored on its surface rather than on where each cell belongs?",
+ "short": "Healing sheet",
+ "branch_from": "cd34",
+ "answer": "Scored on its surface and trained with torn corners, the sheet got worse at everything and healed none; it overgrew to the triangle cap.",
+ "answer_run": "3457"
+}

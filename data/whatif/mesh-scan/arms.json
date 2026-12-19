@@ -1,0 +1,52 @@
+{
+  "grow-scan-bodymap": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "mesh-scan",
+    "arm": "grow-scan-bodymap",
+    "run": "4a8c",
+    "minutes": 49.9,
+    "job": "/Users/preston/Desktop/Research/data/jobs/37cc134a.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/37cc134a.log",
+    "overrides": {
+      "steps": 1500,
+      "grow": 1,
+      "max_faces": 2048,
+      "split_len": 1.0,
+      "score": "surface",
+      "edge_weight": 0.05,
+      "area_weight": 0.1,
+      "split_per_tick": 24,
+      "body_map": 3,
+      "target": "/Users/preston/Desktop/Research/data/scans/00249_35/00249_35.obj"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/grow_4a8c_gen1425_0.9629.pt",
+    "best_cases": 0.9628536105155945,
+    "final_path": "/Users/preston/Desktop/Research/data/grow_4a8c_gen1425_0.9629.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "hidden": 16,
+      "mlp": 128,
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "split_len": 1.0,
+      "max_faces": 2048,
+      "grow": 1,
+      "eval_every": 25,
+      "heldout_n": 32,
+      "eval_ticks": 56,
+      "target_points": 2048,
+      "target": "/Users/preston/Desktop/Research/data/scans/00249_35/00249_35.obj",
+      "score": "surface",
+      "edge_weight": 0.05,
+      "area_weight": 0.1,
+      "split_per_tick": 24,
+      "body_map": 3
+    }
+  }
+}

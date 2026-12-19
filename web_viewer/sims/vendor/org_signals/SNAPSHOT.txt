@@ -1,4 +1,0 @@
-May 2026 organism whose cells pass one on/off signal to offspring
-frozen from commit ffb099a 2026-05-30 discrete-signals
-files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py, oriented_conv.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.

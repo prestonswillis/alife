@@ -1,0 +1,12 @@
+{
+ "family": "area:rd-nca",
+ "sim_family": "Neural CA on a Gray-Scott medium",
+ "head": "NCA steers Gray-Scott",
+ "question": "Can a neural CA steer a self-organizing reaction-diffusion medium to put its pattern where it is told?",
+ "runs": {
+  "268d": {},
+  "1c49": {}
+ },
+ "answer": "Partly: it clears the medium outside the disc, but keeps the disc right on only 31% of new episodes.",
+ "answer_run": "268d"
+}

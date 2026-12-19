@@ -1,0 +1,173 @@
+{
+  "triangular-held-1": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "held-edges",
+    "arm": "triangular-held-1",
+    "run": "4d09",
+    "minutes": 10.5,
+    "job": "/Users/preston/Desktop/Research/data/jobs/37096e2c.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/37096e2c.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "triangular",
+      "hold": "edges"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_4d09_gen300_0.0000.pt",
+    "best_cases": 0.0,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_4d09_gen300_0.0000.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "triangular",
+      "hold": "edges"
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.000 over the last 300 steps vs 0.000 before (needs +0.02)",
+      "step": 300,
+      "best": 0.0
+    }
+  },
+  "triangular-held-2": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "held-edges",
+    "arm": "triangular-held-2",
+    "run": "9c4e",
+    "minutes": 10.5,
+    "job": "/Users/preston/Desktop/Research/data/jobs/911c38e8.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/911c38e8.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "triangular",
+      "hold": "edges"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_9c4e_gen300_0.0000.pt",
+    "best_cases": 0.0,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_9c4e_gen300_0.0000.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "triangular",
+      "hold": "edges"
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.000 over the last 300 steps vs 0.000 before (needs +0.02)",
+      "step": 300,
+      "best": 0.0
+    }
+  },
+  "square-held-1": {
+    "event": "stalled",
+    "exit": -15,
+    "slug": "held-edges",
+    "arm": "square-held-1",
+    "run": "5215",
+    "minutes": 13.0,
+    "job": "/Users/preston/Desktop/Research/data/jobs/c910d4c6.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/c910d4c6.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "square",
+      "hold": "edges"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_5215_gen225_0.5394.pt",
+    "best_cases": 0.5394142866134644,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_5215_gen225_0.5394.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "square",
+      "hold": "edges"
+    },
+    "stall": {
+      "reason": "no learning",
+      "detail": "best score 0.194 over the last 300 steps vs 0.539 before (needs +0.02)",
+      "step": 525,
+      "best": 0.5394142866134644
+    }
+  },
+  "square-held-2": {
+    "event": "finished",
+    "exit": -15,
+    "slug": "held-edges",
+    "arm": "square-held-2",
+    "run": "dcb7",
+    "minutes": 34.9,
+    "job": "/Users/preston/Desktop/Research/data/jobs/e4064d60.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/e4064d60.log",
+    "overrides": {
+      "steps": 1500,
+      "lattice": "square",
+      "hold": "edges"
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/fold_dcb7_gen1100_0.9403.pt",
+    "best_cases": 0.940322756767273,
+    "final_path": "/Users/preston/Desktop/Research/data/fold_dcb7_gen1100_0.9403.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "width": 24,
+      "length": 16,
+      "hidden": 16,
+      "mlp": 128,
+      "sense": "neighbours",
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "eval_every": 25,
+      "heldout_n": 64,
+      "eval_ticks": 56,
+      "lattice": "square",
+      "hold": "edges"
+    },
+    "log_tail": "d=0.249 seam=3.41  1.39s/step\nStep 1100/1500 loss=0.0437 | held-out: score=0.940 success=0.953 rmsd=0.060 seam=1.10  1.39s/step\nStep 1125/1500 loss=0.0871 | held-out: score=0.926 success=0.719 rmsd=0.074 seam=1.38  1.39s/step\nStep 1150/1500 loss=0.0832 | held-out: score=0.888 success=0.078 rmsd=0.112 seam=1.59  1.39s/step\nStep 1175/1500 loss=0.0326 | held-out: score=0.936 success=0.844 rmsd=0.064 seam=1.20  1.39s/step\nStep 1200/1500 loss=0.1258 | held-out: score=0.867 success=0.000 rmsd=0.133 seam=2.09  1.38s/step\nStep 1225/1500 loss=0.1317 | held-out: score=0.893 success=0.297 rmsd=0.107 seam=0.50  1.38s/step\nStep 1250/1500 loss=0.1143 | held-out: score=0.899 success=0.078 rmsd=0.101 seam=1.73  1.38s/step\nStep 1275/1500 loss=0.0667 | held-out: score=0.918 success=0.750 rmsd=0.082 seam=1.37  1.38s/step\nStep 1300/1500 loss=0.0197 | held-out: score=0.933 success=0.828 rmsd=0.067 seam=1.26  1.38s/step\nStep 1325/1500 loss=0.1234 | held-out: score=0.905 success=0.172 rmsd=0.095 seam=1.64  1.37s/step\nStep 1350/1500 loss=0.0388 | held-out: score=0.906 success=0.359 rmsd=0.094 seam=1.55  1.38s/step\nStep 1375/1500 loss=0.0363 | held-out: score=0.892 success=0.062 rmsd=0.108 seam=1.72  1.40s/step\nStep 1400/1500 loss=0.0625 | held-out: score=0.939 success=0.859 rmsd=0.061 seam=1.22  1.41s/step\nStep 1425/1500 loss=0.0327 | held-out: score=0.928 success=0.844 rmsd=0.072 seam=1.25  1.42s/step\nStep 1450/1500 loss=0.0599 | held-out: score=0.938 success=0.953 rmsd=0.062 seam=1.12  1.42s/step\n"
+  }
+}

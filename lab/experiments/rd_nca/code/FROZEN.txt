@@ -1,0 +1,6 @@
+copied from the working tree's rd_nca/ (not yet committed), 2026-12-16; h_clip / balanced default off, so 268d replays as trained
+
+5270158683184018 model.py
+2dd4be4529edf99c train.py
+64a11bbd0be40d7d evaluate.py
+e3b0c44298fc1c14 __init__.py

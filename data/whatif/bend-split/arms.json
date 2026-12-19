@@ -1,0 +1,51 @@
+{
+  "control": {
+    "event": "finished",
+    "exit": 0,
+    "slug": "bend-split",
+    "arm": "control",
+    "run": "5c30",
+    "minutes": 9.4,
+    "job": "/Users/preston/Desktop/Research/data/jobs/8d4b5408.json",
+    "log": "/Users/preston/Desktop/Research/data/jobs/8d4b5408.log",
+    "overrides": {
+      "steps": 1500,
+      "grow": 1
+    },
+    "best_path": "/Users/preston/Desktop/Research/data/grow_5c30_gen1200_0.8856.pt",
+    "best_cases": 0.8855783939361572,
+    "final_path": "/Users/preston/Desktop/Research/data/grow_5c30_gen1200_0.8856.pt",
+    "settings": {
+      "steps": 1500,
+      "batch": 8,
+      "hidden": 16,
+      "mlp": 128,
+      "lr": 0.002,
+      "ticks_min": 40,
+      "ticks_max": 64,
+      "noise": 0.05,
+      "fire": 0.5,
+      "max_move": 0.6,
+      "split_len": 2.0,
+      "max_faces": 512,
+      "grow": 1,
+      "eval_every": 25,
+      "heldout_n": 32,
+      "eval_ticks": 56,
+      "target_points": 2048,
+      "target": "cylinder",
+      "score": "cells",
+      "edge_weight": 0.0,
+      "area_weight": 0.0,
+      "split_per_tick": 0,
+      "body_map": 0,
+      "copy_tags": 0,
+      "teacher": "",
+      "teacher_weight": 0.0,
+      "teacher_every": 4,
+      "split_bend": 0.0,
+      "split_min": 0.0,
+      "split_max": 0.0
+    }
+  }
+}

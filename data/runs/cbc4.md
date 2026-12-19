@@ -6,7 +6,7 @@
 |---|---|
 | run | `cbc4` (job `58caeb89`) |
 | name | Scalar medium · from scratch |
-| family | V3 variant — shared B channel (v17 / v18) |
+| family | V3 variant — B on A's wires (v17 / v18) |
 | last updated | 2026-12-08 |
 | status | stopped at step 290 / 2000 |
 | best training cases | 0.5938 |

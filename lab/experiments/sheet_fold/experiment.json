@@ -1,0 +1,9 @@
+{
+ "family": "Folding a sheet in 3-D",
+ "sim_family": "Neural CA folding a flat sheet in 3-D",
+ "head": "Sheet folding",
+ "about": "A flat sheet of identical cells, each with a 3-D position, runs one learned local rule until it rolls itself into a cylinder. Working code in src/; scripts/whatif.py --experiment sheet_fold freezes it into versions/<v> for each run.",
+ "src": {"entries": ["scripts/train_job.py", "scripts/eval_heldout.py"]},
+ "runs": {},
+ "versions": {}
+}

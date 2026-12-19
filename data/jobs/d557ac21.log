@@ -1,0 +1,2 @@
+sheet_fold 5f6f: square sheet, target 00249_35.obj 96x64, sense neighbours, hidden 16, mlp 128, batch 4, ticks 40-64, noise 0.05, lr 0.002, 1500 steps
+Step 0/1500 loss=nan | held-out: score=0.759 success=0.000 rmsd=0.241 seam=3.56  22.02s/step

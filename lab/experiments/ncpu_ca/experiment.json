@@ -1,0 +1,20 @@
+{
+ "family": "area:no-medium",
+ "sim_family": "Switch task on a medium-free CA, NCPU training",
+ "head": "Switch without a medium",
+ "question": "Does the switch need its resistive medium to learn, or can its cells do the job alone?",
+ "runs": {
+  "a455": {
+   "layout": "random"
+  },
+  "81f0": {
+   "layout": "random"
+  },
+  "fe5b": {
+   "layout": "random"
+  },
+  "af13": {
+   "layout": "random"
+  }
+ }
+}

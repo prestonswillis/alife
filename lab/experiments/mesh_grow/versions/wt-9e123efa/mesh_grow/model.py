@@ -1,0 +1,329 @@
+"""A neural CA on a closed triangle mesh that grows by splitting its stretched edges, shaping itself into a cylinder.
+
+The mesh starts as a small triangular prism (6 vertices, 8 triangles, closed). Every vertex is a cell with a 3-D
+position and a hidden state, and runs the same small network every tick. A cell senses its own hidden state and,
+over the vertices it shares an edge with: the mean of their offsets from it and of their hidden states, how many
+there are, and the mesh's normal at the cell (from its triangles). It never sees its absolute position or the target.
+
+Growth is not learned directly: after the cells move, every edge longer than `split_len` is split at its midpoint
+(the edge's two triangles become four, so the mesh stays closed with no cracks), until the mesh has `max_faces`
+triangles. The network decides only how cells move, so the mesh grows where it is stretched. The new cell starts
+at the midpoint with the mean of the two ends' hidden states, so training's gradients pass through the split.
+
+With grow=False (the control) nothing splits: the mesh starts as the prism already subdivided to max_faces.
+
+The target: a closed cylinder with flat caps, radius 24 / 2 pi, length 15 (the sheet-fold cylinder, capped).
+"""
+from __future__ import annotations
+
+import math
+import os
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+RADIUS, LENGTH = 24 / (2 * math.pi), 15.0
+
+
+# ---- meshes ---------------------------------------------------------------------------------------------------
+def prism(r: float = 0.75, h: float = 1.3) -> Tuple[np.ndarray, np.ndarray]:
+    """A triangular prism along z, centred: 6 vertices, 8 outward-facing triangles. With the defaults every edge
+    (sides 1.3, side diagonals 1.84) is under the split length."""
+    a = np.array([math.pi / 2 + k * 2 * math.pi / 3 for k in range(3)])
+    ring = np.stack([r * np.cos(a), r * np.sin(a)], 1)
+    v = np.concatenate([np.c_[ring, np.full(3, -h / 2)], np.c_[ring, np.full(3, h / 2)]])
+    f = [[0, 2, 1], [3, 4, 5]]  # bottom (facing -z), top (facing +z)
+    for k in range(3):
+        b0, b1, t0, t1 = k, (k + 1) % 3, k + 3, (k + 1) % 3 + 3
+        f += [[b0, b1, t1], [b0, t1, t0]]
+    return v.astype(np.float32), np.array(f, dtype=np.int64)
+
+
+def subdivide(v: np.ndarray, f: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Each triangle into 4 (its edges' midpoints), the mesh staying closed."""
+    mid: Dict[Tuple[int, int], int] = {}
+    v = list(v)
+
+    def m(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in mid:
+            mid[k] = len(v)
+            v.append((v[a] + v[b]) / 2)
+        return mid[k]
+    out = []
+    for a, b, c in f:
+        ab, bc, ca = m(a, b), m(b, c), m(c, a)
+        out += [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+    return np.array(v, dtype=np.float32), np.array(out, dtype=np.int64)
+
+
+def start_mesh(grow: bool, max_faces: int) -> Tuple[np.ndarray, np.ndarray]:
+    v, f = prism()
+    if not grow:
+        while len(f) * 4 <= max_faces:
+            v, f = subdivide(v, f)
+    return v, f
+
+
+def edges_of(f: np.ndarray) -> np.ndarray:
+    """(E, 2) each undirected edge once."""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    return np.unique(np.sort(e, 1), axis=0)
+
+
+def is_closed(f: np.ndarray) -> bool:
+    """Every edge in exactly two triangles, once each way round (a closed, consistently oriented mesh)."""
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    fwd = {tuple(x) for x in e.tolist()}
+    return len(fwd) == len(e) and all((b, a) in fwd for a, b in fwd)
+
+
+def split_long(x: torch.Tensor, h: torch.Tensor, f: np.ndarray, split_len: float, max_faces: int):
+    """Split edges longer than split_len, longest first, at most one per triangle this tick, until max_faces.
+    Returns the new x, h (the new cells appended: midpoint position, mean hidden state) and faces."""
+    if len(f) + 2 > max_faces:
+        return x, h, f
+    xd = x.detach().cpu().numpy()
+    he = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])  # half-edges, face k's edges at k, k+F, k+2F
+    nf = len(f)
+    owner = np.tile(np.arange(nf), 3)
+    length = np.linalg.norm(xd[he[:, 0]] - xd[he[:, 1]], axis=1)
+    cand = np.where((length > split_len) & (he[:, 0] < he[:, 1]))[0]
+    if len(cand) == 0:
+        return x, h, f
+    twin = {(a, b): i for i, (a, b) in enumerate(he.tolist())}
+    used = np.zeros(nf, bool)
+    faces = f.tolist()
+    new_pairs = []
+    for i in cand[np.argsort(-length[cand])]:
+        a, b = he[i]
+        j = twin[(b, a)]
+        fa, fb = owner[i], owner[j]
+        if used[fa] or used[fb]:
+            continue
+        if len(faces) + 2 > max_faces:
+            break
+        used[fa] = used[fb] = True
+        m = x.shape[0] + len(new_pairs)
+        new_pairs.append((a, b))
+        for fk, (p, q) in ((fa, (a, b)), (fb, (b, a))):
+            tri = faces[fk]
+            r = [v for v in tri if v != p and v != q][0]
+            # the triangle (p, q, r) in its own winding order becomes (p, m, r) and (m, q, r)
+            k = tri.index(p)
+            if tri[(k + 1) % 3] == q:  # winding p -> q -> r
+                faces[fk] = [p, m, r]
+                faces.append([m, q, r])
+            else:  # winding q -> p -> r becomes (q, m, r) and (m, p, r)
+                faces[fk] = [m, p, r]
+                faces.append([q, m, r])
+    if not new_pairs:
+        return x, h, f
+    pa = torch.tensor([p for p, _ in new_pairs], device=x.device)
+    pb = torch.tensor([q for _, q in new_pairs], device=x.device)
+    x = torch.cat([x, (x[pa] + x[pb]) / 2])
+    h = torch.cat([h, (h[pa] + h[pb]) / 2])
+    return x, h, np.array(faces, dtype=np.int64)
+
+
+# ---- several meshes at once, as one graph ---------------------------------------------------------------------
+class Batch:
+    """n meshes (each its own vertex count and faces) whose cells are stacked in one (N, 3) / (N, hidden) tensor."""
+
+    def __init__(self, xs: List[torch.Tensor], hs: List[torch.Tensor], fs: List[np.ndarray]):
+        self.xs, self.hs, self.fs = xs, hs, fs
+
+    @staticmethod
+    def start(n: int, grow: bool, max_faces: int, noise: float, gen: torch.Generator, hidden: int) -> "Batch":
+        v, f = start_mesh(grow, max_faces)
+        v = torch.from_numpy(v)
+        xs = [v + noise * torch.randn(v.shape, generator=gen) for _ in range(n)]
+        return Batch(xs, [torch.zeros(len(v), hidden) for _ in range(n)], [f.copy() for _ in range(n)])
+
+    def graph(self):
+        """Stacked x, h; directed edges (src, dst) both ways; faces in stacked indices; each cell's mesh."""
+        offs = np.cumsum([0] + [len(x) for x in self.xs])
+        e = np.concatenate([edges_of(f) + o for f, o in zip(self.fs, offs)])
+        f = np.concatenate([f + o for f, o in zip(self.fs, offs)])
+        e = np.concatenate([e, e[:, ::-1]])
+        mesh = np.concatenate([np.full(len(x), i) for i, x in enumerate(self.xs)])
+        return torch.cat(self.xs), torch.cat(self.hs), torch.from_numpy(e.copy()), torch.from_numpy(f), offs, mesh
+
+    def unstack(self, x: torch.Tensor, h: torch.Tensor, offs) -> None:
+        self.xs = [x[offs[i]:offs[i + 1]] for i in range(len(self.xs))]
+        self.hs = [h[offs[i]:offs[i + 1]] for i in range(len(self.hs))]
+
+
+def vertex_normals(x: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
+    """(N, 3) unit normals: the sum of each vertex's triangles' (area-weighted) normals."""
+    n = torch.linalg.cross(x[f[:, 1]] - x[f[:, 0]], x[f[:, 2]] - x[f[:, 0]])
+    out = torch.zeros_like(x)
+    for k in range(3):
+        out = out.index_add(0, f[:, k], n)
+    return out / out.norm(dim=1, keepdim=True).clamp_min(1e-6)
+
+
+# ---- the network ----------------------------------------------------------------------------------------------
+class GrowNCA(nn.Module):
+    def __init__(self, hidden: int = 16, mlp: int = 128, fire: float = 0.5, max_move: float = 0.6,
+                 h_clip: float = 3.0, split_len: float = 2.0, max_faces: int = 512, grow: bool = True):
+        super().__init__()
+        self.hidden, self.fire, self.max_move, self.h_clip = hidden, fire, max_move, h_clip
+        self.split_len, self.max_faces, self.grow = split_len, max_faces, grow
+        self.fc1 = nn.Linear(hidden + 3 + hidden + 1 + 3, mlp)
+        self.fc2 = nn.Linear(mlp, hidden + 3)
+        with torch.no_grad():  # starts doing nothing
+            self.fc2.weight.zero_()
+            self.fc2.bias.zero_()
+
+    def perceive(self, x, h, e, f):
+        src, dst = e[:, 0], e[:, 1]
+        deg = torch.zeros(len(x), 1).index_add(0, dst, torch.ones(len(e), 1))
+        nb = torch.cat([x[src] - x[dst], h[src]], 1)
+        mean = torch.zeros(len(x), nb.shape[1]).index_add(0, dst, nb) / deg.clamp_min(1)
+        return torch.cat([h, mean, deg / 6, vertex_normals(x, f)], 1)
+
+    def tick(self, b: Batch, gen: torch.Generator = None) -> None:
+        x, h, e, f, offs, _ = b.graph()
+        out = self.fc2(torch.relu(self.fc1(self.perceive(x, h, e, f))))
+        dh, dx = out[:, :self.hidden], out[:, self.hidden:]
+        if self.fire < 1:  # each cell updates on its own, at random
+            m = (torch.rand(len(x), 1, generator=gen) < self.fire).float()
+            dh, dx = dh * m, dx * m
+        b.unstack(x + self.max_move * torch.tanh(dx), (h + dh).clamp(-self.h_clip, self.h_clip), offs)
+        if self.grow:
+            for i in range(len(b.fs)):
+                b.xs[i], b.hs[i], b.fs[i] = split_long(b.xs[i], b.hs[i], b.fs[i], self.split_len, self.max_faces)
+
+
+def rollout(nca: GrowNCA, b: Batch, ticks: int, gen: torch.Generator = None, keep: bool = False):
+    frames = [([x.detach().clone() for x in b.xs], [f.copy() for f in b.fs])] if keep else None
+    for _ in range(ticks):
+        nca.tick(b, gen)
+        if keep:
+            frames.append(([x.detach().clone() for x in b.xs], [f.copy() for f in b.fs]))
+    return frames
+
+
+# ---- the target and the fit -----------------------------------------------------------------------------------
+def cylinder_sdf(p: torch.Tensor, r: float = RADIUS, length: float = LENGTH) -> torch.Tensor:
+    """Signed distance to a closed cylinder along z (negative inside)."""
+    dr = p[:, :2].norm(dim=1) - r
+    dz = p[:, 2].abs() - length / 2
+    outside = torch.stack([dr.clamp_min(0), dz.clamp_min(0)], 1).norm(dim=1)
+    return outside + torch.maximum(dr, dz).clamp_max(0)
+
+
+def cylinder_points(n: int = 2048, seed: int = 0, r: float = RADIUS, length: float = LENGTH) -> torch.Tensor:
+    """(n, 3) points spread evenly over the closed cylinder's surface (side and caps by area)."""
+    g = torch.Generator().manual_seed(seed)
+    side, cap = 2 * math.pi * r * length, math.pi * r * r
+    k_side = int(round(n * side / (side + 2 * cap)))
+    a = 2 * math.pi * torch.rand(n, generator=g)
+    z = (torch.rand(k_side, generator=g) - 0.5) * length
+    pts_side = torch.stack([r * torch.cos(a[:k_side]), r * torch.sin(a[:k_side]), z], 1)
+    k = n - k_side
+    rr = r * torch.rand(k, generator=g).sqrt()
+    zc = torch.where(torch.rand(k, generator=g) < 0.5, -length / 2, length / 2)
+    pts_cap = torch.stack([rr * torch.cos(a[k_side:]), rr * torch.sin(a[k_side:]), zc], 1)
+    return torch.cat([pts_side, pts_cap])
+
+
+# ---- a scanned shape as the target (target=<path to an .obj>) -------------------------------------------------
+# Scaled so its surface area equals the cylinder's (452), centred on its area-weighted centre, its up (the scan's
+# y) along z, the prism's axis. Distance to it is measured to dense points spread over its surface.
+_SCANS: Dict[tuple, Tuple[torch.Tensor, torch.Tensor]] = {}
+
+
+def scan_points(path: str, n_dense: int = 8192, n_cover: int = 2048, seed: int = 0):
+    """(dense, cover): points spread evenly over the scan's surface (area-weighted, fixed seed)."""
+    key = (os.path.abspath(path), n_dense, n_cover, seed)
+    if key not in _SCANS:
+        v, f = [], []
+        for line in open(path):
+            if line.startswith("v "):
+                v.append([float(t) for t in line.split()[1:4]])
+            elif line.startswith("f "):
+                idx = [int(p.split("/")[0]) - 1 for p in line.split()[1:]]
+                f += [[idx[0], idx[k], idx[k + 1]] for k in range(1, len(idx) - 1)]
+        v, f = torch.tensor(v, dtype=torch.float64), torch.tensor(f)
+        a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
+        area = 0.5 * torch.linalg.cross(b - a, c - a).norm(dim=1)
+        g = torch.Generator().manual_seed(seed)
+        n = n_dense + n_cover
+        tri = torch.multinomial(area, n, replacement=True, generator=g)
+        r1 = torch.rand(n, 1, generator=g, dtype=torch.float64).sqrt()
+        r2 = torch.rand(n, 1, generator=g, dtype=torch.float64)
+        p = (1 - r1) * a[tri] + r1 * (1 - r2) * b[tri] + r1 * r2 * c[tri]
+        centre = ((a + b + c) / 3 * area[:, None]).sum(0) / area.sum()
+        target_area = 2 * math.pi * RADIUS * LENGTH + 2 * math.pi * RADIUS ** 2
+        p = ((p - centre) * math.sqrt(target_area / float(area.sum())))[:, [0, 2, 1]]  # scan up (y) -> z
+        p = p.float()
+        _SCANS[key] = (p[:n_dense], p[n_dense:])
+    return _SCANS[key]
+
+
+class Target:
+    """What the mesh is shaped to: the capped cylinder (default) or a scan. dots: points to draw; size: the
+    length the fit error is measured in (the cylinder's radius, or the scan's radius of gyration)."""
+
+    def __init__(self, target: str = "cylinder", points: int = 2048):
+        self.name = target
+        if target == "cylinder":
+            self.cover = cylinder_points(points)
+            self.dense = None
+            self.size = RADIUS
+        else:
+            self.dense, self.cover = scan_points(target, n_cover=points)
+            self.size = float(self.cover.pow(2).sum(1).mean().sqrt())
+
+    def on_sq(self, p: torch.Tensor) -> torch.Tensor:
+        """Each cell's squared distance to the target's surface."""
+        if self.dense is None:
+            return cylinder_sdf(p) ** 2
+        return (torch.cdist(p, self.dense) ** 2).min(1).values
+
+
+def centred(x: torch.Tensor, f: np.ndarray) -> torch.Tensor:
+    """The mesh moved so its surface's area-weighted centre is at the origin (where it ends up doesn't matter)."""
+    ft = torch.from_numpy(f)
+    a, b, c = x[ft[:, 0]], x[ft[:, 1]], x[ft[:, 2]]
+    area = 0.5 * torch.linalg.cross(b - a, c - a).norm(dim=1, keepdim=True)
+    centre = ((a + b + c) / 3 * area).sum(0) / area.sum().clamp_min(1e-9)
+    return x - centre
+
+
+def fit_terms(x: torch.Tensor, f: np.ndarray, pts):
+    """Squared distances: each cell to the target's surface (the cylinder's signed distance, or the nearest of a
+    scan's dense points), and each target point to its nearest cell (so every part of it is covered). pts: a
+    Target, or (as before) the cylinder's points."""
+    t = pts if isinstance(pts, Target) else None
+    p = centred(x, f)
+    on = t.on_sq(p) if t is not None else cylinder_sdf(p) ** 2
+    cover = (torch.cdist(t.cover if t is not None else pts, p) ** 2).min(1).values
+    return on, cover
+
+
+def loss_fn(b: Batch, pts) -> torch.Tensor:
+    return torch.stack([sum(t.mean() for t in fit_terms(x, f, pts)) for x, f in zip(b.xs, b.fs)]).mean()
+
+
+FIT_OK = 0.1  # "shaped": fit error under 0.1 radii (as the sheet's "folded" cylinder error)
+
+
+def measure(b: Batch, pts: torch.Tensor) -> Dict[str, torch.Tensor]:
+    """Per mesh: fit = RMS of both distances, in radii (a scan: in its size); faces; success = fit < FIT_OK; the
+    longest edge."""
+    size = pts.size if isinstance(pts, Target) else RADIUS
+    fit, faces, longest = [], [], []
+    for x, f in zip(b.xs, b.fs):
+        on, cover = fit_terms(x, f, pts)
+        fit.append((0.5 * (on.mean() + cover.mean())).sqrt() / size)
+        faces.append(len(f))
+        e = edges_of(f)
+        longest.append((x[e[:, 0]] - x[e[:, 1]]).norm(dim=1).max())
+    fit = torch.stack(fit).detach()
+    return {"rmsd": fit, "faces": torch.tensor(faces, dtype=torch.float32), "success": (fit < FIT_OK).float(),
+            "longest": torch.stack(longest).detach()}

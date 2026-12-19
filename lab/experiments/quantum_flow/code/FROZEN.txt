@@ -1,0 +1,18 @@
+frozen from commit bb12f06 2026-06-02 quantum, folder quantum-2/
+
+Only the files the entry points import:
+
+sha256            file
+fd529c2a6165b701  __main__.py
+8708cc256f659c8b  animate.py
+7ceafbd610eb4fc6  checkpoint.py
+13c82a41a78e346c  config.py
+c0d10b5a0d33e997  dissipation.py
+434a3d20f5e86e0b  dynamics.py
+3d6fbfbe84a14dcb  evolution.py
+7a49ef35a1ff5271  fitness.py
+592fa28cc8e16d14  hamiltonian.py
+3fab5d18843ae19a  report.py
+
+entry points: __main__.py
+left out (nothing above imports them): test_regulated.py

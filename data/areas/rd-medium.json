@@ -1,0 +1,9 @@
+{
+ "id": "rd-medium",
+ "created": 1797474355.023703,
+ "question": "Can the switch compute on a reaction-diffusion medium instead of a resistive one?",
+ "short": "Reaction-diffusion medium",
+ "branch_from": "7fae",
+ "answer": "Not with the switch's setup: the reaction-diffusion medium flooded the grid and never learned; replaced by the Gray-Scott NCA experiment.",
+ "answer_run": "9522"
+}

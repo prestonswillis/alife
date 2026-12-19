@@ -1,0 +1,7 @@
+{
+ "id": "no-medium-3k",
+ "created": 1797486126.6079302,
+ "question": "Given ten times the training, can a CA with no medium learn the switch, or does it need the medium?",
+ "short": "Medium-free CA, 10\u00d7 budget",
+ "branch_from": "7af0"
+}

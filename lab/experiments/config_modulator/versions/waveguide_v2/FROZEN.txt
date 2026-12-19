@@ -1,0 +1,13 @@
+copied from web_viewer/sims/vendor/waveguide_v2 (code recovered outside git)
+recovered code (never committed); see SNAPSHOT.txt
+
+Only the files the entry points import:
+
+sha256            file
+65c19d721244bcd8  excitable_ca/__init__.py
+5a5eca697ed77dc3  excitable_ca/media.py
+badcba65b4ee1b39  excitable_ca/model.py
+daea5d972bc2f692  excitable_ca/routing.py
+
+entry points: excitable_ca/routing.py
+left out (nothing above imports them): __init__.py

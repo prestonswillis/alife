@@ -1,0 +1,9 @@
+{
+ "id": "sheet-grow",
+ "created": 1797579539.996334,
+ "question": "Can the folding sheet grow from a small patch, like the 3-D mesh does, and roll itself into the tube?",
+ "short": "Growing sheet",
+ "branch_from": "dcb7",
+ "answer": "Grown by the 3-D mesh's edge splitting with room for enough triangles, the triangle sheet folds 90% of the time, and 98% when cells also sense which way their signals rise.",
+ "answer_run": "cd34"
+}

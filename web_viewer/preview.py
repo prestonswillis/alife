@@ -1,8 +1,8 @@
 """Short sim previews for the run graph's hover tooltip.
 
-For a run, open its best checkpoint through its generation's backend (web_viewer.sims; the main viewer's
-session is untouched), play each input case on the default layout, and return every few ticks as a frame of
-a PNG sprite sheet. Results are cached per checkpoint file.
+For a run, open its best checkpoint in the process of the experiment that owns it (lab/experiments; the main
+viewer's session is untouched), play each of the experiment's views, and return every few ticks as a frame of
+a PNG sprite sheet. Results are cached per checkpoint file. A run no experiment owns gets no preview.
 """
 from __future__ import annotations
 
@@ -20,21 +20,28 @@ import numpy as np
 import torch
 from PIL import Image
 
-from web_viewer import sims
+from lab import host as lab
 from web_viewer.runnotes import ROOT
 
 DATA = os.path.join(ROOT, "data")
 _lock = threading.Lock()
 _cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 # Rendered previews live on disk, so a request is just a file read, across restarts and hot reloads.
-# The key is the checkpoint file (name + mtime) and RENDER_VERSION: bump that by hand when what a preview
-# looks like changes. Editing simulator code otherwise keeps the cache.
+# The key is the checkpoint file (name + mtime) and what draws it: for a run an experiment owns, the hash of
+# its replay and drawing files, its code version and its own experiment.json entry (lab.host.render_stamp),
+# so editing wording, panels, eval scripts or buttons keeps its thumbnails. RENDER_VERSION: the rest.
 DISK = os.path.join(DATA, ".cache", "previews")
-RENDER_VERSION = 2  # 2: runs trained on random layouts play unseen random layouts
+RENDER_VERSION = 3  # 2: runs trained on random layouts play unseen random layouts; 3: organisms use their own renderer (red insulated cells)
+
+
+def _version(ckpt: str) -> str:
+    """A run owned by an experiment (lab/experiments) re-renders only when what draws its frames changes."""
+    eid = lab.owner(ckpt)
+    return lab.render_stamp(eid, lab.run_of(ckpt)) if eid else f"v{RENDER_VERSION}"
 
 
 def _disk_path(ckpt: str) -> str:
-    return os.path.join(DISK, f"{os.path.basename(ckpt)}.{int(os.path.getmtime(ckpt))}.v{RENDER_VERSION}.json")
+    return os.path.join(DISK, f"{os.path.basename(ckpt)}.{int(os.path.getmtime(ckpt))}.{_version(ckpt)}.json")
 
 
 def _disk_get(ckpt: str) -> Optional[Dict[str, Any]]:
@@ -61,18 +68,18 @@ def _disk_put(ckpt: str, out: Dict[str, Any]) -> None:
 
 
 def best_checkpoint(run: str) -> Optional[str]:
-    """Highest score in the file name, then the latest gen — the rule the notes and graph use.
-    Covers every generation's file pattern (route_*, cnn_field_*, cnn_es_*)."""
+    """Highest score in the file name, then the latest gen — the rule the notes and graph use."""
     best = None
-    for pat in (f"route_{run}_gen*_*.pt", f"cnn_field_{run}_gen*_*.pt", f"cnn_es_{run}_gen*_*.pt",
-                # runs from before the job system (organisms, quantum), kept apart in data/history
-                f"history/cnn_{run}_gen*_*.pt", f"history/quantum_{run}_gen*_*.pt", f"history/quantum2_{run}_gen*_*.pt"):
-        for p in glob.glob(os.path.join(DATA, pat)):
-            m = re.search(r"_gen(\d+)_(-?[\d.]+?)(?:_cov|\.pt$)", os.path.basename(p))
-            if m:
-                key = (float(m.group(2)), int(m.group(1)))
-                if best is None or key > best[0]:
-                    best = (key, p)
+    for p in lab.checkpoints(run):
+        m = lab.CKPT_NAME.match(os.path.basename(p))
+        try:
+            score = float(m.group(3)) if m and m.group(3) else None
+        except ValueError:
+            score = None
+        if score is not None:
+            key = (score, int(m.group(2)))
+            if best is None or key > best[0]:
+                best = (key, p)
     return best[1] if best else None
 
 
@@ -80,7 +87,7 @@ def preview(run: str) -> Dict[str, Any]:
     ckpt = best_checkpoint(run)
     if not ckpt:
         return {"run": run, "ok": False, "reason": "no checkpoint found for this run"}
-    key = f"{ckpt}:{os.path.getmtime(ckpt)}"
+    key = f"{ckpt}:{os.path.getmtime(ckpt)}:{_version(ckpt)}"
     hit = _cache.get(key) or _disk_get(ckpt)  # never waits behind a render
     if hit:
         _cache[key] = hit
@@ -128,48 +135,65 @@ def _random_layout_run(run: str) -> bool:
 _LAYOUT_SEEDS = (7770, 7771, 7772, 7773)
 
 
-def _render(run: str, ckpt: str) -> Dict[str, Any]:
-    """Every case, through the run's own backend (any generation): on the default layout, or for runs trained
-    on random layouts, each case on its own unseen random layout."""
+def _render_lab(run: str, ckpt: str) -> Dict[str, Any]:
+    """A run owned by an experiment: its own process plays each of the experiment's views (the viewer opens on
+    the first), drawn by the experiment's own renderer."""
     try:
-        sim = sims.open_sim(ckpt)
-    except sims.NoSimulator as e:
-        return {"run": run, "ok": False, "reason": str(e), "permanent": True}
+        sim = lab.open_sim(ckpt)
     except Exception as e:
         msg = str(e)
-        if "state_dict" in msg or "size mismatch" in msg or "Missing key" in msg:
-            return {"run": run, "ok": False, "permanent": True,
-                    "reason": "built with an earlier version of the code that isn't kept, so it can't be replayed"}
-        return {"run": run, "ok": False, "reason": f"couldn't load: {msg.split(';')[0][:120]}"}
-    info = sim.info
-    frames, cases = [], []
-    every = max(1, int(info.get("ticks") or 64) // 48)
-    random_layouts = "random" in (info.get("layouts") or []) and _random_layout_run(run)
-    for i, c in enumerate(sim.cases()[:4]):
-        if random_layouts:
-            sim.reset(c.id, layout="random", seed=_LAYOUT_SEEDS[i])
-        else:
-            sim.reset(c.id, layout=info["layouts"][0])
-        start = len(frames)
-        rgba, meta = sim.frame({"waves": True, "port_glow": True})
-        while not sim.done():
-            sim.step(every)
+        if "RuntimeError: " in msg:  # the experiment's own reason (e.g. no surviving code replays this run)
+            return {"run": run, "ok": False, "permanent": True, "reason": msg.split("RuntimeError: ", 1)[1][:240]}
+        return {"run": run, "ok": False, "reason": f"couldn't load: {msg[:160]}"}
+    try:
+        info = sim.info
+        frames, cases = [], []
+        every = max(1, int(info.get("ticks") or 64) // 48)
+        for v in sim.views[:4]:
+            sim.reset(v.get("case"), v.get("layout"), v.get("seed"))
+            start = len(frames)
             rgba, meta = sim.frame({"waves": True, "port_glow": True})
-            frames.append(np.ascontiguousarray(rgba[..., :3], dtype=np.uint8))
-        out = sim.outcome() or {}
-        cases.append({"id": c.id, "label": c.label, "start": start, "end": len(frames),
-                      "correct": out.get("correct"), "markers": meta["markers"]})
+            while not sim.done():
+                sim.step(every)
+                rgba, meta = sim.frame({"waves": True, "port_glow": True})
+                frames.append(_thumb(rgba))
+            out = sim.outcome() or {}
+            label = next((c.label for c in sim.cases() if c.id == v.get("case")), v.get("case"))
+            cases.append({"id": v.get("case"), "label": label, "start": start, "end": len(frames),
+                          "correct": out.get("correct"), "markers": meta["markers"]})
+    finally:
+        sim.close()
     h, w = frames[0].shape[:2]
-    sheet = Image.fromarray(np.concatenate(frames, axis=0), mode="RGB")
     buf = io.BytesIO()
-    sheet.save(buf, format="PNG", compress_level=6)
+    Image.fromarray(np.concatenate(frames, axis=0), mode="RGB").save(buf, format="PNG", compress_level=6)
     return {
         "run": run, "ok": True, "ckpt": os.path.basename(ckpt), "w": w, "h": h, "frames": len(frames),
         "every": every, "ticks": int(info.get("ticks") or 0), "cases": cases, "family": info.get("family"),
-        "fidelity": info.get("fidelity", "exact"), "layout": "random" if random_layouts else "fixed",
+        "fidelity": info.get("fidelity", "exact"), "layout": (sim.views[0].get("layout") if sim.views else "fixed"),
+        "experiment": sim.eid,
         "sprite": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii"),
     }
 
+
+THUMB_MAX = 192  # a preview frame's largest side: a sim may draw its stage frames bigger (e.g. a 3-D view)
+
+
+def _thumb(rgba: np.ndarray) -> np.ndarray:
+    rgb = np.ascontiguousarray(rgba[..., :3], dtype=np.uint8)
+    h, w = rgb.shape[:2]
+    if max(h, w) <= THUMB_MAX:
+        return rgb
+    k = THUMB_MAX / max(h, w)
+    return np.asarray(Image.fromarray(rgb).resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS))
+
+
+def _render(run: str, ckpt: str) -> Dict[str, Any]:
+    """Every case, through the run's own backend (any generation): on the default layout, or for runs trained
+    on random layouts, each case on its own unseen random layout."""
+    if lab.owner(ckpt):
+        return _render_lab(run, ckpt)
+    return {"run": run, "ok": False, "permanent": True,
+            "reason": "No surviving code replays this run: no experiment in lab/experiments owns it."}
 
 _warming = False
 

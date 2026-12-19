@@ -1,0 +1,42 @@
+{
+ "family": "Wave transistor — config + modulator",
+ "sim_family": "Waveguide router",
+ "runs": {
+  "12b1": {
+   "best": "route_12b1_gen200_0.5000_cov0.822.pt",
+   "version": "waveguide_v2",
+   "unavailable": "Its code (free_modulator_v8) was never committed or recovered: the v2 router fits only 4 of its 8,496 weight values, so a replay would be a random network."
+  },
+  "29ad": {
+   "best": "route_29ad_gen1_0.7734_cov0.893.pt",
+   "layout": "random",
+   "version": "waveguide_v2",
+   "unavailable": "Its code (config_modulator_v5) was never committed or recovered: the v2 router fits only 90 of its 8,496 weight values, so a replay would be a random network."
+  },
+  "6d91": {
+   "best": "route_6d91_gen1500_1.0000_cov0.593.pt",
+   "version": "transistor_v4"
+  },
+  "f9b5": {
+   "best": "route_f9b5_gen350_0.8594_cov0.981.pt",
+   "layout": "random",
+   "version": "waveguide_v2",
+   "unavailable": "Its code (config_modulator_v5) was never committed or recovered: the v2 router fits only 90 of its 8,496 weight values, so a replay would be a random network."
+  }
+ },
+ "versions": {
+  "waveguide_v2": {
+   "source": "recovered (waveguide_v2)",
+   "covers": [
+    "waveguide_v2",
+    "v1_xor"
+   ]
+  },
+  "transistor_v4": {
+   "source": "recovered (transistor_v4)",
+   "covers": [
+    "transistor_v4"
+   ]
+  }
+ }
+}

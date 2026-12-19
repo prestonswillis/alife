@@ -1,0 +1,38 @@
+{
+ "family": "Organism — cells set their sharing rate",
+ "sim_family": "Organism",
+ "head": "Own sharing rate",
+ "question": "Does letting cells choose how much energy they share help?",
+ "answer": "Can't tell: no surviving code replays this run.",
+ "answer_run": "0e91",
+ "tags": [
+  "direct weights",
+  "Sobel filters",
+  "0 hidden channels",
+  "own sharing rate",
+  "insulating",
+  "score: size"
+ ],
+ "runs": {
+  "0e91": {
+   "best": "cnn_0e91_gen8_14441.000000.pt"
+  }
+ },
+ "versions": {
+  "org_insulation": {
+   "source": "commit c1e5107, folder Optimized",
+   "covers": [
+    "org_insulation"
+   ]
+  }
+ },
+ "train": {
+  "argv": [
+   "code/main.py",
+   "--train"
+  ],
+  "flags": [],
+  "data": "own",
+  "note": "runs in this experiment's runs/ folder (this code clears data/cnn_*.pt when it starts)"
+ }
+}

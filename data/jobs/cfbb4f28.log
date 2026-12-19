@@ -1,0 +1,9 @@
+mesh_grow dfe0: growing from a prism, target 00249_35.obj, up to 2048 triangles, split at 1.0, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps
+Step 0/1500 loss=nan | held-out: score=0.348 success=0.000 fit=0.652 faces=37  0.17s/step
+Step 25/1500 loss=1.2827 | held-out: score=0.897 success=0.188 fit=0.103 faces=2048  1.23s/step
+Step 50/1500 loss=1.6881 | held-out: score=0.889 success=0.000 fit=0.111 faces=2048  1.35s/step
+Step 75/1500 loss=2.0750 | held-out: score=0.890 success=0.000 fit=0.110 faces=2048  1.45s/step
+Step 100/1500 loss=1.3190 | held-out: score=0.901 success=0.625 fit=0.099 faces=2048  1.49s/step
+Step 125/1500 loss=1.4248 | held-out: score=0.899 success=0.344 fit=0.101 faces=2048  1.50s/step
+Step 150/1500 loss=2.0990 | held-out: score=0.903 success=0.938 fit=0.097 faces=2048  1.51s/step
+Step 175/1500 loss=3.3989 | held-out: score=0.865 success=0.000 fit=0.135 faces=2048  1.51s/step

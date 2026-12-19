@@ -1,0 +1,9 @@
+{
+ "id": "scan-fit",
+ "created": 1797557140.088756,
+ "question": "Can a fine sheet of cells, each sensing only its neighbours, learn to shape itself to a scanned human figure?",
+ "short": "Sheet fits a scanned figure",
+ "branch_from": "6077",
+ "answer": "Stopped before any result: the experiment was ended to try a closed, growing mesh instead.",
+ "answer_run": "9cff"
+}

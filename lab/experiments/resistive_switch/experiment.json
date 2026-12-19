@@ -1,0 +1,17 @@
+{
+  "family": "V3 — learned CA switch on a resistive medium",
+  "head": "Wave switch · any ports",
+  "question": "Does a resistive medium let the switch work on any layout?",
+  "answer": "Yes: 99.5% of new layouts, against 9% on the excitable medium.",
+  "answer_run": "7fae",
+  "runs": {
+    "1810": {"layout": "fixed"},
+    "80f6": {"fresh": 0.918},
+    "8708": {"fresh": 0.962},
+    "33da": {"fresh": 0.941},
+    "7fae": {"best": "route_7fae_gen250_0.9922_cov0.250.pt", "fresh": 0.995},
+    "d31d": {"fresh": 0.993},
+    "f17a": {"fresh": 0.994}
+  },
+  "code": "cd33dcb (V3.0 with its main.py indentation repaired, 5 minutes later)"
+}

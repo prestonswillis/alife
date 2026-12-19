@@ -1,0 +1,9 @@
+sheet_fold 9cff: square sheet, target 00249_35.obj 96x64, sense neighbours, hidden 16, mlp 128, batch 4, ticks 40-64, noise 0.05, lr 0.002, 1500 steps
+Step 0/1500 loss=nan | held-out: score=0.759 success=0.000 rmsd=0.241 seam=3.56  18.54s/step
+Step 25/1500 loss=18.7854 | held-out: score=0.886 success=0.000 rmsd=0.114 seam=1.67  5.28s/step
+Step 50/1500 loss=13.3479 | held-out: score=0.911 success=0.000 rmsd=0.089 seam=1.51  3.88s/step
+Step 75/1500 loss=11.9000 | held-out: score=0.913 success=0.000 rmsd=0.087 seam=1.49  3.45s/step
+Step 100/1500 loss=10.6985 | held-out: score=0.917 success=0.000 rmsd=0.083 seam=1.46  3.24s/step
+Step 125/1500 loss=26.7401 | held-out: score=0.914 success=0.000 rmsd=0.086 seam=1.63  3.09s/step
+Step 150/1500 loss=16.0387 | held-out: score=0.919 success=0.000 rmsd=0.081 seam=1.42  2.99s/step
+Step 175/1500 loss=12.0225 | held-out: score=0.917 success=0.000 rmsd=0.083 seam=1.44  2.91s/step

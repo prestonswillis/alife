@@ -1,0 +1,20 @@
+sheet_fold 976e: triangular sheet, target 00249_35.obj 24x16, sense neighbours, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps
+Step 0/1500 loss=nan | held-out: score=0.756 success=0.000 rmsd=0.244 seam=0.92  0.59s/step
+Step 25/1500 loss=1.4803 | held-out: score=0.883 success=0.000 rmsd=0.117 seam=0.72  0.39s/step
+Step 50/1500 loss=0.8455 | held-out: score=0.884 success=0.000 rmsd=0.116 seam=0.71  0.39s/step
+Step 75/1500 loss=0.9603 | held-out: score=0.893 success=0.000 rmsd=0.107 seam=0.67  0.39s/step
+Step 100/1500 loss=1.7230 | held-out: score=0.879 success=0.000 rmsd=0.121 seam=0.73  0.43s/step
+Step 125/1500 loss=0.8525 | held-out: score=0.895 success=0.000 rmsd=0.105 seam=0.68  0.45s/step
+Step 150/1500 loss=0.9780 | held-out: score=0.894 success=0.000 rmsd=0.106 seam=0.69  0.45s/step
+Step 175/1500 loss=0.9626 | held-out: score=0.894 success=0.000 rmsd=0.106 seam=0.67  0.46s/step
+Step 200/1500 loss=0.7470 | held-out: score=0.906 success=0.000 rmsd=0.094 seam=0.60  0.48s/step
+Step 225/1500 loss=0.7179 | held-out: score=0.908 success=0.000 rmsd=0.092 seam=0.59  0.49s/step
+Step 250/1500 loss=0.7024 | held-out: score=0.913 success=0.000 rmsd=0.087 seam=0.57  0.49s/step
+Step 275/1500 loss=0.7947 | held-out: score=0.905 success=0.000 rmsd=0.095 seam=0.60  0.49s/step
+Step 300/1500 loss=0.6257 | held-out: score=0.914 success=0.000 rmsd=0.086 seam=0.56  0.49s/step
+Step 325/1500 loss=0.5688 | held-out: score=0.917 success=0.000 rmsd=0.083 seam=0.54  0.49s/step
+Step 350/1500 loss=0.6251 | held-out: score=0.913 success=0.000 rmsd=0.087 seam=0.56  0.49s/step
+Step 375/1500 loss=0.5576 | held-out: score=0.917 success=0.000 rmsd=0.083 seam=0.54  0.49s/step
+Step 400/1500 loss=0.5162 | held-out: score=0.923 success=0.000 rmsd=0.077 seam=0.51  0.49s/step
+Step 425/1500 loss=0.5239 | held-out: score=0.923 success=0.000 rmsd=0.077 seam=0.50  0.49s/step
+Step 450/1500 loss=0.5017 | held-out: score=0.924 success=0.000 rmsd=0.076 seam=0.51  0.49s/step

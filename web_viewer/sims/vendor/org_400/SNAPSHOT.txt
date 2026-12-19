@@ -1,4 +1,0 @@
-May 2026 organism scored over 400 ticks, harsher decay
-frozen from commit 0d2be8b 2026-05-31 working
-files: Grapher.py, config.py, gpu_handler.py, input_handler.py, logger.py, main.py, oriented_conv.py
-Only sibling imports were rewritten to relative imports; see scripts/vendor_snapshots.py.
