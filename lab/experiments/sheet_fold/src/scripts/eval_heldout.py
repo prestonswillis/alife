@@ -87,7 +87,7 @@ if int(cfg.get("grow", 0)):  # the growing sheet: its own rollout and measure (s
                                    "longest": [float(m["longest"].mean()), float(m["longest"].std())],
                                    "fit": [float(v) for v in m["rmsd"]]}
         print(name, json.dumps({k2: v for k2, v in out["conditions"][name].items() if k2 != "fit"}), flush=True)
-    if g3 and cfg.get("score", "pair") == "plane":  # healing: every sheet has a corner torn off halfway
+    if g3 and cfg.get("score", "pair") in ("plane", "surface"):  # healing: every sheet has a corner torn off halfway
         s = grow.start(cfg, a.n, float(cfg["noise"]), 777)
         g, tg = torch.Generator().manual_seed(778), torch.Generator().manual_seed(779)
         with torch.no_grad():

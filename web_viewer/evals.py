@@ -69,7 +69,8 @@ def lab_table(run: str) -> Optional[Dict[str, Any]]:
     eid = experiment_of(run)
     if not eid:
         return None
-    files = sorted(glob.glob(os.path.join(DATA, f"eval_{run}*.json")) + glob.glob(os.path.join(DATA, f"gen_{run}*.json")))
+    files = sorted(os.path.join(DATA, f) for f in lab.listing(DATA)
+                   if f.endswith(".json") and (f.startswith(f"eval_{run}") or f.startswith(f"gen_{run}")))
     key = "|".join([eid, lab.stamp(eid), *(f"{os.path.basename(f)}@{int(os.path.getmtime(f))}"
                                            for f in files if os.path.exists(f))])
     with _table_lock:

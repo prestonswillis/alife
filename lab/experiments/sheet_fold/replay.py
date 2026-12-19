@@ -243,7 +243,19 @@ class FoldSim(Sim):
 
 # ---- the growing sheet (grow=1, sheet_fold.grow) --------------------------------------------------------------
 GROW_CASES = [("grow", "grow the patch and roll it into the tube", 1.0), ("rough", "the same, from a 3x noisier patch", 3.0)]
-GROW_VIEW = (-70.0, 25.0)  # the tube's axis runs up the frame
+GROW_VIEW = (-62.0, 20.0)  # the finished tube's axis up the frame, tipped toward the viewer: its side and its open end
+
+
+def _axis_frame(x: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """A rotation taking a rolled sheet's tube axis to +z: the direction its faces' normals avoid (the smallest
+    eigenvector of their area-weighted scatter), whichever way the sheet chose to roll."""
+    a, b, c = x[f[:, 0]], x[f[:, 1]], x[f[:, 2]]
+    n = np.cross(b - a, c - a)  # length = twice the area: area-weighted
+    w, v = np.linalg.eigh(n.T @ n)
+    ax = v[:, 0]
+    e1 = np.cross(ax, [1.0, 0.0, 0.0] if abs(ax[0]) < 0.9 else [0.0, 1.0, 0.0])
+    e1 /= np.linalg.norm(e1)
+    return np.stack([e1, np.cross(ax, e1), ax])  # rows: world x, y, z in the sheet's own frame
 
 
 def _centre(x: np.ndarray, f: np.ndarray) -> np.ndarray:
@@ -307,11 +319,11 @@ class GrowSheetSim(Sim):
         self.model.load_state_dict(blob["state_dict"])
         self.model.eval()
         self.pts = grow.tube_points(int(self.cfg.get("tube_points", 2048)))
-        self.dots = (meshsheet.full_target(int(self.cfg["width"]), int(self.cfg["length"])).numpy() if self.g3
-                     else grow.tube_points(700, seed=3).numpy())
-        r = float(np.linalg.norm(self.dots, axis=1).max())
+        full = (meshsheet.full_target(int(self.cfg["width"]), int(self.cfg["length"])).numpy() if self.g3
+                else grow.tube_points(700, seed=3).numpy())
+        r = float(np.linalg.norm(full, axis=1).max())  # framed for the finished tube
         self.zoom = FILL * SIZE / r
-        self.plane = self.g3 and self.cfg.get("score", "pair") == "plane"
+        self.plane = self.g3 and self.cfg.get("score", "pair") in ("plane", "surface")
         self.case_list = GROW_CASES + ([("tear", "grow, tear a corner off halfway, and heal", 1.0)] if self.plane else [])
         self._cases = [Case(cid, label, {}, "") for cid, label, _ in self.case_list]
         self.layout = "fixed"
@@ -334,12 +346,10 @@ class GrowSheetSim(Sim):
         return {"backend": self.backend, "family": self.family,
                 "arch": f"neural CA on a growing triangle sheet (edges over {self.cfg['split_len']} split), up to "
                         f"{self.cfg['max_faces']} triangles",
-                "task": ("grow the small patch and roll it into the cylinder (each cell's place on it: pale dots)" if self.g3
-                         else "grow the small patch and roll it into the open tube (its surface: pale dots)"), "grid": SIZE,
+                "task": ("grow the small patch and roll it into the cylinder" if self.g3
+                         else "grow the small patch and roll it into the open tube"), "grid": SIZE,
                 "ticks": self.ticks_n, "warmup": 0, "cases": [c.__dict__ for c in self._cases],
-                "layouts": ["fixed", "random"], "layers": ["points"], "drag": "turn",
-                "layer_defs": [{"key": "points", "hotkey": "p", "label": "Points", "on": True,
-                                "title": "The target tube's points (pale dots)"}],
+                "layouts": ["fixed", "random"], "layers": [], "drag": "turn", "layer_defs": [],
                 "fidelity": "exact"}
 
     @torch.no_grad()
@@ -349,20 +359,33 @@ class GrowSheetSim(Sim):
             self.layout = layout
         s = 777 if self.layout != "random" else (int(seed) if seed is not None else int(torch.randint(0, 2 ** 31, (1,))))
         noise = float(self.cfg["noise"]) * dict((c, k) for c, _, k in self.case_list)[self.case.id]
+        self._begin(noise, s)
+        # The camera is set once per episode from where the sheet ends up: play it to the end unseen, take the
+        # finished tube's axis and centre, then start again from the same seed (the rollout is deterministic).
+        for _ in range(self.ticks_n):
+            self._tick()
+        x, f = self.s.xs[0].numpy(), self.s.fs[0]
+        self._rot, self._pin = _axis_frame(x, f), _centre(x, f)
+        self._begin(noise, s)
+
+    def _begin(self, noise, s) -> None:
         self.tear_gen = torch.Generator().manual_seed(s + 2)
         self.s = self.g.start(self.cfg, 1, noise, s)
         self.gen = torch.Generator().manual_seed(s + 1)
         self.tick = 0
+
+    def _tick(self) -> None:
+        self.model.tick(self.s, self.gen)
+        self.tick += 1
+        if self.case.id == "tear" and self.tick == self.ticks_n // 2:
+            self.g.tear(self.s, 0, self.tear_gen, int(self.cfg["tear_min"]), int(self.cfg["tear_max"]))
 
     @torch.no_grad()
     def step(self, k: int = 1) -> None:
         for _ in range(max(1, int(k))):
             if self.done() and not self.past_end:
                 return
-            self.model.tick(self.s, self.gen)
-            self.tick += 1
-            if self.case.id == "tear" and self.tick == self.ticks_n // 2:
-                self.g.tear(self.s, 0, self.tear_gen, int(self.cfg["tear_min"]), int(self.cfg["tear_max"]))
+            self._tick()
 
     def _m(self):
         m = self.g.measure(self.s, self.pts)
@@ -370,10 +393,8 @@ class GrowSheetSim(Sim):
 
     def frame(self, layers=None):
         err, cov, faces, ok = self._m()
-        dots = self.dots if (layers or {}).get("points", True) else self.dots[:0]
-        if self.tick == 0 or getattr(self, "_pin", None) is None:  # the camera never follows the sheet
-            self._pin = _centre(self.s.xs[0].numpy(), self.s.fs[0])
-        return draw_mesh(self.s.xs[0].numpy(), self.s.fs[0], dots, self.zoom, _camera(*self.view), centre=self._pin), {
+        x = (self.s.xs[0].numpy() - self._pin) @ self._rot.T  # the finished tube's frame: its axis along z
+        return draw_mesh(x, self.s.fs[0], np.zeros((0, 3)), self.zoom, _camera(*self.view), centre=np.zeros(3)), {
             "tick": self.tick, "ticks": self.ticks_n, "case": self.case.id, "layout": self.layout, "markers": [],
             "readouts": {"shape error": {"now": err, "peak": err, "target": None},
                          ("seam gap" if self.g3 and not self.plane else "covered"): {"now": cov, "peak": cov, "target": None},

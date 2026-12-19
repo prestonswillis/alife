@@ -20,7 +20,7 @@ DEFAULTS = dict(steps=1500, batch=8, width=24, length=16, hidden=16, mlp=128, se
                 ticks_min=40, ticks_max=64, noise=0.05, fire=0.5, max_move=0.6, eval_every=25, heldout_n=64,
                 eval_ticks=56, lattice="square", hold="none", target="cylinder",
                 scan_points=1536, grow=0, split_len=2.0, max_faces=512, tube_points=2048, seed_path="", sense_grad=0,
-                score="pair", heal=0.0, score_from=0.5, orient_w=1.0, area_w=1.0, tear_min=2, tear_max=4, score_every=1)
+                score="pair", heal=0.0, score_from=0.5, orient_w=1.0, area_w=1.0, tear_min=2, tear_max=4, score_every=1, cover_margin=0.0, edge_w=0.0, fold_w=0.0, bptt=0)
 # score="plane" (grow=3): no addresses; each triangle scored on lying on the tube facing the right way, plus coverage
 # and total area, at every tick from score_from x ticks; heal: the chance a sheet has a corner torn off (tear_min to
 # tear_max hops around a border cell) in the run's second quarter (sheet_fold.meshsheet). "pair": as before.
@@ -92,7 +92,7 @@ def train_grow(run_id: str, status: str, data: str, cfg: dict):
     if cfg.get("seed_path"):  # continue from that run's weights
         st = torch.load(cfg["seed_path"], map_location="cpu", weights_only=False)["state_dict"]
         grow.load_seed(nca, st) if hasattr(grow, "load_seed") else nca.load_state_dict(st)
-    if cfg.get("score", "pair") == "plane":
+    if cfg.get("score", "pair") in ("plane", "surface"):
         nca.checkpoint = True  # long rollouts scored every tick: recompute the network in the backward pass
     opt = torch.optim.Adam(nca.parameters(), lr=cfg["lr"])
     steps = int(cfg["steps"])

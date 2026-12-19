@@ -23,7 +23,7 @@ def train_panel(status: str, log: Optional[str] = None) -> Dict[str, Any]:
                                  if int((d.get("settings") or {}).get("grow", 0)) == 2 else
                                  "shape: 1 − error from a cylinder (in radii); folded: error < 0.1 and seam closed"
                                  if int((d.get("settings") or {}).get("grow", 0)) == 3
-                                 and (d.get("settings") or {}).get("score", "pair") != "plane" else
+                                 and (d.get("settings") or {}).get("score", "pair") not in ("plane", "surface") else
                                  "shape: 1 − fit error to the tube (in radii); folded: error < 0.1 and 95% of the tube covered"
                                  if int((d.get("settings") or {}).get("grow", 0)) == 3 else
                                  "shape: 1 − error from a cylinder (in radii); folded: error < 0.1 and seam closed"

@@ -5,6 +5,7 @@ import glob
 import json
 import os
 import re
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 from lab import host as lab
@@ -14,6 +15,7 @@ from web_viewer.runnotes import ROOT, notes_path
 JOBS = os.path.join(ROOT, "data", "jobs")
 AREAS = os.path.join(ROOT, "data", "areas")  # planned areas: one JSON per idea, written by the /whatif skill
 _cache: Dict[str, Any] = {"key": None, "graph": None}
+_build_lock = threading.Lock()  # one rebuild at a time: polls that arrive during one wait for it, then share it
 
 # A warm-start source names its parent run somewhere in it: a checkpoint file (<prefix>_<run>_gen...), or the bare
 # run id ("resume ab12", "ab12_fixed..."). The first 4-hex-digit token that is a known run is the parent.
@@ -149,7 +151,13 @@ def graph() -> Dict[str, Any]:
     key = tuple(sorted((p, os.path.getmtime(p)) for p in paths + note_files + area_files))
     if _cache["key"] == key:
         return _cache["graph"]
+    with _build_lock:
+        if _cache["key"] == key:  # built while this call waited
+            return _cache["graph"]
+        return _build(paths, area_files, key)
 
+
+def _build(paths, area_files, key) -> Dict[str, Any]:
     by_run: Dict[str, Dict[str, Any]] = {}
     for p in paths:
         try:

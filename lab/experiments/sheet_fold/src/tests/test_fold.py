@@ -103,6 +103,7 @@ def test_growing_lattice_sheet_reaches_full_size():
 
 def test_meshsheet_grows_by_splitting_edges():
     """grow=3: the 3-D mesh's edge splitting on the open sheet; new cells get midpoint addresses; scored per cell."""
+    import math
     import numpy as np
     from sheet_fold import meshsheet as ms
     from sheet_fold.train import DEFAULTS
@@ -160,6 +161,7 @@ def test_gradient_sensing_starts_as_the_checkpoint():
 def test_plane_score_and_tearing():
     """score="plane": a sheet laid on the tube scores near perfect without addresses; a torn sheet is still a sheet,
     smaller, and scores worse on coverage; a healing rollout's loss has gradients."""
+    import math
     import numpy as np
     import torch
     from sheet_fold import meshsheet as ms
@@ -186,3 +188,79 @@ def test_plane_score_and_tearing():
     lv = ms.train_rollout(nca, s, 12, torch.Generator().manual_seed(2))
     lv.backward()
     assert torch.isfinite(lv) and nca.fc1.weight.grad.abs().sum() > 0
+
+
+def test_cover_margin_ignores_mesh_resolution():
+    """With a coverage margin, the same surface split finer scores no better: coverage stops paying for triangles."""
+    import math
+    import numpy as np
+    from sheet_fold import meshsheet as ms
+    w, l = 24, 16
+    r, length = ms.tube_size(w, l)
+    na, nz = 24, 15
+    a = torch.arange(na) * 2 * math.pi / na
+    z = torch.linspace(-length / 2, length / 2, nz)
+    x = torch.stack([torch.stack([r * torch.cos(a), r * torch.sin(a), torch.full((na,), float(zz))], 1) for zz in z]).reshape(-1, 3)
+    f = []
+    for j in range(nz - 1):
+        for i in range(na):
+            p, q, s_, t = j * na + i, j * na + (i + 1) % na, (j + 1) * na + i, (j + 1) * na + (i + 1) % na
+            f += [[p, q, s_], [q, t, s_]]
+    f = np.array(f)
+    cfg = dict(width=w, length=l, tube_points=2048, orient_w=0.0, area_w=0.0)
+    base = float(ms.plane_loss(x, f, cfg))
+    assert float(ms.plane_loss(x, f, dict(cfg, cover_margin=0.75))) < base  # the margin forgives the sampling gap
+    assert float(ms.plane_loss(x, f, dict(cfg, cover_margin=0.75))) < 1e-3
+
+
+def test_surface_score_ignores_mesh_resolution():
+    """score "surface": the same tube carried by 4x as many triangles scores about the same, and near zero."""
+    import math
+    import numpy as np
+    from sheet_fold import meshsheet as ms
+    w, l = 24, 16
+    r, length = ms.tube_size(w, l)
+
+    def tube_mesh(na, nz):
+        a = torch.arange(na) * 2 * math.pi / na
+        z = torch.linspace(-length / 2, length / 2, nz)
+        x = torch.cat([torch.stack([r * torch.cos(a), r * torch.sin(a), torch.full((na,), float(zz))], 1) for zz in z])
+        f = []
+        for j in range(nz - 1):
+            for i in range(na):
+                p, q, s_, t = j * na + i, j * na + (i + 1) % na, (j + 1) * na + i, (j + 1) * na + (i + 1) % na
+                f += [[p, q, s_], [q, t, s_]]
+        return x, np.array(f)
+
+    cfg = dict(width=w, length=l, tube_points=2048)
+    coarse = float(ms.surface_loss(*tube_mesh(24, 15), cfg))
+    fine = float(ms.surface_loss(*tube_mesh(48, 29), cfg))
+    assert coarse < 0.1 and abs(coarse - fine) < 0.25 * coarse + 0.01
+
+
+def test_surface_penalties_charge_only_crumpling():
+    """edge_w / fold_w: nothing for a sheet with short links and the tube's area; more for a stretched, doubled one."""
+    import numpy as np
+    from sheet_fold import meshsheet as ms
+    p, a, f = ms.patch(24, 16)
+    cfg = dict(width=24, length=16, tube_points=512, split_len=2.0)
+    base = float(ms.surface_loss(p, f, cfg))
+    assert float(ms.surface_loss(p, f, dict(cfg, edge_w=1.0, fold_w=1.0))) == base  # small patch: no excess
+    big = p * 40.0  # long links and far more area than the tube
+    assert float(ms.surface_loss(big, f, dict(cfg, edge_w=1.0, fold_w=1.0))) > float(ms.surface_loss(big, f, cfg))
+
+
+def test_bptt_limits_the_gradient_to_the_last_ticks():
+    """bptt=k: the sheet is the same as without it, and the loss still has a gradient."""
+    from sheet_fold import meshsheet as ms
+    cfg = dict(width=24, length=16, hidden=16, mlp=32, fire=0.5, max_move=0.6, split_len=2.0, max_faces=64,
+               sense_grad=1, score="surface", tube_points=256, score_from=0.99, heal=0.0, score_every=1)
+    nca = ms.make_nca(cfg)
+    torch.nn.init.normal_(nca.fc2.weight, std=0.1)
+    out = []
+    for k in (0, 4):
+        s = ms.start(dict(cfg, bptt=k), 2, 0.05, 3)
+        lv = ms.train_rollout(nca, s, 12, torch.Generator().manual_seed(4))
+        nca.zero_grad(); lv.backward()
+        out.append((float(lv), float(nca.fc1.weight.grad.norm())))
+    assert abs(out[0][0] - out[1][0]) < 1e-5 and out[1][1] > 0

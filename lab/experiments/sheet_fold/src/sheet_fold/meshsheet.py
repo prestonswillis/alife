@@ -222,6 +222,8 @@ def tube_points(n: int = 2048, seed: int = 0):  # (no point cloud: the score is 
 def loss_fn(s: Sheets, pts=None) -> torch.Tensor:
     if s.cfg.get("score", "pair") == "plane":
         return torch.stack([plane_loss(x, f, s.cfg) for x, f in zip(s.xs, s.fs)]).mean()
+    if s.cfg.get("score", "pair") == "surface":
+        return torch.stack([surface_loss(x, f, s.cfg) for x, f in zip(s.xs, s.fs)]).mean()
     return torch.stack([pair_loss(x[None], target_at(s.addr(i), s.w, s.l)[None])
                         for i, x in enumerate(s.xs)]).mean()
 
@@ -234,7 +236,7 @@ def full_target(w: int, l: int) -> torch.Tensor:
 
 @torch.no_grad()
 def measure(s: Sheets, pts=None) -> Dict[str, torch.Tensor]:
-    if s.cfg.get("score", "pair") == "plane":
+    if s.cfg.get("score", "pair") in ("plane", "surface"):
         return measure_plane(s)
     """Per sheet, as the fixed sheet's measure: rmsd (Kabsch to the cylinder at the cells' addresses, in radii), seam
     (mean gap from each cell on the edge i = 0 to the nearest cell on the edge i = width-1, in rest spacings; about
@@ -320,8 +322,55 @@ def plane_terms(x: torch.Tensor, f: np.ndarray, w: int, l: int, n_pts: int = 204
     return pos, orient, wa, cover, area.sum() / (2 * math.pi * r * length)
 
 
+def tube_d2(p: torch.Tensor, w: int, l: int) -> torch.Tensor:
+    """Squared distance of points (in the tube's frame) to the open tube."""
+    r, length = tube_size(w, l)
+    rho = p[..., :2].norm(dim=-1)
+    dz = (p[..., 2].abs() - length / 2).clamp_min(0)
+    return (rho - r) ** 2 + dz ** 2
+
+
+def surface_samples(x: torch.Tensor, f: np.ndarray, n: int, gen: torch.Generator = None) -> torch.Tensor:
+    """(n, 3) points spread over the sheet's triangles by area (as mesh_grow's): each a fixed blend of its
+    triangle's corners, so gradients reach the cells; which triangles are picked is not differentiated."""
+    ft = torch.from_numpy(f)
+    a, b, c = x[ft[:, 0]], x[ft[:, 1]], x[ft[:, 2]]
+    area = 0.5 * torch.linalg.cross(b - a, c - a).norm(dim=1)
+    g = gen or torch.Generator().manual_seed(0)
+    tri = torch.multinomial(area.detach().clamp_min(1e-12), n, replacement=True, generator=g)
+    r1 = torch.rand(n, 1, generator=g).sqrt()
+    r2 = torch.rand(n, 1, generator=g)
+    return (1 - r1) * a[tri] + r1 * (1 - r2) * b[tri] + r1 * r2 * c[tri]
+
+
+def surface_loss(x, f, cfg, gen: torch.Generator = None) -> torch.Tensor:
+    """score "surface" (mesh_grow's surface score, on the open tube): points spread evenly over the sheet, each one's
+    squared distance to the tube, plus each tube point's squared distance to its nearest sheet point. Both counts
+    are fixed, so the score doesn't change with how many triangles carry the same surface."""
+    w, l, n = int(cfg["width"]), int(cfg["length"]), int(cfg["tube_points"])
+    xa = _aligned(x, torch.from_numpy(f))
+    s = surface_samples(xa, f, n, gen)
+    t = tube_pts(w, l, n)
+    with torch.no_grad():
+        near = torch.cdist(t, s).argmin(1)
+    v = tube_d2(s, w, l).mean() + (t - s[near]).pow(2).sum(1).mean()
+    ew, fw = float(cfg.get("edge_w", 0.0)), float(cfg.get("fold_w", 0.0))
+    if ew or fw:  # mesh_grow's two penalties against crumpling: stretched links, and more area than the tube's
+        ft = torch.from_numpy(f)
+        a, b, c = x[ft[:, 0]], x[ft[:, 1]], x[ft[:, 2]]
+        e = torch.cat([(b - a).norm(dim=1), (c - b).norm(dim=1), (a - c).norm(dim=1)])
+        area = 0.5 * torch.linalg.cross(b - a, c - a).norm(dim=1).sum()
+        r, length = tube_size(w, l)
+        v = v + ew * torch.relu(e - float(cfg["split_len"])).pow(2).mean()
+        v = v + fw * torch.relu(torch.log(area / (2 * math.pi * r * length))).pow(2)
+    return v
+
+
 def plane_loss(x, f, cfg) -> torch.Tensor:
     pos, orient, wa, cover, ar = plane_terms(x, f, int(cfg["width"]), int(cfg["length"]), int(cfg["tube_points"]))
+    m = float(cfg.get("cover_margin", 0.0))  # gaps under m are free: coverage then doesn't pay for extra triangles
+    if m > 0:
+        cover = (cover.clamp_min(1e-12).sqrt() - m).clamp_min(0) ** 2
     return ((wa * pos).sum() + float(cfg["orient_w"]) * (wa * orient).sum() + cover.mean()
             + float(cfg["area_w"]) * (ar - 1) ** 2)
 
@@ -379,16 +428,23 @@ def train_rollout(nca: MeshSheetNCA, s: Sheets, ticks: int, gen: torch.Generator
     score "plane": the plane score at every tick from score_from x ticks on (NCPU scores every frame), and with
     probability heal each sheet has a corner torn off at a random tick in the run's second quarter."""
     cfg = s.cfg
-    if cfg.get("score", "pair") != "plane":
+    if cfg.get("score", "pair") not in ("plane", "surface"):
         rollout(nca, s, ticks, gen)
         return loss_fn(s)
     heal = float(cfg.get("heal", 0))
     tear_at = [int(torch.randint(ticks // 4, ticks // 2 + 1, (1,), generator=gen))
                if float(torch.rand(1, generator=gen)) < heal else -1 for _ in s.xs]
     first = int(ticks * float(cfg.get("score_from", 0.5)))
+    k = int(cfg.get("bptt", 0))  # >0: the gradient goes back through only the last k ticks
     losses = []
     for t in range(1, ticks + 1):
-        nca.tick(s, gen)
+        if k and t <= ticks - k:
+            with torch.no_grad():
+                nca.tick(s, gen)
+            if t == ticks - k:
+                s.xs, s.hs = [x.detach() for x in s.xs], [h.detach() for h in s.hs]
+        else:
+            nca.tick(s, gen)
         for i, ta in enumerate(tear_at):
             if ta == t:
                 tear(s, i, gen, int(cfg["tear_min"]), int(cfg["tear_max"]))

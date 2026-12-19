@@ -250,7 +250,7 @@ def _wait_up(base: str, seconds: float, proc: Optional[subprocess.Popen] = None)
         if proc is not None and proc.poll() is not None:
             return False
         try:
-            _get(base + "/api/runs/graph/stamp", timeout=5)
+            _get(base + "/api/version", timeout=5)  # cheap: answers as soon as the app is up, however busy
             return True
         except (urllib.error.URLError, OSError, ValueError):
             time.sleep(0.2)
@@ -469,12 +469,21 @@ def _reload_live(touched: List[str]) -> bool:
         before = _get_json(LIVE + "/api/runs/graph/stamp", timeout=5)
     except Exception:  # noqa: BLE001
         before = None
+    _settle()  # never restart a worker that is itself still starting: its shutdown can wait minutes on busy threads
     old = _server_pid()
     os.utime(os.path.join(ROOT, "web_viewer", "server.py"))  # its reloader restarts on this
-    deadline = time.time() + 120
+    deadline = time.time() + RELOAD_WAIT
     while old is not None and _server_pid() == old and time.time() < deadline:  # the old process still answering
         time.sleep(0.2)
     return _wait_up(LIVE, max(1.0, deadline - time.time()))
+
+
+RELOAD_WAIT = 300  # seconds a restart may take before it counts as failed (a busy machine: training runs)
+
+
+def _settle(seconds: float = RELOAD_WAIT) -> bool:
+    """Wait until the live server answers (or has been down for good): True if it answers."""
+    return _wait_up(LIVE, seconds)
 
 
 def _server_pid():

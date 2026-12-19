@@ -32,18 +32,55 @@ MAX_WORKERS = 4
 
 
 # -- registry ------------------------------------------------------------------------------------------------
+_listings: Dict[str, Any] = {}
+_listings_lock = threading.Lock()
+
+
+def listing(d: str) -> List[str]:
+    """os.listdir(d), cached until the folder's own mtime moves (a file added, removed or renamed in it).
+    data/ holds thousands of files, and the run graph asks about each run in turn."""
+    try:
+        m = os.stat(d).st_mtime_ns
+    except OSError:
+        return []
+    with _listings_lock:
+        hit = _listings.get(d)
+        if hit and hit[0] == m:
+            return hit[1]
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return []
+    with _listings_lock:
+        _listings[d] = (m, names)
+    return names
+
+
+_exp_cache: Dict[str, Any] = {"key": None, "out": {}}
+
+
 def experiments() -> Dict[str, Dict[str, Any]]:
-    """Every experiment's experiment.json, by id (its folder name)."""
-    out = {}
-    for p in sorted(glob.glob(os.path.join(EXPERIMENTS, "*", "experiment.json"))):
+    """Every experiment's experiment.json, by id (its folder name). Read again only when one of them changes."""
+    paths = sorted(glob.glob(os.path.join(EXPERIMENTS, "*", "experiment.json")))
+    key = []
+    for p in paths:
         try:
-            meta = json.load(open(p))
-        except (OSError, ValueError):
-            continue
-        eid = os.path.basename(os.path.dirname(p))
-        meta["id"] = eid
-        out[eid] = meta
-    return out
+            key.append((p, os.stat(p).st_mtime_ns))
+        except OSError:
+            pass
+    key = tuple(key)
+    if _exp_cache["key"] != key:
+        out = {}
+        for p, _ in key:
+            try:
+                meta = json.load(open(p))
+            except (OSError, ValueError):
+                continue
+            eid = os.path.basename(os.path.dirname(p))
+            meta["id"] = eid
+            out[eid] = meta
+        _exp_cache.update(key=key, out=out)
+    return {eid: dict(meta) for eid, meta in _exp_cache["out"].items()}  # copies: callers may change theirs
 
 
 # Every experiment names its checkpoints <prefix>_<run>_gen<N>[_<score>...].pt, in data/ or data/history/.
@@ -60,7 +97,7 @@ def checkpoints(run: str) -> List[str]:
     """Every checkpoint file of a run, in data/ and data/history/."""
     out = []
     for d in (os.path.join(ROOT, "data"), os.path.join(ROOT, "data", "history")):
-        out += [p for p in glob.glob(os.path.join(d, f"*_{run}_gen*.pt")) if run_of(p) == run]
+        out += [os.path.join(d, f) for f in listing(d) if f"_{run}_gen" in f and run_of(f) == run]
     return out
 
 

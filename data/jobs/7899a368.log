@@ -1,0 +1,20 @@
+sheet_fold 0721: growing sheet from a 3x3 triangle patch (edges over 2.0 split, up to 1024 triangles), target the cylinder at each cell address, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 1500 steps
+Step 0/1500 loss=nan | held-out: score=0.101 success=0.000 rmsd=0.899 seam/coverage=0.00 triangles=8  0.15s/step
+Step 25/1500 loss=5.3736 | held-out: score=0.534 success=0.000 rmsd=0.466 seam/coverage=0.75 triangles=1023  0.70s/step
+Step 50/1500 loss=4.0883 | held-out: score=0.455 success=0.000 rmsd=0.545 seam/coverage=0.89 triangles=1023  0.87s/step
+Step 75/1500 loss=4.2497 | held-out: score=0.508 success=0.000 rmsd=0.492 seam/coverage=0.84 triangles=1023  0.94s/step
+Step 100/1500 loss=3.8808 | held-out: score=0.421 success=0.000 rmsd=0.579 seam/coverage=0.88 triangles=1024  0.98s/step
+Step 125/1500 loss=3.8033 | held-out: score=0.394 success=0.000 rmsd=0.606 seam/coverage=0.90 triangles=1024  1.01s/step
+Step 150/1500 loss=4.1819 | held-out: score=0.371 success=0.000 rmsd=0.629 seam/coverage=0.90 triangles=1024  1.03s/step
+Step 175/1500 loss=3.9607 | held-out: score=0.417 success=0.000 rmsd=0.583 seam/coverage=0.94 triangles=1024  1.08s/step
+Step 200/1500 loss=3.7956 | held-out: score=0.537 success=0.000 rmsd=0.463 seam/coverage=0.85 triangles=1024  1.09s/step
+Step 225/1500 loss=3.4782 | held-out: score=0.501 success=0.000 rmsd=0.499 seam/coverage=0.97 triangles=1024  1.10s/step
+Step 250/1500 loss=3.6678 | held-out: score=0.407 success=0.000 rmsd=0.593 seam/coverage=0.93 triangles=1024  1.11s/step
+Step 275/1500 loss=3.2493 | held-out: score=0.548 success=0.000 rmsd=0.452 seam/coverage=0.94 triangles=1023  1.12s/step
+Step 300/1500 loss=3.5173 | held-out: score=0.518 success=0.000 rmsd=0.482 seam/coverage=0.95 triangles=1024  1.14s/step
+Step 325/1500 loss=3.2243 | held-out: score=0.462 success=0.000 rmsd=0.538 seam/coverage=0.93 triangles=1024  1.14s/step
+Step 350/1500 loss=3.1612 | held-out: score=0.461 success=0.000 rmsd=0.539 seam/coverage=0.94 triangles=1024  1.15s/step
+Step 375/1500 loss=3.3413 | held-out: score=0.418 success=0.000 rmsd=0.582 seam/coverage=0.96 triangles=1024  1.15s/step
+Step 400/1500 loss=3.4796 | held-out: score=0.476 success=0.000 rmsd=0.524 seam/coverage=0.96 triangles=1023  1.17s/step
+Step 425/1500 loss=5.0321 | held-out: score=0.297 success=0.000 rmsd=0.703 seam/coverage=0.91 triangles=1024  1.18s/step
+Step 450/1500 loss=3.3202 | held-out: score=0.471 success=0.000 rmsd=0.529 seam/coverage=0.92 triangles=1024  1.19s/step

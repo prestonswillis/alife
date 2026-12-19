@@ -1,0 +1,15 @@
+sheet_fold 0046: growing sheet from a 3x3 triangle patch (edges over 2.0 split, up to 1024 triangles), target the cylinder at each cell address, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.0002, 300 steps
+Step 0/300 loss=nan | held-out: score=0.947 success=1.000 rmsd=0.053 seam/coverage=1.00 triangles=746  2.47s/step
+Step 25/300 loss=0.2290 | held-out: score=0.914 success=0.938 rmsd=0.086 seam/coverage=1.00 triangles=853  1.00s/step
+Step 50/300 loss=0.8303 | held-out: score=0.812 success=0.000 rmsd=0.188 seam/coverage=0.92 triangles=1023  1.01s/step
+Step 75/300 loss=1.6650 | held-out: score=0.728 success=0.000 rmsd=0.272 seam/coverage=0.86 triangles=1024  1.00s/step
+Step 100/300 loss=2.0059 | held-out: score=0.644 success=0.000 rmsd=0.356 seam/coverage=0.78 triangles=1024  0.96s/step
+Step 125/300 loss=2.5336 | held-out: score=0.619 success=0.000 rmsd=0.381 seam/coverage=0.81 triangles=1023  0.93s/step
+Step 150/300 loss=4.1149 | held-out: score=0.566 success=0.000 rmsd=0.434 seam/coverage=0.90 triangles=1023  0.92s/step
+Step 175/300 loss=2.3183 | held-out: score=0.627 success=0.000 rmsd=0.373 seam/coverage=0.91 triangles=1024  0.91s/step
+Step 200/300 loss=3.1431 | held-out: score=0.595 success=0.000 rmsd=0.405 seam/coverage=0.85 triangles=1024  0.90s/step
+Step 225/300 loss=2.9553 | held-out: score=0.592 success=0.000 rmsd=0.408 seam/coverage=0.89 triangles=1024  0.92s/step
+Step 250/300 loss=2.8188 | held-out: score=0.596 success=0.000 rmsd=0.404 seam/coverage=0.91 triangles=1023  0.91s/step
+Step 275/300 loss=2.8509 | held-out: score=0.596 success=0.000 rmsd=0.404 seam/coverage=0.90 triangles=1024  0.92s/step
+Step 300/300 loss=2.3826 | held-out: score=0.604 success=0.000 rmsd=0.396 seam/coverage=0.91 triangles=1024  0.92s/step
+Best: score 0.914 saved /Users/preston/Desktop/Research/data/fold_0046_gen25_0.9139.pt

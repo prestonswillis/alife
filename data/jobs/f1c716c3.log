@@ -1,0 +1,7 @@
+sheet_fold be30: growing sheet from a 3x3 triangle patch (edges over 2.0 split, up to 1024 triangles), target the cylinder at each cell address, hidden 16, mlp 128, batch 8, ticks 40-64, noise 0.05, lr 0.002, 100 steps
+Step 0/100 loss=nan | held-out: score=0.932 success=1.000 rmsd=0.068 seam/coverage=1.11 triangles=746  2.57s/step
+Step 25/100 loss=0.1425 | held-out: score=0.887 success=0.250 rmsd=0.113 seam/coverage=0.96 triangles=742  1.17s/step
+Step 50/100 loss=0.1102 | held-out: score=0.900 success=0.531 rmsd=0.100 seam/coverage=1.35 triangles=748  1.11s/step
+Step 75/100 loss=0.0806 | held-out: score=0.904 success=0.500 rmsd=0.096 seam/coverage=1.46 triangles=757  1.10s/step
+Step 100/100 loss=0.0473 | held-out: score=0.923 success=1.000 rmsd=0.077 seam/coverage=1.17 triangles=745  1.09s/step
+Best: score 0.923 saved /Users/preston/Desktop/Research/data/fold_be30_gen100_0.9232.pt
