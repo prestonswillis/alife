@@ -118,7 +118,7 @@ def cmd_train(args) -> None:
     version = freeze.freeze_src(eid, into=replay)  # the arm trains with this frozen code, and replays with it
     spec = lab.call(eid, "whatif_job", kw=kw, status=status, run_id=run_id)
     write_status(status, {
-        "run": run_id, "status": "starting", "gen": 0, "total": int(kw.get("steps") or 0), "best": 0.0, "hist": [],
+        "run": run_id, "created": time.time(), "status": "starting", "gen": 0, "total": int(kw.get("steps") or 0), "best": 0.0, "hist": [],
         **(spec.get("job") or {}),
         "notes": f"whatif {args.slug} · {args.arm}",
         "whatif": {"slug": args.slug, "arm": args.arm, "overrides": overrides},

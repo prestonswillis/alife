@@ -382,7 +382,7 @@ class WebSession:
         entry = {
             "id": entry_id,
             "name": base,
-            "file": dest,
+            "file": os.path.relpath(dest, ROOT),  # from the repo root, so it opens in any clone
             "checkpoint_id": checkpoint_id(self.ckpt_path),
             "session": session,
         }
@@ -390,10 +390,16 @@ class WebSession:
         self._write_library(entries)
         return entry
 
+    @staticmethod
+    def _library_file(entry: Dict[str, Any]) -> str:
+        """Where this entry's checkpoint is here. Saved copies all sit in data/library/, so only the file's name
+        counts: older entries hold the full path of the machine that saved them."""
+        return os.path.join(LIBRARY_DIR, os.path.basename(str(entry.get("file") or "")))
+
     def load_library_entry(self, entry_id: str) -> str:
         for e in self._library():
             if e.get("id") == entry_id:
-                return self.load_checkpoint(e["file"])
+                return self.load_checkpoint(self._library_file(e))
         raise FileNotFoundError(entry_id)
 
     def rename_library_entry(self, entry_id: str, name: str) -> Dict[str, Any]:
@@ -418,8 +424,8 @@ class WebSession:
         if removed is None:
             raise FileNotFoundError(entry_id)
         self._write_library(keep)
-        f = removed.get("file")
-        if f and os.path.isfile(f) and os.path.abspath(f).startswith(os.path.abspath(LIBRARY_DIR)):
+        f = self._library_file(removed)
+        if os.path.isfile(f):  # always inside data/library/
             try:
                 os.remove(f)
             except OSError:
@@ -621,7 +627,7 @@ class WebSession:
         cmd, env, cwd = c["argv"], c["env"], c["cwd"]
         with open(status_path, "w", encoding="utf-8") as f:
             json.dump({
-                "run": "…", "status": "starting", "gen": 0, "total": int(steps or 0), "best": 0.0, "hist": [],
+                "run": "…", "created": time.time(), "status": "starting", "gen": 0, "total": int(steps or 0), "best": 0.0, "hist": [],
                 "kind": "route", "source": os.path.basename(seed) if seed else f"fresh ({eid})",
                 "notes": f"web viewer spawn layout={layout or 'default'}",
                 "experiment": eid, "version": version,

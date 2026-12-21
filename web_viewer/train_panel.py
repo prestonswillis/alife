@@ -12,6 +12,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from lab import host as lab
+from web_viewer import jobdates
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
@@ -224,6 +225,19 @@ def listed(job: Dict[str, Any], alive: bool = False) -> bool:
     return bool(run) and run not in ("—", "…") and lab.owner_of_run(str(run)) is not None
 
 
+def _started(path: str, job: Dict[str, Any]) -> float:
+    """When this job's run began (recorded in the repo; else its job's own date)."""
+    try:
+        return jobdates.run_started(str(job.get("run")), job) or jobdates.job_date(path, job)
+    except OSError:
+        return 0.0
+
+
+def _newest_first(j: Dict[str, Any]) -> Tuple[float, str]:
+    """The run lists' order: by when each run started, the latest at the top (run id settles a tie)."""
+    return (-j["started"], j["run"])
+
+
 def live_jobs() -> List[Dict[str, Any]]:
     if not os.path.isdir(JOBS_DIR):
         return []
@@ -253,8 +267,9 @@ def live_jobs() -> List[Dict[str, Any]]:
             "source": str(data.get("source") or ""),
             "stage": data.get("stage"),
             "mtime": os.path.getmtime(path),
+            "started": _started(path, data),
         })
-    live.sort(key=lambda j: j["mtime"], reverse=True)
+    live.sort(key=_newest_first)
     return _json_safe(live)
 
 
@@ -276,7 +291,7 @@ def past_jobs(limit: int = 300) -> List[Dict[str, Any]]:
         if panel["status"] in ("starting", "running") and panel.get("alive"):
             continue
         try:
-            mtime = os.path.getmtime(path)
+            mtime = jobdates.job_date(path, job if isinstance(job, dict) else {})
         except OSError:
             mtime = 0.0
         jobs.append({
@@ -288,8 +303,9 @@ def past_jobs(limit: int = 300) -> List[Dict[str, Any]]:
             "total": panel["total"],
             "best": panel["best"],
             "mtime": mtime,
+            "started": _started(path, job if isinstance(job, dict) else {}),
         })
-    jobs.sort(key=lambda j: j["mtime"], reverse=True)
+    jobs.sort(key=_newest_first)
     return _json_safe(jobs[:limit])
 
 

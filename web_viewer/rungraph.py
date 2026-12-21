@@ -9,7 +9,7 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 from lab import host as lab
-from web_viewer import evals, preview, runconfig, runfacts
+from web_viewer import evals, jobdates, preview, runconfig, runfacts
 from web_viewer.runnotes import ROOT, notes_path
 
 JOBS = os.path.join(ROOT, "data", "jobs")
@@ -148,7 +148,7 @@ def graph() -> Dict[str, Any]:
     paths = [p for p in glob.glob(os.path.join(JOBS, "*.json")) if not os.path.basename(p).startswith("eval_")]
     note_files = glob.glob(os.path.join(ROOT, "data", "runs", "*.md"))
     area_files = glob.glob(os.path.join(AREAS, "*.json"))
-    key = tuple(sorted((p, os.path.getmtime(p)) for p in paths + note_files + area_files))
+    key = (jobdates.stamp(), *sorted((p, os.path.getmtime(p)) for p in paths + note_files + area_files))
     if _cache["key"] == key:
         return _cache["graph"]
     with _build_lock:
@@ -167,13 +167,12 @@ def _build(paths, area_files, key) -> Dict[str, Any]:
         run = j.get("run")
         if not run or run in ("—", "…"):
             continue
-        j["_path"], j["_mtime"] = p, os.path.getmtime(p)
+        j["_path"], j["_mtime"] = p, jobdates.job_date(p, j)
         cur = by_run.get(run)
         if not cur or (j.get("gen") or 0) > (cur.get("gen") or 0):
             by_run[run] = j
 
-    # When each run began: its job file or its earliest checkpoint, whichever is older (history jobs carry
-    # their commit time; copied-in checkpoints carry the copy time).
+    # When each run began: as recorded; otherwise its job or its earliest checkpoint file, whichever is older.
     first: Dict[str, float] = {}
     for d in (os.path.join(ROOT, "data"), os.path.join(ROOT, "data", "history")):
         try:
@@ -188,7 +187,8 @@ def _build(paths, area_files, key) -> Dict[str, Any]:
                 except OSError:
                     continue
                 first[m.group(1)] = min(first.get(m.group(1), t), t)
-    started = {run: min(j["_mtime"], first.get(run, j["_mtime"])) for run, j in by_run.items()}
+    started = {run: jobdates.run_started(run, j) or min(j["_mtime"], first.get(run, j["_mtime"]))
+               for run, j in by_run.items()}
 
     areas = _areas(area_files)
 
@@ -238,7 +238,7 @@ def _build(paths, area_files, key) -> Dict[str, Any]:
     for n in nodes:
         n["family"] = fams[n["run"]]
         del n["_fallback"]
-    nodes.sort(key=lambda n: n["mtime"])
+    nodes.sort(key=lambda n: (n["mtime"], n["run"]))  # the page keeps this order for equal times
     fam_of = {n["run"]: n["family"] for n in nodes}
     edges = []
     for i, n in enumerate(nodes):
