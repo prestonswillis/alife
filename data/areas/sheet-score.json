@@ -3,5 +3,7 @@
  "created": 1797657597.8219688,
  "question": "Is there a simple score, with no addresses, that keeps the sheet folded?",
  "short": "Simple surface score",
- "branch_from": "f441"
+ "branch_from": "f441",
+ "answer": "Yes: the plain two-way surface distance, trained only on the ticks after growth at a small learning rate, keeps every sheet folded and beats the address score on long runs.",
+ "answer_run": "0663"
 }

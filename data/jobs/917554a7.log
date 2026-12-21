@@ -3,3 +3,13 @@ Step 0/300 loss=nan | held-out: score=0.947 success=1.000 rmsd=0.053 seam/covera
 Step 25/300 loss=0.0975 | held-out: score=0.955 success=1.000 rmsd=0.045 seam/coverage=1.00 triangles=763  1.00s/step
 Step 50/300 loss=0.0902 | held-out: score=0.960 success=1.000 rmsd=0.040 seam/coverage=1.00 triangles=768  0.97s/step
 Step 75/300 loss=0.0839 | held-out: score=0.964 success=1.000 rmsd=0.036 seam/coverage=1.00 triangles=780  0.96s/step
+Step 100/300 loss=0.0796 | held-out: score=0.966 success=1.000 rmsd=0.034 seam/coverage=1.00 triangles=802  0.96s/step
+Step 125/300 loss=0.0772 | held-out: score=0.963 success=1.000 rmsd=0.037 seam/coverage=1.00 triangles=793  0.96s/step
+Step 150/300 loss=0.0784 | held-out: score=0.965 success=1.000 rmsd=0.035 seam/coverage=1.00 triangles=795  0.96s/step
+Step 175/300 loss=0.0883 | held-out: score=0.962 success=1.000 rmsd=0.038 seam/coverage=1.00 triangles=802  0.97s/step
+Step 200/300 loss=0.0948 | held-out: score=0.962 success=1.000 rmsd=0.038 seam/coverage=1.00 triangles=805  0.97s/step
+Step 225/300 loss=0.0897 | held-out: score=0.961 success=1.000 rmsd=0.039 seam/coverage=1.00 triangles=794  0.96s/step
+Step 250/300 loss=0.0869 | held-out: score=0.959 success=1.000 rmsd=0.041 seam/coverage=1.00 triangles=804  0.96s/step
+Step 275/300 loss=0.0811 | held-out: score=0.959 success=1.000 rmsd=0.041 seam/coverage=1.00 triangles=800  0.96s/step
+Step 300/300 loss=0.0997 | held-out: score=0.958 success=1.000 rmsd=0.042 seam/coverage=1.00 triangles=793  0.96s/step
+Best: score 0.966 saved /Users/preston/Desktop/Research/data/fold_0663_gen100_0.9657.pt

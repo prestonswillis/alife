@@ -1,2 +1,5 @@
 sheet_fold fbee: growing sheet from a 3x3 triangle patch (edges over 2.0 split, up to 1024 triangles), target the cylinder at each cell address, hidden 16, mlp 128, batch 32, ticks 56-56, noise 0.05, lr 5e-05, 300 steps
 Step 0/300 loss=nan | held-out: score=0.947 success=1.000 rmsd=0.053 seam/coverage=1.00 triangles=746  2.61s/step
+Step 25/300 loss=0.0798 | held-out: score=0.968 success=1.000 rmsd=0.032 seam/coverage=1.00 triangles=812  3.24s/step
+Step 50/300 loss=0.1010 | held-out: score=0.953 success=1.000 rmsd=0.047 seam/coverage=1.00 triangles=810  3.28s/step
+Step 75/300 loss=0.2776 | held-out: score=0.904 success=0.500 rmsd=0.096 seam/coverage=0.99 triangles=845  3.29s/step
